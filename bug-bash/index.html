@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bug Bash: practice debugging real code</title>
+  <meta name="description" content="Find and fix the bugs in real code, one failing test at a time.">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <main class="catalog">
+    <header class="catalog-header">
+      <h1><span class="bug">Bug</span> Bash</h1>
+      <p>Find and fix the bugs in real code, one failing test at a time.</p>
+      <div class="overall" id="overall"></div>
+    </header>
+
+    <div id="tiers"></div>
+
+    <section class="info-grid">
+      <div class="info-card">
+        <h3>How a round works</h3>
+        <ol>
+          <li><strong>Code comprehension.</strong> Read a small multi-file Python project and answer a few questions about how it works.</li>
+          <li><strong>Fix a bug.</strong> Each bug comes with one failing test. Find the root cause and fix it in the source; the tests are locked.</li>
+          <li><strong>Report.</strong> Get a rating from bugs fixed, hints used, how well you read the code and your time.</li>
+        </ol>
+      </div>
+      <div class="info-card">
+        <h3>What interviewers look for</h3>
+        <ul>
+          <li><strong>Reproduce first:</strong> run the failing test before touching code.</li>
+          <li><strong>Read with intent:</strong> start from the failing test and its traceback; nearby passing tests show what the code is meant to do.</li>
+          <li><strong>Root cause, not symptom:</strong> a small, general fix. Never special-case the test input.</li>
+          <li><strong>Re-run everything:</strong> a fix that breaks another test counts against you.</li>
+          <li><strong>Think out loud:</strong> state a hypothesis, then check it.</li>
+          <li><strong>With AI tools:</strong> what's graded is how you check and explain the output, not just the output.</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h3>Bugs you'll meet</h3>
+        <ul>
+          <li><strong>Easy:</strong> off-by-one ranges, <code>&lt;</code> vs <code>&lt;=</code>, one-way checks, sort tie-breaks, time wrapping past midnight.</li>
+          <li><strong>Medium:</strong> mutable default arguments, float money, overwritten totals, BFS vs DFS, string parsing, state shared between objects.</li>
+          <li><strong>Hard:</strong> negative-index wrap-around, undo that forgets state, <code>==</code> vs <code>is</code>, early return in a loop, unit mismatches across modules, rounding rules.</li>
+        </ul>
+      </div>
+    </section>
+
+    <p class="footnote">Code runs in your browser with Pyodide (Python compiled to WebAssembly); the first run downloads it, about 10 MB. Progress is saved in this browser only.</p>
+  </main>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/exercises.js"></script>
+  <script src="assets/catalog.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bug Bash</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="workspace">
+  <header class="topbar">
+    <a class="back" href="index.html">← All exercises</a>
+    <h1 id="ex-title">Bug Bash</h1>
+    <span class="pill" id="ex-level"></span>
+    <span class="spacer"></span>
+    <span class="py-status" id="py-status">Loading Python…</span>
+    <span class="timer" id="timer" title="Time spent on this exercise">0:00</span>
+    <button class="btn small ghost" id="restart">Restart</button>
+    <button class="btn small" id="finish">Finish</button>
+  </header>
+
+  <div class="layout">
+    <aside class="pane stages" id="stages"></aside>
+    <nav class="pane files" id="files" aria-label="Project files"></nav>
+    <section class="main">
+      <div class="editor-bar">
+        <span class="path" id="path"></span>
+        <span class="ro hidden" id="readonly"></span>
+        <span class="spacer"></span>
+        <button class="btn small ghost hidden" id="reset-file">Reset file</button>
+      </div>
+      <div class="editor" id="editor">
+        <div class="editor-inner">
+          <pre class="gutter" id="gutter"></pre>
+          <div class="code">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source code"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="output">
+        <div class="output-bar">
+          <button class="btn small green" id="run" disabled>▶ Run tests</button>
+          <span class="kbd">Ctrl/⌘ + Enter</span>
+          <span class="summary" id="summary"></span>
+        </div>
+        <div class="output-body" id="results">
+          <div class="empty-out">Run the tests to see which ones fail. Reproducing the failure is always step one.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-bg hidden" id="modal"></div>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/exercises.js"></script>
+  <script src="assets/play.js"></script>
+</body>
+</html>

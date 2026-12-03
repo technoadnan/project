@@ -1,0 +1,53 @@
+{
+  "title": "Minesweeper",
+  "tier": "free",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "Revealing, flagging and opening empty areas on a minefield.",
+  "brief": "The game logic for Minesweeper. `board.py` holds the minefield: its size, the mines, which cells are open or flagged, and the neighbour counts. `game.py` has the player's actions: reveal a cell (opening empty areas as it spreads), toggle a flag, and check for a win. `main.py` is a small text front end.",
+  "entry": "game.py",
+  "quiz": [
+    {
+      "q": "When `reveal` opens a cell with no neighbouring mines, how does it open the empty area around it?",
+      "options": ["It calls `reveal` recursively on each neighbour", "It uses a stack of cells still to open, pushing the neighbours of every zero cell", "It loops over the whole board until nothing changes", "It only opens the eight direct neighbours"],
+      "answer": 1,
+      "explain": "`reveal` keeps a `stack`. Each popped cell is opened, and if its count is 0 its neighbours are pushed, so the opening spreads across the whole empty region."
+    },
+    {
+      "q": "Which function decides whether a (row, col) pair is a real cell on the board?",
+      "options": ["`Board.neighbors`", "`Board.in_bounds`", "`has_won`", "`toggle_flag`"],
+      "answer": 1,
+      "explain": "`neighbors` only yields cells for which `in_bounds` is true, so every count and every flood step depends on it."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Edge of the field",
+      "file": "board.py",
+      "test": "test_flood_fill_stays_on_board",
+      "description": "Opening an empty corner should open the board and nothing else, but `test_flood_fill_stays_on_board` finds extra cells in `board.revealed`. Find the bug that lets cells outside the board count as neighbours.",
+      "hints": [
+        "Print `board.revealed` after the reveal. Which cells are there that shouldn't be?",
+        "Valid rows are `0 .. rows - 1`. Look at the comparison operators in `in_bounds`."
+      ],
+      "explain": "`in_bounds` used `<=`, so row `rows` and column `cols` (one past the edge) counted as cells. The flood fill opened them, and `has_won` saw too many revealed cells. Use `0 <= row < self.rows and 0 <= col < self.cols`.",
+      "fix": [
+        {"find": "return 0 <= row <= self.rows and 0 <= col <= self.cols", "replace": "return 0 <= row < self.rows and 0 <= col < self.cols"}
+      ]
+    },
+    {
+      "title": "Flags in the flood",
+      "file": "game.py",
+      "test": "test_flood_does_not_open_flagged_cells",
+      "description": "A flagged cell should stay closed even when an empty area spreads over it. `test_flood_does_not_open_flagged_cells` shows the flood opening it anyway. Find and fix the bug in `game.py`.",
+      "hints": [
+        "`reveal` checks flags for the cell you click. Does the spreading loop check them too?",
+        "In the `while stack` loop, skip a cell if it is already revealed *or* flagged."
+      ],
+      "explain": "Only the clicked cell was checked against `board.flagged`. Cells reached by the flood were opened even with a flag on them. The loop needs `if cell in board.revealed or cell in board.flagged: continue`.",
+      "fix": [
+        {"find": "        if cell in board.revealed:\n            continue", "replace": "        if cell in board.revealed or cell in board.flagged:\n            continue"}
+      ]
+    }
+  ]
+}
