@@ -1,0 +1,73 @@
+{
+  "title": "Card Game",
+  "tier": "free",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Scoring and choosing moves in the card game Fifteen.",
+  "brief": "Fifteen is a fishing card game. On your turn you play one card from your hand. If it adds up to exactly 15 with one or more cards on the table, you take those cards and score a point for every card taken, including your own. Clearing the table is a *sweep* and earns a bonus. If nothing adds up, your card stays on the table. `cards.py` handles card values, `moves.py` finds captures and picks the bot's move, and `game.py` tracks the table, hands and scores.",
+  "entry": "moves.py",
+  "quiz": [
+    {
+      "q": "What does `combinations(table, size)` produce inside `captures`?",
+      "options": ["Every ordering of `size` table cards", "Every group of `size` table cards, ignoring order", "Only neighbouring cards", "Random groups of cards"],
+      "answer": 1,
+      "explain": "`itertools.combinations` yields each unordered group of that size once, keeping table order inside each tuple."
+    },
+    {
+      "q": "In `best_move`, why is the key `(points, -value(card))` rather than `(points, value(card))`?",
+      "options": ["Negative numbers sort faster", "So that among equal points the *lower* card wins the `>` comparison", "Because values can be negative", "It makes no difference"],
+      "answer": 1,
+      "explain": "A bigger key wins. Negating the value makes a low card's key larger, so ties keep the high cards in hand."
+    },
+    {
+      "q": "When is a Python default argument like `table=[]` evaluated?",
+      "options": ["Each time the function is called", "Once, when the `def` statement runs", "Only when the argument is missing", "When the class is instantiated"],
+      "answer": 1,
+      "explain": "Defaults are evaluated once at definition time, so a mutable default is shared by every call that doesn't pass its own."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Two-digit ranks",
+      "file": "cards.py",
+      "test": "test_ten_counts_as_ten",
+      "description": "A 5 should capture a 10 from the table, but `test_ten_counts_as_ten` finds no capture. Find and fix the bug.",
+      "hints": [
+        "Try `value(\"10H\")` by hand. Which characters of the card string does `rank` look at?",
+        "The suit is always the last character. Take everything before it: `card[:-1]`."
+      ],
+      "explain": "`rank` returned `card[0]`, so \"10H\" had rank \"1\" and value 1. Ranks can be two characters long; the suit is always last, so use `card[:-1]`.",
+      "fix": [
+        {"find": "    return card[0]", "replace": "    return card[:-1]"}
+      ]
+    },
+    {
+      "title": "Sweeping the table",
+      "file": "moves.py",
+      "test": "test_sweep_captures_whole_table",
+      "description": "Playing a 5 onto a table of 7 and 3 should take both cards for a sweep. `test_sweep_captures_whole_table` says no capture is found. Find and fix the bug in `moves.py`.",
+      "hints": [
+        "The docstring says a group can be the whole table. Which group sizes does the loop actually try?",
+        "`range(1, len(table))` stops one short. Include `len(table)`."
+      ],
+      "explain": "`range(1, len(table))` never tried a group as big as the table, so sweeps were impossible. Use `range(1, len(table) + 1)`.",
+      "fix": [
+        {"find": "    for size in range(1, len(table)):", "replace": "    for size in range(1, len(table) + 1):"}
+      ]
+    },
+    {
+      "title": "Leftover table",
+      "file": "game.py",
+      "test": "test_new_games_start_with_empty_table",
+      "description": "A brand-new `Game` already has cards on the table from an earlier game. `test_new_games_start_with_empty_table` fails. Find and fix the bug in `game.py`.",
+      "hints": [
+        "The second game is created without a `table` argument. What list does `self.table` point to then?",
+        "Never use a mutable default. Default to `None` and make a fresh list (`list(table) if table else []`)."
+      ],
+      "explain": "`table=[]` is evaluated once, so every game created without a table shares one list, and `self.table.append(card)` changed it for all of them. Use `table=None` and `self.table = list(table) if table else []`. Copying also stops the game from changing a list the caller passed in.",
+      "fix": [
+        {"find": "    def __init__(self, hands, table=[]):\n        self.hands = hands\n        self.table = table\n", "replace": "    def __init__(self, hands, table=None):\n        self.hands = hands\n        self.table = list(table) if table else []\n"}
+      ]
+    }
+  ]
+}

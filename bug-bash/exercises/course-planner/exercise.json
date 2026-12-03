@@ -1,0 +1,68 @@
+{
+  "title": "Course Planner",
+  "tier": "free",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Planning courses term by term around prerequisites and credit limits.",
+  "brief": "A degree planner. `catalog.py` reads the course catalog file and rejects unknown prerequisites and prerequisite cycles. `planner.py` greedily fills each term with every course that is ready, up to a credit limit. `main.py` prints a plan for a sample catalog.",
+  "entry": "planner.py",
+  "quiz": [
+    {
+      "q": "In `check_catalog`, why does `visit` use two states, `active` and `done`, instead of one `seen` set?",
+      "options": ["To use less memory", "A course reached again while still `active` is a cycle; a `done` course reached again is just a shared prerequisite", "So courses are visited alphabetically", "Python sets can't hold strings"],
+      "answer": 1,
+      "explain": "This is the standard three-colour depth-first search. Only an edge back to a course still on the current path means a cycle."
+    },
+    {
+      "q": "In `plan`, when should a course count as *passed* for later prerequisite checks?",
+      "options": ["As soon as it is added to the current term", "Only once its term is finished", "When the whole plan is finished", "Never: prerequisites are checked up front"],
+      "answer": 1,
+      "explain": "The rules say prerequisites must be passed in an *earlier* term, so courses join `passed` only when the term closes."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Same-term prerequisites",
+      "file": "planner.py",
+      "test": "test_prerequisite_must_be_in_an_earlier_term",
+      "description": "The planner puts CS201 in the same term as its prerequisite CS101. `test_prerequisite_must_be_in_an_earlier_term` fails. Find and fix the bug.",
+      "hints": [
+        "Step through the first term. When CS201 is checked, why is CS101 already in `passed`?",
+        "Don't add to `passed` inside the course loop. Add the whole term after the loop: `passed.update(term)`."
+      ],
+      "explain": "`passed.add(code)` ran as soon as a course joined the term, so a later course in the same loop saw its prerequisite as passed. Record the term only once it is complete with `passed.update(term)`.",
+      "fix": [
+        {"find": "            credits += course[\"credits\"]\n            passed.add(code)\n", "replace": "            credits += course[\"credits\"]\n"},
+        {"find": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n", "replace": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n        passed.update(term)\n"}
+      ]
+    },
+    {
+      "title": "Credit limit",
+      "file": "planner.py",
+      "test": "test_term_can_be_filled_to_the_limit",
+      "description": "With a 6-credit limit, two 3-credit courses should fit in one term, but the planner puts only one in. `test_term_can_be_filled_to_the_limit` fails. Find and fix the bug.",
+      "hints": [
+        "The docstring says *at most* `max_credits`. What happens when a course would bring the total to exactly the limit?",
+        "Skip a course only when the new total would be *over* the limit: `>`, not `>=`."
+      ],
+      "explain": "`credits + course[\"credits\"] >= max_credits` refused to reach the limit exactly. The limit is inclusive, so skip only when the total would be `> max_credits`.",
+      "fix": [
+        {"find": "            if credits + course[\"credits\"] >= max_credits:", "replace": "            if credits + course[\"credits\"] > max_credits:"}
+      ]
+    },
+    {
+      "title": "Several prerequisites",
+      "file": "catalog.py",
+      "test": "test_several_prerequisites_from_a_file",
+      "description": "A course with two prerequisites in the catalog file is reported as needing an unknown course. `test_several_prerequisites_from_a_file` fails. Find and fix the bug.",
+      "hints": [
+        "Look closely at the error message. Is there something unusual about the course name it can't find?",
+        "`\"CS101, MATH101\".split(\",\")` keeps the space before MATH101. Strip each part."
+      ],
+      "explain": "Splitting on `,` left a leading space in `\" MATH101\"`, which isn't a course code. Strip each part: `[p.strip() for p in prereqs.split(\",\") if p.strip()]`.",
+      "fix": [
+        {"find": "            \"prereqs\": [p for p in prereqs.split(\",\") if p],", "replace": "            \"prereqs\": [p.strip() for p in prereqs.split(\",\") if p.strip()],"}
+      ]
+    }
+  ]
+}

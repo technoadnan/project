@@ -1,0 +1,73 @@
+{
+  "title": "Subscription Billing",
+  "tier": "free",
+  "difficulty": "hard",
+  "minutes": 40,
+  "summary": "Monthly invoices with plan changes, cancellations and price updates.",
+  "brief": "The monthly invoice run for a subscription product. `pricing.py` keeps each plan's price history. `subscription.py` records a customer's start date, plan changes and cancellation, and answers \"which plan was active on this day?\" `invoice.py` walks the month day by day, groups days into line items and prorates each one. `main.py` prints a sample invoice.",
+  "entry": "invoice.py",
+  "quiz": [
+    {
+      "q": "How does `invoice` decide where one line item ends and the next begins?",
+      "options": ["A new line every week", "A new line whenever the plan or the price changes from the previous billed day, or there's a gap", "One line per plan change only", "It always makes exactly one line"],
+      "answer": 1,
+      "explain": "Consecutive days with the same plan and price extend the last line; anything else starts a new one."
+    },
+    {
+      "q": "What does `a * b // c` do with the fractional part of the result?",
+      "options": ["Rounds to the nearest whole number", "Rounds half up", "Throws it away (rounds down)", "Keeps it as a float"],
+      "answer": 2,
+      "explain": "`//` is floor division, so 66.67 becomes 66. Rounding to the nearest needs something like `(2 * a * b + c) // (2 * c)`."
+    },
+    {
+      "q": "`PriceBook.price_on` filters the prices that are already in effect. What must it then pick?",
+      "options": ["The last one added", "The one with the latest effective date", "The cheapest", "The first one added"],
+      "answer": 1,
+      "explain": "The docstring says the latest price whose effective date is on or before the day. The class comment warns that entries can arrive in any order."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Cancellation day",
+      "file": "subscription.py",
+      "test": "test_cancellation_day_is_billed",
+      "description": "A customer who cancels on April 15th should be billed through the 15th: 15 of 30 days. The invoice bills only 14. `test_cancellation_day_is_billed` fails. Find and fix the bug.",
+      "hints": [
+        "The class docstring says service runs through the end of the cancellation day. What does `plan_on` return *on* that day?",
+        "The day is excluded by `>=`. Billing stops *after* the cancellation day: `day > self.cancelled_on`."
+      ],
+      "explain": "`plan_on` treated the cancellation day itself as cancelled. The service runs through that day, so return `None` only when `day > self.cancelled_on`.",
+      "fix": [
+        {"find": "        if self.cancelled_on is not None and day >= self.cancelled_on:", "replace": "        if self.cancelled_on is not None and day > self.cancelled_on:"}
+      ]
+    },
+    {
+      "title": "Back-filled prices",
+      "file": "pricing.py",
+      "test": "test_back_filled_price_history",
+      "description": "After an old price is back-filled into the history, July is charged the January price instead of the June increase. `test_back_filled_price_history` fails. Find and fix the bug.",
+      "hints": [
+        "`valid` is in the order the prices were *entered*. Is the last entry always the most recent one?",
+        "Pick by date: `max(valid)` compares the `(effective_date, cents)` tuples by date first."
+      ],
+      "explain": "`valid[-1]` assumed prices were entered in date order. The history can be back-filled in any order, so pick the latest effective date: `max(valid)[1]` (tuples compare by date first).",
+      "fix": [
+        {"find": "        return valid[-1][1]", "replace": "        return max(valid)[1]"}
+      ]
+    },
+    {
+      "title": "Rounding partial months",
+      "file": "invoice.py",
+      "test": "test_partial_month_rounds_to_nearest_cent",
+      "description": "Two days of a $10.00 plan in April come to 66.67 cents, so the line should be 67 cents. The invoice says 66. `test_partial_month_rounds_to_nearest_cent` fails. Find and fix the bug.",
+      "hints": [
+        "Compare the rounding rule in the docstring with what `//` does.",
+        "To round half up with integers, add half the divisor before dividing: `(2 * price * days + dim) // (2 * dim)`."
+      ],
+      "explain": "Floor division always rounds down, so the customer was under-billed on most partial months. Round half up and stay in integers: `(2 * price * days + days_in_month) // (2 * days_in_month)`. Python's `round()` would round half to *even* instead, which doesn't match the rule.",
+      "fix": [
+        {"find": "        line[\"amount\"] = line[\"price\"] * line[\"days\"] // days_in_month", "replace": "        line[\"amount\"] = (2 * line[\"price\"] * line[\"days\"] + days_in_month) // (2 * days_in_month)"}
+      ]
+    }
+  ]
+}

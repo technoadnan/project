@@ -1,0 +1,67 @@
+{
+  "title": "Restaurant Seating",
+  "tier": "free",
+  "difficulty": "hard",
+  "minutes": 40,
+  "summary": "A host stand seating parties from a VIP-first waitlist.",
+  "brief": "The software at a restaurant's host stand. `models.py` defines parties and tables. `waitlist.py` keeps waiting parties in order: VIPs first, then by arrival. `host.py` seats the next party that fits, at the smallest suitable table, and frees tables when guests leave. `main.py` runs a short demo evening.",
+  "entry": "host.py",
+  "quiz": [
+    {
+      "q": "`Party` is a `@dataclass`. When are two `Party` objects `==` to each other?",
+      "options": ["Only when they are the same object", "When all their fields (name, size, vip) are equal", "When their names are equal", "Never: dataclasses don't define `==`"],
+      "answer": 1,
+      "explain": "A dataclass generates `__eq__` that compares fields, so two separate Smith parties of 2 are `==` but not `is`. To tell them apart you need `is` (identity)."
+    },
+    {
+      "q": "Why does `in_order` sort on `not p.vip`?",
+      "options": ["VIPs sort to the end", "`False` sorts before `True`, so VIPs (`not vip` is `False`) come first", "It removes non-VIPs", "It sorts parties by name"],
+      "answer": 1,
+      "explain": "`False < True`, and `sorted` is stable, so VIPs come first and each group keeps its arrival order."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Best fit",
+      "file": "host.py",
+      "test": "test_smallest_table_that_fits",
+      "description": "A party of 3 is put at the 8-seat table even though a 4-seat table is free. `test_smallest_table_that_fits` fails. Find and fix the bug in `host.py`.",
+      "hints": [
+        "Compare the `best_table` docstring with what it returns. What order is `fits` in?",
+        "`fits` is in table-number order, so `fits[0]` is the *first* fit, not the best one. Use `min(fits, key=lambda t: (t.seats, t.number))`."
+      ],
+      "explain": "`best_table` filtered the tables correctly but returned the first one by number. Choose the smallest instead, breaking ties by number: `min(fits, key=lambda t: (t.seats, t.number))`.",
+      "fix": [
+        {"find": "        return fits[0] if fits else None", "replace": "        return min(fits, key=lambda t: (t.seats, t.number)) if fits else None"}
+      ]
+    },
+    {
+      "title": "Stuck behind a big party",
+      "file": "host.py",
+      "test": "test_later_party_seated_when_front_does_not_fit",
+      "description": "A party of 6 is at the front of the line and only a 2-top is free. The party of 2 behind them should be seated now, but nobody is. `test_later_party_seated_when_front_does_not_fit` fails. Find and fix the bug.",
+      "hints": [
+        "Read the second paragraph of the `seat_next` docstring, then follow the loop for the first party.",
+        "Returning `None` inside the loop gives up after the first party. `continue` to the next one instead."
+      ],
+      "explain": "`return None` inside the loop gave up as soon as the party at the front didn't fit, so the loop never got past the first party. Use `continue`; the `return None` after the loop handles the case where nobody fits.",
+      "fix": [
+        {"find": "            if table is None:\n                return None\n", "replace": "            if table is None:\n                continue\n"}
+      ]
+    },
+    {
+      "title": "Two Smiths",
+      "file": "waitlist.py",
+      "test": "test_same_name_parties_are_different_parties",
+      "description": "Two different parties are both called Smith. When the first is seated, the second disappears from the waitlist too. `test_same_name_parties_are_different_parties` fails. Find and fix the bug.",
+      "hints": [
+        "How does `Waitlist.remove` decide which entries to drop?",
+        "Compare by identity (`is`), not by name, and not with `==` either: two Smith parties of 2 are equal dataclasses."
+      ],
+      "explain": "`remove` dropped every party with a matching name. Even `list.remove(party)` would be wrong, because it compares with `==` and two Smiths of the same size are equal dataclasses. Keep everyone who isn't this exact object: `[p for p in self._parties if p is not party]`.",
+      "fix": [
+        {"find": "        self._parties = [p for p in self._parties if p.name != party.name]", "replace": "        self._parties = [p for p in self._parties if p is not party]"}
+      ]
+    }
+  ]
+}

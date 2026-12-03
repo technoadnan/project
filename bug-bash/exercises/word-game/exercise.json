@@ -1,0 +1,53 @@
+{
+  "title": "Word Game",
+  "tier": "free",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "Scoring guesses in a five-letter word game, with green and yellow letters.",
+  "brief": "A small word-guessing game. `words.py` builds the word list, `rules.py` decides what counts as a word and colours each guess, and `game.py` runs one round with six tries. `main.py` is the command-line front end. The tests in `tests/test_word_game.py` describe the intended behaviour.",
+  "entry": "rules.py",
+  "quiz": [
+    {
+      "q": "Where does a raw guess typed by the player get lower-cased and trimmed?",
+      "options": ["In `main.py` before calling `guess`", "In `Game.guess`, through `normalize` from `rules.py`", "In `load_words`", "Nowhere: guesses must already be clean"],
+      "answer": 1,
+      "explain": "`Game.guess` calls `normalize(text)` before checking the word list, so `\" CRANE \"` is accepted."
+    },
+    {
+      "q": "In `score_guess`, why are greens worked out in a separate first pass?",
+      "options": ["For speed", "So a letter that is green can't also be counted as yellow somewhere else", "Because `zip` can't be used twice", "To sort the result"],
+      "answer": 1,
+      "explain": "Only letters of the secret that were not matched exactly may be used for yellows, so the exact matches must be known first."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Repeated letters",
+      "file": "rules.py",
+      "test": "test_repeated_letter_in_guess",
+      "description": "There is a bug in `rules.py` that causes the test `test_repeated_letter_in_guess` to fail. Find and fix the bug so the test passes.",
+      "hints": [
+        "Look at the second loop in `score_guess`. How many times can one unmatched letter of the secret be used for a yellow?",
+        "`unmatched` counts the spare letters, but nothing ever uses them up. Check the count is above zero, and decrease it when you hand out a yellow."
+      ],
+      "explain": "The yellow pass checked only whether the letter was in `unmatched`, so every copy of a repeated guess letter turned yellow. The count has to be used up: `if unmatched.get(g, 0) > 0: ... unmatched[g] -= 1`.",
+      "fix": [
+        {"find": "        if g in unmatched:\n            result[i] = \"yellow\"\n", "replace": "        if unmatched.get(g, 0) > 0:\n            result[i] = \"yellow\"\n            unmatched[g] -= 1\n"}
+      ]
+    },
+    {
+      "title": "One guess too many",
+      "file": "game.py",
+      "test": "test_game_ends_after_six_guesses",
+      "description": "After six wrong guesses the game should be over, but `test_game_ends_after_six_guesses` fails. Find and fix the bug in `game.py`.",
+      "hints": [
+        "Count what `is_over` returns after exactly `max_guesses` guesses.",
+        "It's a boundary check: `>` lets a seventh guess through. The game is over once the count reaches the limit."
+      ],
+      "explain": "`len(self.guesses) > self.max_guesses` only becomes true after seven guesses. Use `>=`.",
+      "fix": [
+        {"find": "len(self.guesses) > self.max_guesses", "replace": "len(self.guesses) >= self.max_guesses"}
+      ]
+    }
+  ]
+}

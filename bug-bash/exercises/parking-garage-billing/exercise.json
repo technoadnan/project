@@ -1,0 +1,53 @@
+{
+  "title": "Parking Garage Billing",
+  "tier": "free",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "Exit-gate parking fees with free minutes, overnight stays and a day cap.",
+  "brief": "The fee calculator behind a garage's exit gate. Tickets show only the entry time of day. `clock.py` turns gate times into a length of stay, `billing.py` applies the price rules (free grace period, $3 for each started hour, $20 cap), and `main.py` is the gate's prompt.",
+  "entry": "billing.py",
+  "quiz": [
+    {
+      "q": "A car stays 61 minutes. What does `fee` charge, and why?",
+      "options": ["$3: hours are rounded to the nearest", "$6: `math.ceil` charges every started hour", "$3.05: billed per minute", "$0: under the grace period"],
+      "answer": 1,
+      "explain": "`math.ceil(61 / 60)` is 2, so it's 2 x $3."
+    },
+    {
+      "q": "How can `stay_minutes` tell that a car stayed overnight?",
+      "options": ["The ticket has a date on it", "The exit time of day is earlier than the entry time", "`main.py` asks the driver", "It can't"],
+      "answer": 1,
+      "explain": "The docstring says an exit earlier than the entry means the next day, because stays are always under 24 hours."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Grace period",
+      "file": "billing.py",
+      "test": "test_exactly_fifteen_minutes_is_free",
+      "description": "Drivers who leave after exactly 15 minutes are being charged $3. `test_exactly_fifteen_minutes_is_free` fails. Find and fix the bug.",
+      "hints": [
+        "The comment next to `FREE_MINUTES` says \"up to 15 minutes\". Does the code include 15?",
+        "Change the strict `<` to `<=`."
+      ],
+      "explain": "\"Up to 15 minutes\" includes 15, but `minutes < FREE_MINUTES` charged it. Use `<=`.",
+      "fix": [
+        {"find": "    if minutes < FREE_MINUTES:", "replace": "    if minutes <= FREE_MINUTES:"}
+      ]
+    },
+    {
+      "title": "Overnight stays",
+      "file": "clock.py",
+      "test": "test_overnight_stay",
+      "description": "A car in at 23:30 and out at 01:00 parked for an hour and a half, but the gate charges it the daily cap. `test_overnight_stay` fails. Find and fix the bug in `clock.py`.",
+      "hints": [
+        "Work out `stay_minutes(\"23:30\", \"01:00\")` by hand. Where does 1350 come from?",
+        "`abs()` measures backwards across the same day. When exit is earlier than entry, add a day (`MINUTES_PER_DAY`) to the exit first."
+      ],
+      "explain": "`abs(end - start)` gave 22.5 hours, the time from 01:00 *forward* to 23:30. The stay crosses midnight, so the exit is on the next day: `if end < start: end += MINUTES_PER_DAY`, then `return end - start`.",
+      "fix": [
+        {"find": "    return abs(end - start)", "replace": "    if end < start:\n        end += MINUTES_PER_DAY\n    return end - start"}
+      ]
+    }
+  ]
+}

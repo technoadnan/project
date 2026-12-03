@@ -1,0 +1,68 @@
+{
+  "title": "Expense Approval",
+  "tier": "free",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Checking expenses against daily limits, receipts and approval levels.",
+  "brief": "The checker behind an expense-report form. `money.py` turns typed amounts into whole cents, `policy.py` holds the handbook rules in dollars, `checks.py` applies them (daily limits per category, receipts, who approves), and `report.py` puts it all together into a review that sends the report back to the employee or on to an approver.",
+  "entry": "checks.py",
+  "quiz": [
+    {
+      "q": "What unit is `e[\"amount\"]` in, and what unit are the numbers in `policy.py` in?",
+      "options": ["Both dollars", "Both cents", "Amounts are cents; policy limits are dollars", "Amounts are dollars; policy limits are cents"],
+      "answer": 2,
+      "explain": "`money.py` stores whole cents, and `policy.py` says its limits are dollars \"as in the handbook\". Every comparison has to convert, as `over_limit` does with `limit * 100`."
+    },
+    {
+      "q": "Why does this code store money as integer cents instead of floats?",
+      "options": ["Integers use less memory", "Binary floats can't hold most decimal fractions exactly, so sums and conversions drift", "JSON can't store floats", "Python floats are limited to 2 decimal places"],
+      "answer": 1,
+      "explain": "0.29 in binary floating point is 0.28999..., so cents must be counted exactly as integers or with `Decimal`."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Lost cents",
+      "file": "money.py",
+      "test": "test_parse_amount_keeps_every_cent",
+      "description": "Some typed amounts come out one cent short, for example `19.99` becomes 1998. `test_parse_amount_keeps_every_cent` fails. Find and fix the bug in `money.py`.",
+      "hints": [
+        "Try `float(\"19.99\") * 100` in a Python shell. Then think about what `int()` does to the result.",
+        "Avoid binary floats: `decimal.Decimal(cleaned) * 100` is exact. Or at least `round()` before converting."
+      ],
+      "explain": "`float(\"19.99\") * 100` is 1998.9999999999998 and `int()` truncates it to 1998. Parse with `Decimal`, which is exact for decimal text: `int(Decimal(cleaned) * 100)`.",
+      "fix": [
+        {"find": "    return int(float(cleaned) * 100)", "replace": "    return int(Decimal(cleaned) * 100)"},
+        {"find": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n", "replace": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n\nfrom decimal import Decimal\n"}
+      ]
+    },
+    {
+      "title": "Two meals, one day",
+      "file": "checks.py",
+      "test": "test_meals_add_up_within_a_day",
+      "description": "Two $40 meals on the same day add up to $80, which is over the $75 meal limit, but nothing is flagged. `test_meals_add_up_within_a_day` fails. Find and fix the bug.",
+      "hints": [
+        "Print `daily_totals(...)` for the two meals. Is the total $80?",
+        "Each expense overwrites the day's total. Accumulate with `totals.get(key, 0) + ...`."
+      ],
+      "explain": "`totals[key] = e[\"amount\"]` replaced the running total, so only the last expense of the day counted. Add to it instead: `totals[key] = totals.get(key, 0) + e[\"amount\"]`.",
+      "fix": [
+        {"find": "        totals[key] = e[\"amount\"]", "replace": "        totals[key] = totals.get(key, 0) + e[\"amount\"]"}
+      ]
+    },
+    {
+      "title": "Routed too high",
+      "file": "checks.py",
+      "test": "test_small_report_goes_to_manager",
+      "description": "A $60 report should go to a manager (limit $500), but it's sent to a director. `test_small_report_goes_to_manager` fails, while very large reports correctly go to the VP. Find the bug.",
+      "hints": [
+        "Which unit does `approver` receive, and which unit is in `APPROVAL_LEVELS`?",
+        "`over_limit` and `missing_receipts` multiply the policy number by 100. `approver` doesn't."
+      ],
+      "explain": "`approver` compared a total in cents (6000) with limits in dollars (500, 5000), so almost every report went straight past the manager. Convert as the other checks do: `if total_cents <= limit * 100`.",
+      "fix": [
+        {"find": "        if total_cents <= limit:", "replace": "        if total_cents <= limit * 100:"}
+      ]
+    }
+  ]
+}

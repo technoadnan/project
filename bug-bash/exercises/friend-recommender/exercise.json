@@ -1,0 +1,53 @@
+{
+  "title": "Friend Recommender",
+  "tier": "free",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "Friend suggestions ranked by mutual friends, with blocking.",
+  "brief": "The \"People you may know\" feature of a social app. `graph.py` stores users, friendships and blocks. `recommend.py` finds friends of friends and ranks them by how many mutual friends they share with the user. `main.py` prints a demo.",
+  "entry": "recommend.py",
+  "quiz": [
+    {
+      "q": "Who can appear in `candidates(graph, user)`?",
+      "options": ["Anyone in the graph", "Friends of the user's friends, minus the user, existing friends and blocked users", "Only the user's existing friends", "Users with at least two mutual friends"],
+      "answer": 1,
+      "explain": "It unions the friends of each friend, then removes existing friends, the user, and anyone `is_blocked` reports."
+    },
+    {
+      "q": "What does `sorted(..., reverse=True)` do to the second part of a `(count, name)` key?",
+      "options": ["Nothing: `reverse` only applies to the first element", "It reverses it too, so names sort Z to A", "It sorts names case-insensitively", "It removes duplicate names"],
+      "answer": 1,
+      "explain": "`reverse=True` reverses the comparison of the whole tuple, so ties on `count` are broken in descending name order."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Ranking ties",
+      "file": "recommend.py",
+      "test": "test_ties_broken_alphabetically",
+      "description": "People with the same number of mutual friends should be listed alphabetically, but `test_ties_broken_alphabetically` gets them in the reverse order. Find and fix the bug in `recommend.py`.",
+      "hints": [
+        "The most-mutual-first test passes, so the count part of the ranking is right. What else does `reverse=True` affect?",
+        "Sort ascending on `(-count, name)` instead of reversing the whole key."
+      ],
+      "explain": "`reverse=True` flipped the name order along with the count order. Negate only the count: `key=lambda c: (-len(mutual_friends(graph, user, c)), c)` without `reverse`.",
+      "fix": [
+        {"find": "        key=lambda c: (len(mutual_friends(graph, user, c)), c),\n        reverse=True,\n", "replace": "        key=lambda c: (-len(mutual_friends(graph, user, c)), c),\n"}
+      ]
+    },
+    {
+      "title": "Blocked the other way",
+      "file": "graph.py",
+      "test": "test_user_who_blocked_you_is_hidden",
+      "description": "If Cy has blocked Ana, Ana shouldn't be told to add Cy. `test_user_who_blocked_you_is_hidden` fails while blocking in the other direction works. Find and fix the bug.",
+      "hints": [
+        "Compare the docstring of `is_blocked` with what it actually checks.",
+        "A block is stored on the blocker's side. Check `self.blocked[b]` for `a` as well."
+      ],
+      "explain": "`is_blocked` only looked at the first user's block list. The docstring says either direction counts, so add `or a in self.blocked.get(b, ())`.",
+      "fix": [
+        {"find": "        return b in self.blocked.get(a, ())", "replace": "        return b in self.blocked.get(a, ()) or a in self.blocked.get(b, ())"}
+      ]
+    }
+  ]
+}

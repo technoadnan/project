@@ -1,0 +1,101 @@
+{
+  "title": "Maze Solver",
+  "tier": "free",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "A warehouse robot's shortest route through locked doors and keys.",
+  "brief": "Route planning for a warehouse robot. `maze.py` reads a floor plan (walls, a dock, a pick-up point, key cards and locked doors) and lists open neighbouring cells. `solver.py` runs a breadth-first search for the fewest steps, where the robot can pick up key cards to open matching doors. `main.py` solves a sample floor.",
+  "entry": "solver.py",
+  "quiz": [
+    {
+      "q": "Why does breadth-first search find the *fewest* steps on an unweighted grid?",
+      "options": [
+        "It tries the most promising direction first",
+        "It explores every cell at distance d before any cell at distance d + 1, so the first time it reaches the goal is the shortest",
+        "It remembers the best path to each cell and updates it",
+        "It doesn't; it just finds some path"
+      ],
+      "answer": 1,
+      "explain": "BFS relies on a first-in, first-out queue. With a stack (last in, first out) it becomes depth-first search, which returns whichever path it happens to finish first."
+    },
+    {
+      "q": "With key cards in the maze, what is a *state* in this search?",
+      "options": [
+        "Just the robot's position",
+        "The position plus the set of keys held",
+        "The number of steps taken",
+        "The list of doors still closed"
+      ],
+      "answer": 1,
+      "explain": "Standing on the same cell with a key in hand is a different situation from standing there without it, so `seen` must track `(position, keys)`."
+    },
+    {
+      "q": "In `open_neighbors`, what has to be true for `(nr, nc)` to be a real cell?",
+      "options": [
+        "`nr` and `nc` are both non-negative",
+        "`nr` is a valid row index, and `nc` is a valid index in that row",
+        "`grid[nr][nc]` is `.`",
+        "`nc` is less than the number of rows"
+      ],
+      "answer": 1,
+      "explain": "Rows are plain strings and may have different lengths, so the column must be checked against row `nr` itself."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Not the shortest route",
+      "file": "solver.py",
+      "test": "test_takes_the_shortest_of_two_routes",
+      "description": "The goal is two steps below the dock, but the solver reports the 14-step way around. `test_takes_the_shortest_of_two_routes` fails. Find and fix the bug.",
+      "hints": [
+        "Which end of the `deque` does the loop take items from? Which end does `append` add to?",
+        "`pop()` takes the newest item, so this is depth-first. Breadth-first needs `popleft()`."
+      ],
+      "explain": "`queue.pop()` treats the deque as a stack, so the search ran depth-first and returned the first route it finished. `queue.popleft()` gives true breadth-first order, and the first route to reach the goal is then the shortest.",
+      "fix": [
+        {
+          "find": "        pos, keys, steps = queue.pop()",
+          "replace": "        pos, keys, steps = queue.popleft()"
+        }
+      ]
+    },
+    {
+      "title": "Walking back with a key",
+      "file": "solver.py",
+      "test": "test_fetch_key_and_walk_back",
+      "description": "The key card is behind the dock, so the robot must fetch it and walk back past the dock to the door. The solver says the goal is unreachable. `test_fetch_key_and_walk_back` fails. Find and fix the bug.",
+      "hints": [
+        "Once the robot holds the key, it has to walk through cells it has already visited. What does `seen` stop it from doing?",
+        "Key `seen` on the whole state, `((nr, nc), new_keys)`, not just the position. Start with `(start, frozenset())` in it too."
+      ],
+      "explain": "`seen` held positions only, so after fetching the key the robot couldn't return through cells it had visited without it. Track `(position, keys)` in `seen`, starting with `(start, frozenset())`. Keys are a `frozenset` so the state can go in a set.",
+      "fix": [
+        {
+          "find": "    seen = {start}\n",
+          "replace": "    seen = {(start, frozenset())}\n"
+        },
+        {
+          "find": "            if (nr, nc) in seen:\n                continue\n            seen.add((nr, nc))\n",
+          "replace": "            state = ((nr, nc), new_keys)\n            if state in seen:\n                continue\n            seen.add(state)\n"
+        }
+      ]
+    },
+    {
+      "title": "Ragged floor plans",
+      "file": "maze.py",
+      "test": "test_rows_of_different_lengths",
+      "description": "Floor plans aren't padded to the same width. On a plan whose first row is short, the solver crashes or can't reach the goal. `test_rows_of_different_lengths` fails. Find and fix the bug.",
+      "hints": [
+        "Read the error and the line it points at. Which row's length decides whether column `nc` exists?",
+        "`len(grid[0])` is the width of the *first* row. Check the row you're moving into: `len(grid[nr])`."
+      ],
+      "explain": "`open_neighbors` checked every column against the first row's width. Columns past it were treated as missing, and on shorter rows `grid[nr][nc]` could even raise `IndexError`. Check the row being entered: `0 <= nc < len(grid[nr])`.",
+      "fix": [
+        {
+          "find": "0 <= nc < len(grid[0])",
+          "replace": "0 <= nc < len(grid[nr])"
+        }
+      ]
+    }
+  ]
+}
