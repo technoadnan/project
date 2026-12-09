@@ -3,6 +3,8 @@
 // Loaded with a dynamic import() so the page also works when opened straight from disk.
 const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3";
 
+const SAMPLE_RATE = 16000; // Whisper expects 16 kHz mono audio
+
 const $ = (id) => document.getElementById(id);
 const dropzone = $("dropzone");
 const fileInput = $("file-input");
@@ -61,31 +63,43 @@ transcribeBtn.addEventListener("click", async () => {
   output.hidden = true;
 
   try {
+    segments = [];
     setStatus("Extracting audio from the video…", null);
     const audio = await extractAudio(currentFile);
 
     await loadModel(modelSelect.value);
 
-    const duration = formatTime(audio.length / 16000);
-    setStatus(`Transcribing ${duration} of audio. Longer videos can take a while…`, null);
-
-    const options = {
-      chunk_length_s: 30,
-      stride_length_s: 5,
-      return_timestamps: true,
-      task: "transcribe",
-    };
+    const options = { return_timestamps: true, task: "transcribe" };
     if (languageSelect.value) options.language = languageSelect.value;
 
-    const result = await transcriber(audio, options);
+    // Transcribe piece by piece so we can show real progress and lines as they're ready.
+    const pieces = splitAudio(audio);
+    const total = audio.length;
+    setStatus(`Transcribing… 0% (0:00 of ${formatTime(total / SAMPLE_RATE)})`, 0);
+    await nextPaint();
 
-    segments = (result.chunks || [{ timestamp: [0, null], text: result.text }])
-      .map((c) => ({
-        start: c.timestamp[0] ?? 0,
-        end: c.timestamp[1] ?? c.timestamp[0] ?? 0,
-        text: c.text.trim(),
-      }))
-      .filter((s) => s.text);
+    for (const piece of pieces) {
+      const result = await transcriber(audio.subarray(piece.start, piece.end), options);
+      const offset = piece.start / SAMPLE_RATE;
+      const pieceEnd = piece.end / SAMPLE_RATE;
+      const chunks = result.chunks || [{ timestamp: [0, null], text: result.text }];
+
+      for (const c of chunks) {
+        const text = c.text.trim();
+        if (!text) continue;
+        const start = offset + (c.timestamp[0] ?? 0);
+        const end = c.timestamp[1] != null ? offset + c.timestamp[1] : pieceEnd;
+        segments.push({ start, end: Math.min(end, pieceEnd), text });
+      }
+
+      renderSegments();
+      const percent = Math.round((piece.end / total) * 100);
+      setStatus(
+        `Transcribing… ${percent}% (${formatTime(piece.end / SAMPLE_RATE)} of ${formatTime(total / SAMPLE_RATE)})`,
+        percent
+      );
+      await nextPaint(); // let the browser draw the update before the next piece
+    }
 
     renderSegments();
     statusBox.hidden = true;
@@ -111,9 +125,10 @@ async function loadModel(name) {
         const all = Object.values(files);
         const loaded = all.reduce((a, f) => a + f.loaded, 0);
         const total = all.reduce((a, f) => a + f.total, 0);
+        const percent = Math.round((loaded / total) * 100);
         setStatus(
-          `Downloading the model… ${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB`,
-          (loaded / total) * 100
+          `Downloading the model… ${percent}% (${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB)`,
+          percent
         );
       }
     },
@@ -134,9 +149,8 @@ async function extractAudio(file) {
     ctx.close();
   }
 
-  const targetRate = 16000;
-  const length = Math.ceil(decoded.duration * targetRate);
-  const offline = new OfflineAudioContext(1, length, targetRate);
+  const length = Math.ceil(decoded.duration * SAMPLE_RATE);
+  const offline = new OfflineAudioContext(1, length, SAMPLE_RATE);
   const source = offline.createBufferSource();
   source.buffer = decoded; // multiple channels are mixed down to mono automatically
   source.connect(offline.destination);
@@ -144,6 +158,35 @@ async function extractAudio(file) {
   const rendered = await offline.startRendering();
   return rendered.getChannelData(0);
 }
+
+// Split audio into pieces of up to ~28 s (Whisper's window is 30 s). Each cut is moved to
+// the quietest moment near the target so words are less likely to be chopped in half.
+function splitAudio(audio) {
+  const target = 28 * SAMPLE_RATE;
+  const search = 3 * SAMPLE_RATE; // look up to 3 s back for a quiet spot
+  const win = 0.1 * SAMPLE_RATE;
+  const pieces = [];
+  let start = 0;
+
+  while (audio.length - start > target) {
+    let bestCut = start + target;
+    let bestEnergy = Infinity;
+    for (let pos = start + target - search; pos + win <= start + target; pos += win / 2) {
+      let energy = 0;
+      for (let i = pos; i < pos + win; i++) energy += audio[i] * audio[i];
+      if (energy < bestEnergy) {
+        bestEnergy = energy;
+        bestCut = pos + win / 2;
+      }
+    }
+    pieces.push({ start, end: bestCut });
+    start = bestCut;
+  }
+  pieces.push({ start, end: audio.length });
+  return pieces;
+}
+
+const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // ---------- Output ----------
 function renderSegments() {
