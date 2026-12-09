@@ -20,17 +20,36 @@ const segmentsList = $("segments");
 
 let currentFile = null;
 let segments = [];
-let transcriber = null;
-let loadedModel = null;
-let device = null; // "gpu" or "cpu"
-let gpuFailed = false;
 
-// GPU (WebGPU) is much faster. These model builds are tuned for it; the CPU ones for the fallback.
+// Whisper builds for each kind of hardware: WebGPU-tuned ones for the GPU, 8-bit ones for the CPU.
 const MODELS = {
   tiny: { gpu: "onnx-community/whisper-tiny", cpu: "Xenova/whisper-tiny" },
   base: { gpu: "onnx-community/whisper-base", cpu: "Xenova/whisper-base" },
   small: { gpu: "onnx-community/whisper-small", cpu: "Xenova/whisper-small" },
 };
+
+// CPU threads: browsers only allow more than one when the page is cross-origin isolated
+// (coi-sw.js sets that up when the page is served over http/https, e.g. GitHub Pages).
+const CORES = navigator.hardwareConcurrency || 4;
+
+// ---------- Turn on multi-core CPU (see coi-sw.js) ----------
+if (
+  !window.crossOriginIsolated &&
+  window.isSecureContext &&
+  "serviceWorker" in navigator &&
+  !sessionStorage.getItem("coi-reloaded")
+) {
+  navigator.serviceWorker.register("coi-sw.js").then((reg) => {
+    if (navigator.serviceWorker.controller) return;
+    const sw = reg.installing || reg.waiting || reg.active;
+    const reload = () => {
+      sessionStorage.setItem("coi-reloaded", "1"); // reload once at most
+      location.reload();
+    };
+    if (sw.state === "activated") reload();
+    else sw.addEventListener("statechange", () => sw.state === "activated" && reload());
+  }).catch((err) => console.warn("Multi-core CPU not available:", err));
+}
 
 // ---------- File input ----------
 fileInput.addEventListener("change", () => {
@@ -75,43 +94,22 @@ transcribeBtn.addEventListener("click", async () => {
     segments = [];
     setStatus("Extracting audio from the video…", null);
     const audio = await extractAudio(currentFile);
-
-    await loadModel(modelSelect.value);
+    const pieces = splitAudio(audio);
+    const totalSec = audio.length / SAMPLE_RATE;
 
     const options = { return_timestamps: true, task: "transcribe" };
     if (languageSelect.value) options.language = languageSelect.value;
 
-    // Transcribe piece by piece so we can show real progress and lines as they're ready.
-    const pieces = splitAudio(audio);
-    const total = audio.length;
-    setStatus(`Transcribing ${engineLabel()}… 0% (0:00 of ${formatTime(total / SAMPLE_RATE)})`, 0);
-    await nextPaint();
-
-    for (const piece of pieces) {
-      const samples = audio.subarray(piece.start, piece.end);
-      // Skip silent pieces: saves time, and Whisper tends to invent words for silence.
-      const result = isSilent(samples) ? { chunks: [] } : await runModel(samples, options);
-      const offset = piece.start / SAMPLE_RATE;
-      const pieceEnd = piece.end / SAMPLE_RATE;
-      const chunks = result.chunks || [{ timestamp: [0, null], text: result.text }];
-
-      for (const c of chunks) {
-        const text = c.text.trim();
-        if (!text) continue;
-        const start = offset + (c.timestamp[0] ?? 0);
-        const end = c.timestamp[1] != null ? offset + c.timestamp[1] : pieceEnd;
-        segments.push({ start, end: Math.min(end, pieceEnd), text });
-      }
-
-      renderSegments();
-      const percent = Math.round((piece.end / total) * 100);
+    setStatus("Loading the model (downloads only the first time)…", null);
+    const results = await transcribeWithAllEngines(audio, pieces, options, modelSelect.value, (doneSec) => {
+      const percent = Math.min(100, Math.round((doneSec / totalSec) * 100));
       setStatus(
-        `Transcribing ${engineLabel()}… ${percent}% (${formatTime(piece.end / SAMPLE_RATE)} of ${formatTime(total / SAMPLE_RATE)})`,
+        `Transcribing with ${engineSummary()}… ${percent}% (${formatTime(doneSec)} of ${formatTime(totalSec)})`,
         percent
       );
-      await nextPaint(); // let the browser draw the update before the next piece
-    }
+    });
 
+    segments = buildSegments(pieces, results);
     renderSegments();
     statusBox.hidden = true;
   } catch (err) {
@@ -122,14 +120,174 @@ transcribeBtn.addEventListener("click", async () => {
   }
 });
 
-async function loadModel(size) {
-  if (transcriber && loadedModel === size) return;
-  const { pipeline } = await import(TRANSFORMERS_URL);
+// Turn each piece's chunks (timed from the start of the piece) into lines timed from the start of the video.
+function buildSegments(pieces, results) {
+  const out = [];
+  pieces.forEach((piece, i) => {
+    if (!results[i]) return;
+    const offset = piece.start / SAMPLE_RATE;
+    const pieceEnd = piece.end / SAMPLE_RATE;
+    for (const c of results[i]) {
+      const text = c.text.trim();
+      if (!text) continue;
+      const start = offset + (c.timestamp[0] ?? 0);
+      const end = c.timestamp[1] != null ? offset + c.timestamp[1] : pieceEnd;
+      out.push({ start, end: Math.min(end, pieceEnd), text });
+    }
+  });
+  return out;
+}
 
+// ---------- Engines: one Web Worker for the GPU, one for the CPU ----------
+// Each worker runs its own copy of Whisper, so the GPU and CPU work on different pieces of the
+// audio at the same time, and the page stays responsive. The worker code is created from this
+// function (instead of a separate file) so the page still works when opened straight from disk.
+function workerMain() {
+  let transcriber = null;
+  let queue = Promise.resolve(); // run one piece at a time
+
+  self.onmessage = async ({ data }) => {
+    if (data.type === "load") {
+      try {
+        const { pipeline, env } = await import(data.libUrl);
+        env.backends.onnx.wasm.numThreads = data.threads;
+        transcriber = await pipeline("automatic-speech-recognition", data.model, {
+          device: data.device,
+          dtype: data.dtype,
+          progress_callback: (p) => {
+            if (p.status === "progress" && p.total) {
+              self.postMessage({ type: "progress", file: p.file, loaded: p.loaded, total: p.total });
+            }
+          },
+        });
+        self.postMessage({ type: "ready" });
+      } catch (err) {
+        self.postMessage({ type: "load-error", message: String((err && err.message) || err) });
+      }
+    } else if (data.type === "run") {
+      queue = queue.then(async () => {
+        try {
+          const started = performance.now();
+          const result = await transcriber(data.audio, data.options);
+          const chunks = (result.chunks || [{ timestamp: [0, null], text: result.text }]).map((c) => ({
+            timestamp: c.timestamp,
+            text: c.text,
+          }));
+          self.postMessage({ type: "result", id: data.id, chunks, ms: performance.now() - started });
+        } catch (err) {
+          self.postMessage({ type: "run-error", id: data.id, message: String((err && err.message) || err) });
+        }
+      });
+    }
+  };
+}
+
+const WORKER_URL = URL.createObjectURL(
+  new Blob([`(${workerMain.toString()})()`], { type: "text/javascript" })
+);
+
+class Engine {
+  constructor(kind, model, threads) {
+    this.kind = kind; // "gpu" or "cpu"
+    this.model = model;
+    this.threads = threads;
+    this.alive = true;
+    this.audioSec = 0; // audio transcribed so far…
+    this.busySec = 0; // …and how long it took, to compare speeds
+    this.pending = new Map();
+    this.nextId = 0;
+    this.worker = new Worker(WORKER_URL);
+    this.worker.onmessage = ({ data }) => this.onMessage(data);
+    this.worker.onerror = (e) => this.fail(new Error(e.message || "Worker crashed"));
+  }
+
+  get label() {
+    return this.kind === "gpu" ? "GPU" : `CPU (${this.threads} thread${this.threads > 1 ? "s" : ""})`;
+  }
+
+  get speed() {
+    return this.busySec ? this.audioSec / this.busySec : 0; // seconds of audio per second
+  }
+
+  load(onProgress) {
+    this.onProgress = onProgress;
+    this.ready = new Promise((resolve, reject) => (this.loading = { resolve, reject }));
+    this.worker.postMessage({
+      type: "load",
+      libUrl: TRANSFORMERS_URL,
+      model: this.kind === "gpu" ? MODELS[this.model].gpu : MODELS[this.model].cpu,
+      device: this.kind === "gpu" ? "webgpu" : "wasm",
+      dtype: this.kind === "gpu" ? { encoder_model: "fp32", decoder_model_merged: "q4" } : "q8",
+      threads: this.threads,
+    });
+    return this.ready;
+  }
+
+  run(samples, options) {
+    const id = this.nextId++;
+    const copy = samples.slice(); // the copy is handed over to the worker
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, sec: samples.length / SAMPLE_RATE });
+      this.worker.postMessage({ type: "run", id, audio: copy, options }, [copy.buffer]);
+    });
+  }
+
+  onMessage(msg) {
+    if (msg.type === "progress") this.onProgress?.(msg);
+    else if (msg.type === "ready") this.loading.resolve(this);
+    else if (msg.type === "load-error") this.fail(new Error(msg.message));
+    else {
+      const job = this.pending.get(msg.id);
+      if (!job) return;
+      this.pending.delete(msg.id);
+      if (msg.type === "result") {
+        this.audioSec += job.sec;
+        this.busySec += msg.ms / 1000;
+        job.resolve(msg.chunks);
+      } else {
+        job.reject(new Error(msg.message));
+      }
+    }
+  }
+
+  fail(err) {
+    this.alive = false;
+    this.loading?.reject(err);
+    for (const job of this.pending.values()) job.reject(err);
+    this.pending.clear();
+    this.worker.terminate();
+  }
+
+  stop() {
+    this.fail(new Error("stopped"));
+  }
+}
+
+let engines = []; // kept between runs so the model only loads once
+let cpuNotWorthIt = {}; // per model: the CPU was far slower than the GPU, so don't use it
+
+function engineSummary() {
+  const working = engines.filter((e) => e.alive && e.isReady);
+  return working.length ? working.map((e) => e.label).join(" + ") : "…";
+}
+
+async function prepareEngines(size) {
+  engines.filter((e) => e.model !== size).forEach((e) => e.alive && e.stop()); // free other models
+  engines = engines.filter((e) => e.alive && e.model === size);
+  if (engines.length) return engines.map((e) => e.ready);
+
+  const adapter = navigator.gpu ? await navigator.gpu.requestAdapter().catch(() => null) : null;
+  const cpuThreads = window.crossOriginIsolated ? Math.max(1, CORES - (adapter ? 2 : 1)) : 1;
+
+  if (adapter) engines.push(new Engine("gpu", size, 1));
+  if (!adapter || !cpuNotWorthIt[size]) engines.push(new Engine("cpu", size, cpuThreads));
+
+  // Show the combined download progress of every engine.
   const files = {};
-  const progress_callback = (p) => {
-    if (p.status === "progress" && p.total) {
-      files[p.file] = { loaded: p.loaded, total: p.total };
+  return engines.map((engine) =>
+    engine.load((p) => {
+      if (engines.some((e) => e.isReady)) return; // already transcribing: don't cover the progress
+      files[engine.kind + p.file] = p;
       const all = Object.values(files);
       const loaded = all.reduce((a, f) => a + f.loaded, 0);
       const total = all.reduce((a, f) => a + f.total, 0);
@@ -138,51 +296,131 @@ async function loadModel(size) {
         `Downloading the model… ${percent}% (${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB)`,
         percent
       );
-    }
-  };
+    })
+  );
+}
 
-  setStatus("Loading the model (downloads only the first time)…", null);
-  transcriber = null;
+// Hands pieces of audio to whichever engine is free. Engines join as soon as they've loaded.
+function transcribeWithAllEngines(audio, pieces, options, size, onProgress) {
+  return new Promise(async (resolve, reject) => {
+    const results = new Array(pieces.length).fill(null);
+    const queue = [];
+    const working = new Map(); // engine -> piece it's working on
+    let doneSec = 0;
+    let finished = false;
 
-  if (navigator.gpu && !gpuFailed) {
-    try {
-      transcriber = await pipeline("automatic-speech-recognition", MODELS[size].gpu, {
-        device: "webgpu",
-        dtype: { encoder_model: "fp32", decoder_model_merged: "q4" },
-        progress_callback,
-      });
-      device = "gpu";
-    } catch (err) {
-      console.warn("WebGPU not available, falling back to CPU:", err);
-      gpuFailed = true;
-    }
-  }
+    const pieceSec = (i) => (pieces[i].end - pieces[i].start) / SAMPLE_RATE;
+    const samplesOf = (i) => audio.subarray(pieces[i].start, pieces[i].end);
 
-  if (!transcriber) {
-    transcriber = await pipeline("automatic-speech-recognition", MODELS[size].cpu, {
-      dtype: "q8",
-      progress_callback,
+    // Silent pieces are skipped: saves time, and Whisper tends to invent words for silence.
+    pieces.forEach((_, i) => {
+      if (isSilent(samplesOf(i))) {
+        results[i] = [];
+        doneSec += pieceSec(i);
+      } else queue.push(i);
     });
-    device = "cpu";
-  }
-  loadedModel = size;
-}
 
-// Run the model; if the GPU fails mid-way, switch to the CPU and try again.
-async function runModel(samples, options) {
-  try {
-    return await transcriber(samples, options);
-  } catch (err) {
-    if (device !== "gpu") throw err;
-    console.warn("GPU transcription failed, switching to CPU:", err);
-    gpuFailed = true;
-    transcriber = null;
-    await loadModel(modelSelect.value);
-    return await transcriber(samples, options);
-  }
-}
+    const complete = (i, chunks) => {
+      if (results[i]) return; // another engine got there first
+      results[i] = chunks;
+      doneSec += pieceSec(i);
+      onProgress(doneSec);
+      segments = buildSegments(pieces, results); // show lines as they're ready
+      renderSegments();
+      if (results.every(Boolean)) {
+        finished = true;
+        resolve(results);
+      }
+    };
 
-const engineLabel = () => (device === "gpu" ? "using your GPU" : "using your CPU");
+    let rescued = false;
+    const checkStuck = () => {
+      if (finished || engines.some((e) => e.alive) || loadingCount) return;
+      if (!rescued && engines.some((e) => e.kind === "gpu") && cpuNotWorthIt[size]) {
+        // The GPU failed after the CPU had been switched off as too slow: bring the CPU back.
+        rescued = true;
+        delete cpuNotWorthIt[size];
+        const threads = window.crossOriginIsolated ? Math.max(1, CORES - 1) : 1;
+        const cpu = new Engine("cpu", size, threads);
+        engines.push(cpu);
+        startEngine(cpu.load());
+        return;
+      }
+      finished = true;
+      reject(lastError || new Error("Couldn't load the model."));
+    };
+
+    let lastError = null;
+
+    const next = (engine) => {
+      if (finished || !engine.alive) return;
+      let i = queue.shift();
+      if (i === undefined) {
+        // Nothing left to start. A GPU that's free helps with a piece the slower CPU is still
+        // working on, so we're never left waiting for the CPU at the end.
+        if (engine.kind !== "gpu") return;
+        i = [...working.entries()].find(([other, j]) => other !== engine && !results[j])?.[1];
+        if (i === undefined) return;
+      }
+      working.set(engine, i);
+
+      engine.run(samplesOf(i), options).then(
+        (chunks) => {
+          working.delete(engine);
+          complete(i, chunks);
+          retireSlowCpu(engine);
+          next(engine);
+        },
+        (err) => {
+          working.delete(engine);
+          if (engine.alive) engine.fail(err);
+          lastError = err;
+          console.warn(`${engine.label} stopped:`, err);
+          if (!results[i] && ![...working.values()].includes(i)) queue.unshift(i);
+          engines.filter((e) => e.alive && e.isReady && !working.has(e)).forEach(next);
+          checkStuck();
+        }
+      );
+    };
+
+    // If the CPU is under 15% of the GPU's speed it isn't worth the memory and heat: stop it.
+    const retireSlowCpu = (engine) => {
+      const gpu = engines.find((e) => e.kind === "gpu" && e.alive && e.speed);
+      const cpu = engines.find((e) => e.kind === "cpu" && e.alive && e.speed);
+      if (gpu && cpu && cpu.speed < gpu.speed * 0.15 && !working.has(cpu)) {
+        console.info(`CPU ${cpu.speed.toFixed(1)}× vs GPU ${gpu.speed.toFixed(1)}× real time: using the GPU only.`);
+        cpuNotWorthIt[size] = true;
+        cpu.stop();
+      }
+    };
+
+    if (results.every(Boolean)) return resolve(results); // all silent
+
+    let loadingCount = 0;
+    let announced = false;
+    const startEngine = (ready) => {
+      loadingCount++;
+      ready.then(
+        (engine) => {
+          loadingCount--;
+          engine.isReady = true;
+          if (!announced) {
+            announced = true;
+            onProgress(doneSec);
+          }
+          next(engine);
+        },
+        (err) => {
+          loadingCount--;
+          lastError = err;
+          console.warn("An engine couldn't load:", err);
+          checkStuck();
+        }
+      );
+    };
+    (await prepareEngines(size)).forEach(startEngine);
+  });
+}
 
 function isSilent(samples) {
   let sum = 0;
@@ -239,8 +477,6 @@ function splitAudio(audio) {
   pieces.push({ start, end: audio.length });
   return pieces;
 }
-
-const nextPaint = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 // ---------- Output ----------
 function renderSegments() {
