@@ -22,6 +22,15 @@ let currentFile = null;
 let segments = [];
 let transcriber = null;
 let loadedModel = null;
+let device = null; // "gpu" or "cpu"
+let gpuFailed = false;
+
+// GPU (WebGPU) is much faster. These model builds are tuned for it; the CPU ones for the fallback.
+const MODELS = {
+  tiny: { gpu: "onnx-community/whisper-tiny", cpu: "Xenova/whisper-tiny" },
+  base: { gpu: "onnx-community/whisper-base", cpu: "Xenova/whisper-base" },
+  small: { gpu: "onnx-community/whisper-small", cpu: "Xenova/whisper-small" },
+};
 
 // ---------- File input ----------
 fileInput.addEventListener("change", () => {
@@ -75,11 +84,13 @@ transcribeBtn.addEventListener("click", async () => {
     // Transcribe piece by piece so we can show real progress and lines as they're ready.
     const pieces = splitAudio(audio);
     const total = audio.length;
-    setStatus(`Transcribing… 0% (0:00 of ${formatTime(total / SAMPLE_RATE)})`, 0);
+    setStatus(`Transcribing ${engineLabel()}… 0% (0:00 of ${formatTime(total / SAMPLE_RATE)})`, 0);
     await nextPaint();
 
     for (const piece of pieces) {
-      const result = await transcriber(audio.subarray(piece.start, piece.end), options);
+      const samples = audio.subarray(piece.start, piece.end);
+      // Skip silent pieces: saves time, and Whisper tends to invent words for silence.
+      const result = isSilent(samples) ? { chunks: [] } : await runModel(samples, options);
       const offset = piece.start / SAMPLE_RATE;
       const pieceEnd = piece.end / SAMPLE_RATE;
       const chunks = result.chunks || [{ timestamp: [0, null], text: result.text }];
@@ -95,7 +106,7 @@ transcribeBtn.addEventListener("click", async () => {
       renderSegments();
       const percent = Math.round((piece.end / total) * 100);
       setStatus(
-        `Transcribing… ${percent}% (${formatTime(piece.end / SAMPLE_RATE)} of ${formatTime(total / SAMPLE_RATE)})`,
+        `Transcribing ${engineLabel()}… ${percent}% (${formatTime(piece.end / SAMPLE_RATE)} of ${formatTime(total / SAMPLE_RATE)})`,
         percent
       );
       await nextPaint(); // let the browser draw the update before the next piece
@@ -111,29 +122,72 @@ transcribeBtn.addEventListener("click", async () => {
   }
 });
 
-async function loadModel(name) {
-  if (transcriber && loadedModel === name) return;
-  setStatus("Downloading the model (only the first time)…", 0);
-
+async function loadModel(size) {
+  if (transcriber && loadedModel === size) return;
   const { pipeline } = await import(TRANSFORMERS_URL);
+
   const files = {};
-  transcriber = await pipeline("automatic-speech-recognition", name, {
-    dtype: "q8",
-    progress_callback: (p) => {
-      if (p.status === "progress" && p.total) {
-        files[p.file] = { loaded: p.loaded, total: p.total };
-        const all = Object.values(files);
-        const loaded = all.reduce((a, f) => a + f.loaded, 0);
-        const total = all.reduce((a, f) => a + f.total, 0);
-        const percent = Math.round((loaded / total) * 100);
-        setStatus(
-          `Downloading the model… ${percent}% (${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB)`,
-          percent
-        );
-      }
-    },
-  });
-  loadedModel = name;
+  const progress_callback = (p) => {
+    if (p.status === "progress" && p.total) {
+      files[p.file] = { loaded: p.loaded, total: p.total };
+      const all = Object.values(files);
+      const loaded = all.reduce((a, f) => a + f.loaded, 0);
+      const total = all.reduce((a, f) => a + f.total, 0);
+      const percent = Math.round((loaded / total) * 100);
+      setStatus(
+        `Downloading the model… ${percent}% (${(loaded / 1e6).toFixed(1)} / ${(total / 1e6).toFixed(1)} MB)`,
+        percent
+      );
+    }
+  };
+
+  setStatus("Loading the model (downloads only the first time)…", null);
+  transcriber = null;
+
+  if (navigator.gpu && !gpuFailed) {
+    try {
+      transcriber = await pipeline("automatic-speech-recognition", MODELS[size].gpu, {
+        device: "webgpu",
+        dtype: { encoder_model: "fp32", decoder_model_merged: "q4" },
+        progress_callback,
+      });
+      device = "gpu";
+    } catch (err) {
+      console.warn("WebGPU not available, falling back to CPU:", err);
+      gpuFailed = true;
+    }
+  }
+
+  if (!transcriber) {
+    transcriber = await pipeline("automatic-speech-recognition", MODELS[size].cpu, {
+      dtype: "q8",
+      progress_callback,
+    });
+    device = "cpu";
+  }
+  loadedModel = size;
+}
+
+// Run the model; if the GPU fails mid-way, switch to the CPU and try again.
+async function runModel(samples, options) {
+  try {
+    return await transcriber(samples, options);
+  } catch (err) {
+    if (device !== "gpu") throw err;
+    console.warn("GPU transcription failed, switching to CPU:", err);
+    gpuFailed = true;
+    transcriber = null;
+    await loadModel(modelSelect.value);
+    return await transcriber(samples, options);
+  }
+}
+
+const engineLabel = () => (device === "gpu" ? "using your GPU" : "using your CPU");
+
+function isSilent(samples) {
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+  return Math.sqrt(sum / samples.length) < 0.003; // very quiet throughout
 }
 
 // Decode the video's audio track and resample it to 16 kHz mono, which Whisper expects.
