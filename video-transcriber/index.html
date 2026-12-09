@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video Transcriber</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>Video Transcriber</h1>
+      <p class="sub">Drop a video and get a transcript. Everything runs in your browser, so your file is never uploaded.</p>
+    </header>
+
+    <label id="dropzone" class="dropzone" for="file-input">
+      <input id="file-input" type="file" accept="video/*,audio/*" hidden>
+      <span class="drop-title">Drop a video here</span>
+      <span class="drop-hint">or click to choose a file (MP4, WebM, MOV, MP3, WAV…)</span>
+    </label>
+
+    <section class="controls">
+      <label>Model
+        <select id="model">
+          <option value="Xenova/whisper-tiny">Tiny: fastest (~40 MB)</option>
+          <option value="Xenova/whisper-base" selected>Base: better (~80 MB)</option>
+          <option value="Xenova/whisper-small">Small: best (~250 MB, slow)</option>
+        </select>
+      </label>
+      <label>Language
+        <select id="language">
+          <option value="">Auto-detect</option>
+          <option value="english">English</option>
+          <option value="hindi">Hindi</option>
+          <option value="urdu">Urdu</option>
+          <option value="arabic">Arabic</option>
+          <option value="spanish">Spanish</option>
+          <option value="french">French</option>
+          <option value="german">German</option>
+        </select>
+      </label>
+      <button id="transcribe-btn" disabled>Transcribe</button>
+    </section>
+
+    <video id="player" controls hidden></video>
+
+    <div id="status" class="status" hidden>
+      <span id="status-text"></span>
+      <progress id="progress" max="100" value="0"></progress>
+    </div>
+
+    <section id="output" class="output" hidden>
+      <div class="output-head">
+        <h2>Transcript</h2>
+        <div class="actions">
+          <button id="copy-btn" class="ghost">Copy</button>
+          <button id="txt-btn" class="ghost">Download .txt</button>
+          <button id="srt-btn" class="ghost">Download .srt</button>
+        </div>
+      </div>
+      <ol id="segments" class="segments"></ol>
+    </section>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
