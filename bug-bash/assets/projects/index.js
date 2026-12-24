@@ -544,5 +544,41 @@ window.BUGBASH_PROJECTS = [
   "summary": "Three small database operations. They have to survive a restart, a missing account and an account without payments.",
   "rules": 10,
   "questions": 2
+ },
+ {
+  "slug": "transactions-list",
+  "order": 28,
+  "title": "Transactions List",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "State Management",
+   "Data Isolation",
+   "Data Transformation",
+   "Filtering"
+  ],
+  "summary": "The history of an account with three buttons: all, credit, debit. Small, and full of ways to lose something.",
+  "rules": 12,
+  "questions": 2
+ },
+ {
+  "slug": "shipping-cost",
+  "order": 29,
+  "title": "Shipping Cost",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Parsing",
+   "Transactions",
+   "Integer Overflow",
+   "Interval Validation"
+  ],
+  "summary": "Tariffs with tiers arrive as text. Read them strictly, keep them without gaps, and calculate to the cent.",
+  "rules": 15,
+  "questions": 2
  }
 ];

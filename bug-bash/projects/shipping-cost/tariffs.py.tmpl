@@ -1,0 +1,229 @@
+"""Shipping costs from tariffs with tiers. All amounts are in cents."""
+
+#@hide whole_number
+#@if plain_numbers
+import re
+#@end
+#@end
+from typing import NamedTuple
+
+MAX_TOTAL = 2**63 - 1  # what fits into the database
+
+
+class TariffError(Exception):
+    status, error = 400, "invalid"
+
+
+class BadBatch(TariffError):
+    """A mistake in a batch. `line` is None if no single line is to blame."""
+
+    def __init__(self, message, line=None):
+        super().__init__(message if line is None else f"line {line}: {message}")
+        self.line = line
+
+
+class BadOrder(TariffError):
+    pass
+
+
+class UnknownCountry(TariffError):
+    status, error = 404, "unknown_country"
+
+
+class UnknownProduct(TariffError):
+    status, error = 404, "unknown_product"
+
+
+class TooLarge(TariffError):
+    status, error = 422, "too_large"
+
+
+class Tier(NamedTuple):
+    country: str
+    product: str
+    first: int
+    last: int | None  # None means that there is no end
+    kind: str  # "each" or "fixed"
+    cents: int
+
+
+def whole_number(text):
+    """The number in a text. Raises BadBatch."""
+    #@todo whole_number
+    #@if plain_numbers
+    if not re.fullmatch("[0-9]{1,18}", text):
+        raise BadBatch(f"{text!r} is not a number")
+    return int(text)
+    #@else
+    try:
+        return int(text)
+    except ValueError:
+        raise BadBatch(f"{text!r} is not a number") from None
+    #@end
+    #@end
+
+
+def parse_line(line):
+    """One line of a batch as a Tier. Raises BadBatch."""
+    #@todo parse_line
+    columns = line.split()
+    #@if strict_lines
+    if len(columns) != 5:
+        raise BadBatch("expected country, product, units, kind and cents")
+    country, product, units, kind, cents = columns
+    if kind not in ("each", "fixed"):
+        raise BadBatch(f"{kind!r} is neither each nor fixed")
+    #@else
+    if len(columns) < 5:
+        raise BadBatch("expected country, product, units, kind and cents")
+    country, product, units, kind, cents = columns[:5]
+    #@end
+    start, _, end = units.partition("-")
+    first = whole_number(start)
+    last = None if end == "*" else whole_number(end)
+    #@if real_ranges
+    if first < 1 or (last is not None and last < first):
+        raise BadBatch(f"{units} is not a range of units")
+    #@end
+    return Tier(country, product, first, last, kind, whole_number(cents))
+    #@end
+
+
+def check_schedule(tiers):
+    """The tiers of one country and product, in the order of their units. Raises BadBatch."""
+    #@todo check_schedule
+    #@if any_order
+    tiers = sorted(tiers, key=lambda tier: tier.first)
+    #@end
+    name = f"{tiers[0].country} {tiers[0].product}"
+    #@if whole_range
+    if tiers[0].first != 1 or tiers[-1].last is not None:
+        raise BadBatch(f"{name} must start with unit 1 and end with a tier like 11-*")
+    #@end
+    for before, tier in zip(tiers, tiers[1:]):
+        #@if no_overlaps
+        if before.last is None or tier.first != before.last + 1:
+            raise BadBatch(f"{name} has a gap or an overlap at unit {tier.first}")
+        #@else
+        if before.last is not None and tier.first > before.last + 1:
+            raise BadBatch(f"{name} has a gap before unit {tier.first}")
+        #@end
+    return tiers
+    #@end
+
+
+def merge_items(items):
+    """The order as pairs of product and quantity. Raises BadOrder."""
+    #@todo merge_items
+    #@if merged
+    merged = {}
+    #@else
+    merged = []
+    #@end
+    for product, quantity in items:
+        #@if whole_quantities
+        if type(quantity) is not int or quantity < 1:
+        #@else
+        if quantity <= 0:
+        #@end
+            raise BadOrder(f"{quantity!r} is not a quantity for {product}")
+        #@if merged
+        merged[product] = merged.get(product, 0) + quantity
+    return list(merged.items())
+        #@else
+        merged.append((product, quantity))
+    return merged
+        #@end
+    #@end
+
+
+def tier_cost(tiers, quantity):
+    """The cents for so many units of one product."""
+    #@todo tier_cost
+    #@if tier_by_tier
+    cost = 0
+    for tier in tiers:
+        if quantity < tier.first:
+            break
+        #@if fee_once
+        units = (quantity if tier.last is None else min(quantity, tier.last)) - tier.first + 1
+        cost += tier.cents if tier.kind == "fixed" else tier.cents * units
+        #@else
+        units = (quantity if tier.last is None else min(quantity, tier.last)) - tier.first + 1
+        cost += tier.cents * units
+        #@end
+    return cost
+    #@else
+    reached = [tier for tier in tiers if tier.first <= quantity][-1]
+    #@if fee_once
+    return reached.cents if reached.kind == "fixed" else reached.cents * quantity
+    #@else
+    return reached.cents * quantity
+    #@end
+    #@end
+    #@end
+
+
+class Tariffs:
+    def __init__(self):
+        self._schedules = {}  # (country, product) -> tiers in the order of their units
+
+    def load(self, text):
+        """Take a batch of tariffs. Raises BadBatch."""
+        #@todo Tariffs.load
+        schedules = {}
+        #@if line_numbers
+        for number, line in enumerate(text.splitlines(), 1):
+            if not line.strip() or line.strip().startswith("#"):
+                continue
+        #@else
+        lines = [line for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
+        for number, line in enumerate(lines, 1):
+        #@end
+            try:
+                tier = parse_line(line)
+            except BadBatch as exc:
+                raise BadBatch(str(exc), number) from None
+            schedules.setdefault((tier.country, tier.product), []).append(tier)
+        #@if whole_batch
+        checked = {key: check_schedule(tiers) for key, tiers in schedules.items()}
+        #@if only_touched
+        self._schedules.update(checked)
+        #@else
+        self._schedules = checked
+        #@end
+        #@else
+        #@if only_touched
+        #@else
+        self._schedules.clear()
+        #@end
+        for key, tiers in schedules.items():
+            self._schedules[key] = check_schedule(tiers)
+        #@end
+        #@end
+
+    def quote(self, country, items):
+        """What an order costs: its lines and the total."""
+        #@todo Tariffs.quote
+        #@if order_of_errors
+        order = merge_items(items)
+        #@end
+        if all(country != known for known, _ in self._schedules):
+            raise UnknownCountry(f"there are no tariffs for {country}")
+        #@if order_of_errors
+        #@else
+        order = merge_items(items)
+        #@end
+        lines = []
+        for product, quantity in order:
+            if (country, product) not in self._schedules:
+                raise UnknownProduct(f"there is no tariff for {product} in {country}")
+            cents = tier_cost(self._schedules[country, product], quantity)
+            lines.append({"product": product, "quantity": quantity, "cents": cents})
+        total = sum(line["cents"] for line in lines)
+        #@if upper_bound
+        if total > MAX_TOTAL:
+            raise TooLarge("the total is too large")
+        #@end
+        return {"lines": lines, "total": total}
+        #@end
