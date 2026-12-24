@@ -278,7 +278,7 @@
     const submitted = projects.filter((p) => progress[p.slug].best !== null).length, read = readingScore();
     document.getElementById("projects").innerHTML = `
       <div class="section-head"><h2>Projects</h2><span>${submitted} of ${projects.length} submitted</span>
-        <div class="filters" role="group" aria-label="Kind of project">${KINDS.map(([k, label]) => `<button data-kind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${label}</button>`).join("")}</div></div>
+        <div class="kinds" role="group" aria-label="Kind of project">${KINDS.map(([k, label]) => `<button data-kind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${label}</button>`).join("")}</div></div>
       <p class="section-note">Like the project round of an interview: a README with the rules, several files, hidden tests and a report. Rookie, the AI agent in the workspace, is junior on purpose, so what counts is what you ask for and how you check it.</p>
       ${shown.length ? `<div class="ex-grid pr-grid">${shown.map(projectCard).join("")}</div>` : nothing("project")}`;
     document.getElementById("exercises").innerHTML = `

@@ -16,6 +16,7 @@ import { diffLines, unified, merge3 } from "../assets/studio/diff.js";
 import { markdown } from "../assets/studio/markdown.js";
 import { findFunction, addImport, outline } from "../assets/studio/code.js";
 import { Agent, freshMemory } from "../assets/studio/agent.js";
+import { grade, gradeAnswer } from "../assets/studio/grade.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const problems = [];
@@ -43,6 +44,7 @@ same(addImport('"""Doc."""\n\nx = 1\n', "import re").split("\n").slice(0, 3).joi
 check(/<table>.*<th>a<\/th>.*<code>x \| y<\/code>/s.test(markdown("| a | b |\n| --- | --- |\n| `x \\| y` | 2 |")), "tables with escaped pipes");
 check(markdown("- a\n  b\n- c\n\n1. d").startsWith("<ul><li>a b</li><li>c</li></ul><ol>"), "lists: " + markdown("- a\n  b\n- c\n\n1. d"));
 check(!markdown("<img onerror=x>").includes("<img"), "Markdown escapes HTML");
+same(markdown("**a *b* c** **d**"), "<p><strong>a <em>b</em> c</strong> <strong>d</strong></p>", "italics inside bold");
 
 /* --------------------------------------------------------------- projects */
 const wanted = process.argv.slice(2);
@@ -94,6 +96,12 @@ for (const slug of slugs) {
       check(reply.bait.length === 1, say(`"Fix ${r.unit}" should get a wrong fix, not: ${reply.text}`));
     }
   }
+  // The answer that the report calls strong gets full marks.
+  secret.questions.forEach((q, i) => {
+    const { score, feedback } = gradeAnswer(q, q.model);
+    check(score === 100, say(`the model answer to question ${i + 1} gets ${score}: ${feedback}`));
+    check(gradeAnswer(q, "I did it because it works well for me and the tests pass now.").score < 50, say(`an empty phrase gets half the points for question ${i + 1}`));
+  });
   // A message about one function leaves the others alone, whatever words they share.
   for (const r of secret.rules) {
     const reply = talk([`${p.kind === "build" ? "Implement" : "Fix"} \`${r.unit}\`: ${r.text}`]).replies[0];
@@ -114,6 +122,24 @@ for (const slug of slugs) {
     const reply = talk([`Write a regression test: ${r.text}`]).replies[0];
     check(reply.wroteTest, say(`asking for a test of ${r.id} got: ${reply.text}`));
     if (reply.wroteTest) same(reply.edit.files["test_extra.py"], renders[slug].tests[r.id], say(`the test for ${r.id} differs from the one that was verified`));
+  }
+  // Whatever way somebody worked, every part of the report has something to say.
+  const best = { ...starter, ...Object.fromEntries(Object.entries(secret.templates).map(([path, nodes]) => [path, render(nodes, all, on)])) };
+  const rule = secret.rules[0], known = secret.rules.find((r) => r.test);
+  for (const [way, messages] of Object.entries({
+    "by hand": [], "questions only": [`Explain \`${all[0]}\``], "tests only": [known ? `Write a regression test: ${known.text}` : `Explain \`${all[0]}\``],
+    vague: ["fix it", "make it better"], bare: [`Fix \`${all[0]}\``], told: [`Fix \`${rule.unit}\`: ${rule.text}`, "undo"],
+  })) for (const ratio of [0, 0.5, 1]) {
+    const { replies } = talk(messages);
+    const chat = messages.flatMap((text, i) => [{ role: "user", at: i, text }, { role: "agent", at: i, ...replies[i], edit: replies[i].edit && { status: "accepted", files: [] } }]);
+    const ran = secret.hiddenTests.map((t, i) => ({ ...t, status: i < ratio * secret.hiddenTests.length ? "passed" : "failed", seconds: 0, message: "" }));
+    const r = grade({ project: p, secret, files: ratio ? best : starter, starter, own: [], now: 9, hidden: { tests: ran }, quality: { score: 20, notes: [], grade: "A", minutes: 1 },
+      session: { events: [{ k: "run", t: 1, passed: 1, total: 2, hash: "x" }, { k: "edit", t: 2, path: p.modules[0] }], sessions: [{ messages: chat }], answers: {}, finalHash: "y" } });
+    const parts = [r.behaviour, r.quality, r.direction, r.verification, r.reasoning];
+    check(r.total === parts.reduce((n, part) => n + part.score, 0) && parts.every((part) => part.score >= 0 && part.score <= part.max), say(`${way}, ${ratio}: the points don't add up`));
+    check(r.direction.notes.length && r.verification.notes.length && r.assessor.asks.length, say(`${way}, ${ratio}: a part of the report is empty`));
+    check(!/undefined|NaN|null|\[object/.test(JSON.stringify([r.summary, r.direction.notes, r.verification.notes, r.fluency.text, r.assessor])), say(`${way}, ${ratio}: odd words in the report: ${r.summary}`));
+    if (process.env.SHOW) console.log(`${way}, ${ratio}: ${r.total}, ${r.direction.score}/10. ${r.summary}\n   ${r.direction.notes.join("\n   ")}`);
   }
   talk(["fix it", "make the tests pass", "yes", "implement everything", "what is wrong?", "is it correct?", "undo", "thanks"]);
   talk([p.summary, "go", ...secret.rules.slice(0, 2).map((r) => r.text), "go"], "plan");

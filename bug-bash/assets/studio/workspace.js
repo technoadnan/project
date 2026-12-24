@@ -444,7 +444,7 @@ function confirmSubmit() {
     <ul class="checks">
       ${touched ? "" : line(false, "You haven't changed any code.")}
       ${!run ? line(false, "You haven't run the tests.") : stale() ? line(false, "The code changed after your last test run.")
-        : bad ? line(false, `${plural(bad, "public test")} still ${bad === 1 ? "fails" : "fail"}.`) : line(true, "The public tests pass on this code.")}
+        : bad ? line(false, `${plural(bad, "test")} still ${bad === 1 ? "fails" : "fail"}.`) : line(true, "The tests pass on this code.")}
       ${answered === secret.questions.length ? line(true, "Every reflection question has an answer.")
         : line(false, `${answered} of ${plural(secret.questions.length, "reflection question")} answered.`)}
       ${data.proposal ? line(false, `${NAME} has an edit waiting that you haven't accepted.`) : ""}

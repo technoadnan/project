@@ -25,7 +25,7 @@ export function fingerprint(files, modules) {
   return (h >>> 0).toString(36);
 }
 
-export function gradeAnswer(question, answer, files) {
+export function gradeAnswer(question, answer) {
   const text = (answer || "").trim();
   const words = text.split(/\s+/).filter(Boolean).length;
   const model = question.model;
@@ -42,12 +42,9 @@ export function gradeAnswer(question, answer, files) {
   for (const [pattern, why] of question.avoid || []) {
     if (new RegExp(pattern, "is").test(text)) { score -= 25; notes.push(why); }
   }
-  // Reasons and links to the code make an answer easier to trust.
-  const reasons = /\b(because|so that|since|otherwise|so\b|which means|therefore|would|if)\b/i.test(text);
-  const names = Object.keys(files).some((p) => text.includes(p)) || /`[^`]+`|\b\w+_\w+\b|\w+\(\)/.test(text);
-  if (!reasons) { score -= 10; notes.push("Say why, not only what."); }
+  const reasons = /\b(because|so that|since|otherwise|or else|so|which means|therefore|would|if|that way)\b/i.test(text);
+  if (!reasons && (miss.length || words < 30)) { score -= 10; notes.push("Say why, not only what."); }
   if (words < 12) { score -= 10; notes.push("One more sentence would make the reasoning checkable."); }
-  if (score >= 90 && !names) score = Math.min(score, 95);
   return { score: clamp(score, 0, 100), question: question.text, answer: text, model, checks: checks.map(({ label, ok }) => ({ label, ok })), feedback: notes.join(" ") };
 }
 
@@ -86,15 +83,23 @@ function direction(project, secret, session, b) {
   const work = turns.filter((t) => ["edit", "literal", "test", "vague", "plan", "done", "blocked"].includes(t.reply.intent));
   const label = (id) => (secret.rules.find((r) => r.id === id) || {});
   const notes = [];
-  if (!work.length) {
+  const refused = work.filter((t) => t.reply.edit && ["rejected", "undone"].includes(t.reply.edit.status)).length;
+  const vague = work.filter((t) => t.reply.intent === "vague").length;
+  const unclear = `${cap(plural(vague, "request"))} ${vague === 1 ? "was" : "were"} too vague to act on, and Rookie had to ask what you meant.`;
+  const landed = work.filter((t) => t.reply.edit && t.reply.edit.status === "accepted");
+  if (landed.every((t) => t.reply.intent === "test")) {
     const runs = session.events.filter((e) => e.k === "run").length;
     const readFirst = session.events.some((e) => e.k === "open" && e.path === "README.md");
-    let score = 5 + (runs >= 2 ? 1 : 0) + (runs >= 4 ? 1 : 0) + (readFirst ? 1 : 0) + (b.ratio === 1 ? 1 : 0);
+    let score = 5 + (runs >= 2 ? 1 : 0) + (runs >= 4 ? 1 : 0) + (readFirst ? 1 : 0) + (b.ratio === 1 ? 1 : 0) + (landed.length ? 1 : 0) - (vague ? 1 : 0);
     if (b.ratio < 0.5) score = Math.min(score, 4);
-    notes.push(turns.length ? "You only asked Rookie questions and made every change yourself, so this score comes from how you worked by hand."
-      : "You worked without Rookie, so this score comes from how you worked by hand.");
+    notes.push(landed.length ? "You wrote the code yourself and had Rookie write tests, so this score comes from how you worked by hand."
+      : work.length ? "None of the final code came from Rookie, so this score comes from how you worked by hand."
+        : turns.length ? "You only asked Rookie questions and made every change yourself, so this score comes from how you worked by hand."
+          : "You worked without Rookie, so this score comes from how you worked by hand.");
+    if (vague) notes.push(unclear);
+    if (refused) notes.push(`You turned down ${plural(refused, "edit")} that didn't do what you wanted.`);
     notes.push(runs >= 2 ? `You worked in steps, with ${plural(runs, "test run")} along the way.` : "Work in smaller steps and run the tests between them, so a wrong turn shows up early.");
-    return { score: clamp(score, 0, 9), max: 10, notes, specificity: null, turns, work };
+    return { score: clamp(score, 0, landed.length ? 10 : 9), max: 10, notes, specificity: null, turns, work: [] };
   }
   const values = work.map((t) => {
     const r = t.reply;
@@ -105,10 +110,8 @@ function direction(project, secret, session, b) {
   const specificity = values.reduce((n, v) => n + v, 0) / values.length;
   // Gaps the agent left or bugs it papered over: did they get caught?
   const metIds = new Set(b.met.map((r) => r.id));
-  const accepted = work.filter((t) => t.reply.edit && t.reply.edit.status === "accepted");
-  const gaps = [...new Set(accepted.flatMap((t) => [...(t.reply.naive || []), ...(t.reply.bait || [])]))];
+  const gaps = [...new Set(landed.flatMap((t) => [...(t.reply.naive || []), ...(t.reply.bait || [])]))];
   const caught = gaps.filter((id) => metIds.has(id));
-  const refused = work.filter((t) => t.reply.edit && ["rejected", "undone"].includes(t.reply.edit.status)).length;
   const planned = work.some((t) => t.reply.intent === "plan") || turns.some((t) => t.reply.intent === "question");
   let score = 5 * specificity + 3 * (gaps.length ? caught.length / gaps.length : 1) + (refused || planned ? 2 : specificity >= 0.85 ? 2 : 1);
   if (b.ratio < 0.5) score = Math.min(score, 5);
@@ -118,14 +121,16 @@ function direction(project, secret, session, b) {
     const rule = label(best.reply.told[0]);
     notes.push(`You gave Rookie the rule itself (“${rule.text}”) rather than only naming a function.`);
   }
-  const vague = work.filter((t) => t.reply.intent === "vague").length;
+  const exact = work.filter((t) => t.reply.intent === "literal").length;
+  if (exact) notes.push(`${cap(plural(exact, "request"))} said exactly what to change, so there was nothing to guess.`);
   const bare = work.filter((t) => t.reply.intent === "edit" && !(t.reply.told || []).length).length;
   if (bare) notes.push(`${cap(plural(bare, "request"))} named a function but no rule, so Rookie filled the gaps with its own choices.`);
-  if (vague) notes.push(`${cap(plural(vague, "request"))} ${vague === 1 ? "was" : "were"} too vague to act on, and Rookie had to ask what you meant.`);
+  if (vague) notes.push(unclear);
   if (caught.length) notes.push(`You caught ${caught.length === 1 ? "a gap" : plural(caught.length, "gap")} in what Rookie wrote, for example: “${label(caught[0]).text}”`);
   const open = gaps.filter((id) => !metIds.has(id));
   if (open.length) notes.push(`Rookie's version of ${quote(label(open[0]).unit.split(".").pop())} breaks a rule, and you kept it: “${label(open[0]).text}”`);
   if (refused) notes.push(`You turned down ${plural(refused, "edit")} that didn't do what you wanted.`);
+  if (!notes.length) notes.push(`${cap(plural(landed.length, "change"))} from Rookie went in.`);
   return { score: clamp(Math.round(score), 0, 10), max: 10, notes: notes.slice(0, 4), specificity, gaps, caught, refused, turns, work };
 }
 
@@ -139,7 +144,8 @@ function verification(project, session, own, now, b) {
   const baseline = first ? runs.some((r) => r.t <= first.t) : runs.length > 0;
   let score = baseline ? 2 : runs.length ? 0.5 : 0;
   if (baseline && project.kind === "debug") notes.push("You ran the tests before changing anything, so you knew what was broken.");
-  else if (!baseline && runs.length) notes.push("Your first change came before your first test run. Reproduce the problem first.");
+  else if (!baseline && runs.length) notes.push(project.kind === "debug" ? "Your first change came before your first test run. Reproduce the problem first."
+    : "Your first change came before your first test run. One run at the start shows what the public tests check.");
 
   const agentEdits = changes.filter((e) => e.k === "accept");
   const steps = agentEdits.length ? agentEdits : changes;
@@ -158,7 +164,7 @@ function verification(project, session, own, now, b) {
   const final = last && last.hash === session.finalHash;
   if (final) score += last.passed === last.total ? 3 : 2;
   notes.push(final ? (last.passed === last.total ? "The last run was on the code you submitted, with every public test passing."
-    : `The last run was on the code you submitted, and ${last.total - last.passed} public tests were still failing.`)
+    : `The last run was on the code you submitted, and ${plural(last.total - last.passed, "test")} still failed.`)
     : last ? "You changed the code after your last test run, so you submitted something you hadn't checked." : "You never ran the tests.");
 
   const mine = (own || []).filter((t) => t.status === "passed");
@@ -182,8 +188,8 @@ function verification(project, session, own, now, b) {
   return { score: clamp(Math.round(score), 0, 10), max: 10, notes, runs: runs.length, baseline, share, final: !!final, own: mine.length, catching: catching.length };
 }
 
-function reasoning(secret, session, files) {
-  const answers = secret.questions.map((q, i) => gradeAnswer(q, (session.answers || {})[`q${i + 1}`], files));
+function reasoning(secret, session) {
+  const answers = secret.questions.map((q, i) => gradeAnswer(q, (session.answers || {})[`q${i + 1}`]));
   const mean = answers.length ? answers.reduce((n, a) => n + a.score, 0) / answers.length : 100;
   return { score: Math.round(mean / 10), max: 10, answers };
 }
@@ -212,7 +218,7 @@ function authorship(session, starter, files, modules) {
   return { mine, agent, share: mine + agent ? agent / (mine + agent) : 0 };
 }
 
-function fluency(d, v, b, author) {
+function fluency(d, v, b) {
   const real = d.turns.filter((t) => !["run", "undo", "chat"].includes(t.reply.intent));
   const edge = b.met.length / Math.max(1, b.met.length + b.missed.length + b.unsure.length);
   const own = d.gaps && d.gaps.length ? d.caught.length / d.gaps.length : 1;
@@ -230,7 +236,7 @@ function fluency(d, v, b, author) {
   const text = grade === "A" ? "Uses the agent as a tool and keeps the decisions: gives it rules, checks what comes back and corrects it."
     : grade === "B" ? "Works with the agent sensibly, with room to give it clearer rules or to check its output more often."
       : "Leans on the agent: mostly open-ended requests, and its output went in with little checking.";
-  return { grade, total: Math.round(total), lanes, text: author.share > 0.8 && grade !== "A" ? `${text} It wrote ${Math.round(author.share * 100)}% of the changed lines.` : text };
+  return { grade, total: Math.round(total), lanes, text };
 }
 
 function assessor(project, secret, b, d, v, q, r, author, session) {
@@ -255,7 +261,7 @@ function assessor(project, secret, b, d, v, q, r, author, session) {
   return { strengths: strengths.slice(0, 4), concerns: concerns.slice(0, 4), asks: asks.slice(0, 4) };
 }
 
-function summary(project, secret, b, d, v, q) {
+function summary(secret, b, d, v, q) {
   const name = (rule) => quote(rule.unit.split(".").pop());
   const said = (rules) => {
     const byUnit = new Map();
@@ -283,20 +289,20 @@ export function grade({ project, secret, session, hidden, quality, own, files, s
   else if (scale < 1) q.notes = [...q.notes, { kind: "bad", text: `Scaled down because only ${b.passed} of ${b.total} hidden tests pass: tidy code that doesn't work yet earns part of the points.` }];
   const d = direction(project, secret, session, b);
   const v = verification(project, session, own, now, b);
-  const r = reasoning(secret, session, files);
-  if (!touched && !d.work.length) d.score = 0;
+  const r = reasoning(secret, session);
+  if (!touched) Object.assign(d, { score: 0, notes: ["Nothing was changed, so there is no way of working to assess."] });
   const author = authorship(session, starter, files, project.modules);
   const sections = { behaviour: b, quality: q, direction: d, verification: v, reasoning: r };
   const total = b.score + q.score + d.score + v.score + r.score;
   return {
-    total, summary: summary(project, secret, b, d, v, q),
+    total, summary: touched ? summary(secret, b, d, v, q) : "The code is the same as at the start. Change something, run the tests, and submit again.",
     behaviour: { score: b.score, max: 50, passed: b.passed, total: b.total, tests: b.tests,
       met: b.met.map((x) => x.id), missed: b.missed.map((x) => ({ id: x.id, text: x.text, unit: x.unit })) },
     quality: q,
     direction: { score: d.score, max: 10, notes: d.notes },
     verification: { score: v.score, max: 10, notes: v.notes, runs: v.runs },
     reasoning: r,
-    fluency: fluency(d, v, b, author),
+    fluency: fluency(d, v, b),
     assessor: assessor(project, secret, b, d, v, q, r, author, session),
     authorship: author, changes: fileChanges(starter, files),
     exchanges: sections.direction.turns.length,

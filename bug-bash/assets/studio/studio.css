@@ -160,6 +160,7 @@ details.tool pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--lin
   .top-run, .top-submit { padding: 0 10px; }
   .md, .essay { padding-left: 18px; padding-right: 18px; }
 }
+@media (max-width: 520px) { .studio .panel-tabs .summary { display: none; } }
 
 /* ============================================================== report */
 body.report-page { height: auto; min-height: 100vh; overflow: auto; display: block; background: var(--bg); --orange: #ffa116; --ide-ed: var(--card); --ide-side: var(--card-2); }

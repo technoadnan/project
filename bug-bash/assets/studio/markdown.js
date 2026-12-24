@@ -6,7 +6,7 @@ export function inline(text) {
   const codes = [];
   let html = esc(text).replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, _t, code) => `\u0000${codes.push(code.trim()) - 1}\u0000`);
   html = html
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*\*((?:[^*]|\*(?!\*))+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+|#[^)\s]*)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   return html.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
