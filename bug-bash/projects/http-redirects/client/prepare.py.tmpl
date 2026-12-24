@@ -1,0 +1,77 @@
+"""Turns the arguments of a call into the exact bytes to send."""
+
+from dataclasses import dataclass
+
+
+@dataclass
+class Prepared:
+    method: str
+    url: str
+    headers: dict
+    body: object = None  # bytes, an open stream, an iterator of bytes, or None
+    start: int | None = None  # where the stream stood when the caller handed it over
+
+
+def can_go_back(body):
+    """Whether this is a stream with a position that can be changed."""
+    return hasattr(body, "seekable") and body.seekable()
+
+
+def body_length(body):
+    """How many bytes will be sent, or None if nobody can know."""
+    if isinstance(body, (bytes, str)):
+        return len(body)
+    if can_go_back(body):
+        #@if rest_length
+        start = body.tell()
+        end = body.seek(0, 2)
+        body.seek(start)
+        return end - start
+        #@bait
+        end = body.seek(0, 2)
+        body.seek(0)
+        return end
+        #@else
+        start = body.tell()
+        end = body.seek(0, 2)
+        body.seek(start)
+        return end
+        #@end
+    return None
+
+
+def prepare(method, url, headers=None, body=None):
+    """A request that is ready to be sent."""
+    #@if own_headers
+    headers = dict(headers or {})
+    #@else
+    headers = headers if headers is not None else {}
+    #@end
+    #@if bytes_not_characters
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    #@bait
+    if isinstance(body, str):
+        body = body.encode("latin-1", "replace")
+    #@end
+    if body is not None:
+        length = body_length(body)
+        if length is None:
+            headers["Transfer-Encoding"] = "chunked"
+        else:
+            headers["Content-Length"] = str(length)
+    #@if bytes_not_characters
+    #@bait
+    # Every character is one byte now, so nothing is left to do here.
+    #@else
+    if isinstance(body, str):
+        body = body.encode("utf-8")
+    #@end
+    #@if where_it_was
+    start = body.tell() if can_go_back(body) else None
+    return Prepared(method.upper(), url, headers, body, start)
+    #@bait
+    return Prepared(method.upper(), url, headers, body, 0 if can_go_back(body) else None)
+    #@else
+    return Prepared(method.upper(), url, headers, body)
+    #@end

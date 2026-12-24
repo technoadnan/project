@@ -1,0 +1,118 @@
+"""The rules for redirects, one function each."""
+
+#@if resolved
+from urllib.parse import urljoin, urlsplit
+#@else
+from urllib.parse import urlsplit
+#@end
+
+from client.models import BodyNotRepeatable
+from client.prepare import can_go_back
+
+PORTS = {"http": 80, "https": 443}
+
+
+def is_redirect(response):
+    """Whether the client follows this answer."""
+    #@if five_codes
+    return response.status in (301, 302, 303, 307, 308) and "Location" in response.headers
+    #@bait
+    return 300 <= response.status < 400 and "Location" in response.headers
+    #@else
+    return 300 <= response.status < 400
+    #@end
+
+
+def next_url(current, location):
+    """The address that `Location` means, seen from the current one."""
+    #@if resolved
+    return urljoin(current, location)
+    #@bait
+    here = urlsplit(current)
+    if location.startswith("//"):
+        return f"{here.scheme}:{location}"
+    if location.startswith("/"):
+        return f"{here.scheme}://{here.netloc}{location}"
+    return location
+    #@else
+    if location.startswith("/"):
+        here = urlsplit(current)
+        return f"{here.scheme}://{here.netloc}{location}"
+    return location
+    #@end
+
+
+def next_method(status, method):
+    """The method of the request that follows."""
+    #@if see_other
+    if status == 303 and method != "HEAD":
+        return "GET"
+    #@bait
+    if status == 303:
+        return "GET"
+    #@else
+    if status == 303 and method == "POST":
+        return "GET"
+    #@end
+    #@if only_post
+    if status in (301, 302) and method == "POST":
+        return "GET"
+    #@bait
+    # 301 and 302 only say that the address has changed.
+    #@else
+    if status in (301, 302):
+        return "GET"
+    #@end
+    return method
+
+
+def keeps_credentials(old, new):
+    """Whether the token and the cookies may go from the old address to the new one."""
+    before, after = urlsplit(old), urlsplit(new)
+    #@if same_place
+    if before.hostname != after.hostname:
+        return False
+    ports = [part.port or PORTS.get(part.scheme) for part in (before, after)]
+    #@if upgrade
+    if (before.scheme, after.scheme) == ("http", "https") and ports == [80, 443]:
+        return True
+    #@end
+    return before.scheme == after.scheme and ports[0] == ports[1]
+    #@bait
+    #@if upgrade
+    return before.hostname == after.hostname
+    #@else
+    return before.hostname == after.hostname and (before.scheme, after.scheme) != ("http", "https")
+    #@end
+    #@else
+    #@if upgrade
+    return after.hostname.endswith(before.hostname)
+    #@else
+    return after.hostname.endswith(before.hostname) and (before.scheme, after.scheme) != ("http", "https")
+    #@end
+    #@end
+
+
+def drop_headers(headers, *names):
+    """A copy of the headers without these."""
+    #@if any_case
+    unwanted = [name.lower() for name in names]
+    return {name: value for name, value in headers.items() if name.lower() not in unwanted}
+    #@else
+    return {name: value for name, value in headers.items() if name not in names}
+    #@end
+
+
+def rewind(prepared):
+    """Make the body ready to be sent once more."""
+    #@if where_it_was
+    if can_go_back(prepared.body):
+        prepared.body.seek(prepared.start)
+    #@bait
+    if can_go_back(prepared.body):
+        prepared.body.seek(0)
+    #@end
+    #@if cannot_repeat
+    if prepared.body is not None and not isinstance(prepared.body, bytes) and not can_go_back(prepared.body):
+        raise BodyNotRepeatable("the body was read once and can't go back, so it can't follow the redirect")
+    #@end

@@ -617,5 +617,25 @@ window.BUGBASH_PROJECTS = [
   "summary": "Many small card payments become one payout, and lenders get their share first. Not a single cent may get lost.",
   "rules": 12,
   "questions": 2
+ },
+ {
+  "slug": "http-redirects",
+  "order": 32,
+  "title": "HTTP Redirect Handling",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "Debugging",
+   "HTTP API",
+   "Authorization",
+   "Boundary Conditions",
+   "AI Coding",
+   "Error Handling"
+  ],
+  "summary": "Uploads hang behind a redirect, a DELETE deletes nothing, and a token turned up in a stranger's log.",
+  "rules": 15,
+  "questions": 3
  }
 ];

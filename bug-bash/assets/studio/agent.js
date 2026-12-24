@@ -18,11 +18,11 @@ export const NAME = "Rookie";
 
 /* Function names that are also everyday words: only count them when the
  * message makes clear that code is meant. */
-const COMMON = new Set(("add all allow apply book build buy cancel check checkout clear close collect convert count create delete " +
-  "edit evaluate fetch find follow follows fund get handle insert item items list lists load match merge move next open parse pay " +
-  "post process query quote read record redirect register remove rename render repair report request reserve reset resolve " +
-  "result results run save score send set settle show snapshot split start stats status stop submit sum summary sweep take tick total " +
-  "transfer update validate view watch write").split(" "));
+const COMMON = new Set(("add all allow apply book build buy cancel check checkout clear close collect conditions convert count create " +
+  "delete divide edit evaluate fetch find follow follows fund get handle insert item items list lists load match merge move next open " +
+  "parse pay post prepare process query quote ranking read record redirect register remove rename render repair report request requested " +
+  "reserve reset resolve result results run save score send set settle show snapshot split start stats status stop submit sum summary " +
+  "sweep take tick total totals transfer update validate view watch write").split(" "));
 
 const VERB = "implement|write|fix|change|update|make|add|rewrite|refactor|finish|complete|build|create|correct|repair|edit|code|do|handle|start with|work on|adjust|modify|patch";
 const POLITE = /^\s*(please|pls|hey|hi|hello|ok(ay)?|now|next|then|also|and|so|great|good|thanks?( you)?|cool|perfect|rookie|can you|could you|would you|will you|i want( you)? to|i'd like( you)? to|i need( you)? to|we need to|let's|lets|go ahead and|you should|you need to|just|first|finally)\b[\s,.!:;-]*/i;
@@ -147,7 +147,7 @@ export class Agent {
     const order = new RegExp(`^(${VERB}|replace|rename|remove|delete|run|use|undo)\\b`, "i").test(core);
     if (/\?\s*$/.test(msg)) return asks || !order;
     // "May it use floats? The amounts are large." is a question, "Is it sorted? If not, sort it." isn't.
-    const starts = asks || (!order && /^[^.!?\n]*\?/.test(core));
+    const starts = asks || (!order && /^[^.!?\n]*\?(\s|$)/.test(core.replace(/`[^`]*`/g, "x")));
     return starts && !/[.;,?]\s+(so\s+|then\s+|if not,?\s+)?(please\s+)?(make|change|implement|fix|add|use|do|write|sort)\b|\?\s+if (not|it (isn't|doesn't))\b/i.test(core);
   }
 
