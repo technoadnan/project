@@ -1,0 +1,45 @@
+"""The schema, and a connection for each call."""
+
+import sqlite3
+from contextlib import contextmanager
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS watchlists (
+    id INTEGER PRIMARY KEY,
+    owner TEXT NOT NULL,
+#@if names_per_owner
+    name TEXT NOT NULL,
+    UNIQUE (owner, name)
+#@else
+    name TEXT NOT NULL UNIQUE
+#@end
+);
+CREATE TABLE IF NOT EXISTS items (
+    watchlist_id INTEGER NOT NULL REFERENCES watchlists (id) ON DELETE CASCADE,
+    movie_id INTEGER NOT NULL,
+    PRIMARY KEY (watchlist_id, movie_id)
+);
+"""
+
+
+@contextmanager
+def connection(path):
+    """A connection for one call. Commits at the end, rolls back after an error."""
+    db = sqlite3.connect(path, timeout=5)
+    #@if cascade
+    db.execute("PRAGMA foreign_keys = ON")
+    #@end
+    #@if closed
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+    #@bait
+    with db:
+        yield db
+    db.close()
+    #@else
+    with db:
+        yield db
+    #@end

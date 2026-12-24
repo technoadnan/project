@@ -225,5 +225,64 @@ window.BUGBASH_PROJECTS = [
   "summary": "Create requests that can be retried, updates that never overwrite each other, and pages that don't skip an issue.",
   "rules": 15,
   "questions": 2
+ },
+ {
+  "slug": "movie-recommendation",
+  "order": 12,
+  "title": "Personalized Movie Recommendation",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Recommender Systems",
+   "Sorting",
+   "Data Processing",
+   "Input Validation"
+  ],
+  "summary": "New users see an empty page, and people who hate horror get horror first. Repair the pipeline step by step.",
+  "rules": 12,
+  "questions": 2
+ },
+ {
+  "slug": "keyword-blocking",
+  "order": 13,
+  "title": "Keyword and User Blocking",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Input Validation",
+   "State Management",
+   "Concurrency"
+  ],
+  "summary": "A gate that lets posts through or stops them, counts strikes and blocks people. Small rules, many corners.",
+  "rules": 13,
+  "questions": 2
+ },
+ {
+  "slug": "watchlists",
+  "order": 14,
+  "title": "Persistent Private Watchlists",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Transactions",
+   "Data Persistence",
+   "Authorization",
+   "Concurrency",
+   "Database",
+   "CRUD"
+  ],
+  "summary": "Watchlists in SQLite: renamed lists forget their name, deleted movies vanish everywhere, and new lists aren't empty.",
+  "rules": 12,
+  "questions": 2
  }
 ];

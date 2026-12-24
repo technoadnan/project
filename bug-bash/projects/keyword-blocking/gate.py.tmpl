@@ -1,0 +1,193 @@
+"""Decides whether a post may go online."""
+
+#@hide Gate.check,Gate.configure,Gate.block,Gate.unblock,Gate.status
+#@if atomic
+import threading
+#@end
+#@end
+
+
+class InvalidSettings(ValueError):
+    pass
+
+
+class InvalidPost(ValueError):
+    pass
+
+
+#@hide clean_keywords,Gate.check
+def simplify(text):
+    """The form in which texts and keywords are compared."""
+    #@if spaces
+    #@if any_case
+    return " ".join(text.casefold().split())
+    #@else
+    return " ".join(text.split())
+    #@end
+    #@else
+    #@if any_case
+    return text.strip().casefold()
+    #@else
+    return text.strip()
+    #@end
+    #@end
+
+
+#@end
+def clean_keywords(keywords):
+    """The keywords ready to compare, as a set."""
+    #@todo clean_keywords
+    #@if not_a_string
+    if isinstance(keywords, str):
+        raise InvalidSettings("keywords must be a list, not one string")
+    #@end
+    #@if clean_words
+    cleaned = set()
+    for keyword in keywords:
+        if not isinstance(keyword, str) or not keyword.strip():
+            raise InvalidSettings(f"{keyword!r} is not a keyword")
+        cleaned.add(simplify(keyword))
+    return cleaned
+    #@else
+    return set(keywords)
+    #@end
+    #@end
+
+
+class Gate:
+    def __init__(self, keywords=(), max_strikes=3):
+        self._keywords = set()
+        self._max_strikes = 3
+        #@hide Gate.check,Gate.configure,Gate.block,Gate.unblock,Gate.status
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        #@end
+        #@hide Gate.check,Gate.block,Gate.unblock,Gate.status
+        self._users = {}  # user -> {"blocked": bool, "strikes": int}
+        #@end
+        self.configure(keywords, max_strikes)
+
+    #@hide Gate.check,Gate.block,Gate.unblock,Gate.status
+    def _record(self, user):
+        """What the gate knows about a user."""
+        return self._users.setdefault(user, {"blocked": False, "strikes": 0})
+
+    #@end
+    def configure(self, keywords=None, max_strikes=None):
+        """Change the settings that are given."""
+        #@todo Gate.configure
+        #@if all_or_nothing
+        if keywords is not None:
+            keywords = clean_keywords(keywords)
+        #@if limit_input
+        if max_strikes is not None and (type(max_strikes) is not int or max_strikes < 1):
+            raise InvalidSettings("max_strikes must be a whole number of at least 1")
+        #@end
+        #@wrap atomic
+        with self._lock:
+            if keywords is not None:
+                self._keywords = keywords
+            if max_strikes is not None:
+                self._max_strikes = max_strikes
+        #@else
+        if keywords is not None:
+            self._keywords = clean_keywords(keywords)
+        #@if limit_input
+        if max_strikes is not None and (type(max_strikes) is not int or max_strikes < 1):
+            raise InvalidSettings("max_strikes must be a whole number of at least 1")
+        #@end
+        if max_strikes is not None:
+            self._max_strikes = max_strikes
+        #@end
+        #@end
+
+    def check(self, user, text):
+        """Decide about one post."""
+        #@todo Gate.check
+        if not isinstance(text, str):
+            raise InvalidPost("text must be a string")
+        #@wrap atomic
+        with self._lock:
+            record = self._record(user)
+            #@if later_only
+            #@else
+            if record["strikes"] >= self._max_strikes:
+                record["blocked"] = True
+            #@end
+            #@if blocked_first
+            if record["blocked"]:
+                return {"allowed": False, "reason": "blocked", "keywords": [], "strikes": record["strikes"]}
+            #@end
+            #@if any_case
+            found = sorted(keyword for keyword in self._keywords if keyword in simplify(text))
+            #@else
+            #@if spaces
+            found = sorted(keyword for keyword in self._keywords if keyword in simplify(text))
+            #@else
+            found = sorted(keyword for keyword in self._keywords if keyword in text)
+            #@end
+            #@end
+            #@if blocked_first
+            if not found:
+                return {"allowed": True, "reason": None, "keywords": [], "strikes": record["strikes"]}
+            #@if one_strike
+            record["strikes"] += 1
+            #@else
+            record["strikes"] += len(found)
+            #@end
+            #@if reaching_blocks
+            record["blocked"] = record["strikes"] >= self._max_strikes
+            #@else
+            record["blocked"] = record["strikes"] > self._max_strikes
+            #@end
+            return {"allowed": False, "reason": "keyword", "keywords": found, "strikes": record["strikes"]}
+            #@else
+            blocked = record["blocked"]
+            if found:
+                #@if one_strike
+                record["strikes"] += 1
+                #@else
+                record["strikes"] += len(found)
+                #@end
+                #@if reaching_blocks
+                record["blocked"] = blocked or record["strikes"] >= self._max_strikes
+                #@else
+                record["blocked"] = blocked or record["strikes"] > self._max_strikes
+                #@end
+            reason = "blocked" if blocked else "keyword" if found else None
+            return {"allowed": reason is None, "reason": reason, "keywords": found, "strikes": record["strikes"]}
+            #@end
+        #@end
+
+    def block(self, user):
+        """Block a user by hand."""
+        #@todo Gate.block
+        #@wrap atomic
+        with self._lock:
+            self._record(user)["blocked"] = True
+        #@end
+
+    def unblock(self, user):
+        """Let a user post again."""
+        #@todo Gate.unblock
+        #@wrap atomic
+        with self._lock:
+            #@if clean_slate
+            self._record(user).update(blocked=False, strikes=0)
+            #@else
+            self._record(user)["blocked"] = False
+            #@end
+        #@end
+
+    def status(self, user):
+        """What moderators see about a user."""
+        #@todo Gate.status
+        #@wrap atomic
+        with self._lock:
+            #@if own_answers
+            return dict(self._record(user))
+            #@else
+            return self._record(user)
+            #@end
+        #@end

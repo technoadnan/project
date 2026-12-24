@@ -1,0 +1,4 @@
+[
+  {"id": 1, "name": "new here", "watched": [], "ratings": {}},
+  {"id": 2, "name": "hates horror", "watched": [5], "ratings": {"2": 1, "4": 1, "5": 4, "6": 5}}
+]
