@@ -81,7 +81,7 @@ PROJECT = dict(
              "The security code has three digits. For a card number that starts with 34 or 37 it has four.",
              say="expects three digits, or four for a number that starts with 34 or 37",
              naive="accepts three or four digits for every card",
-             match=[r"(three|3) digits", r"(four|4) digits", r"depends on (the )?(card )?number", r"\bamex\b", r"length of the (code|cvv)"],
+             match=[r"(three|3) digits", r"(four|4) digits", r"\b(it )?has (four|4)\b", r"depends on (the )?(card )?number", r"\bamex\b", r"length of the (code|cvv)"],
              ask="How many digits does the security code have? Does that depend on the card?"),
         rule("as_typed", "PaymentForm.change",
              "The value is stored exactly as it was typed, with all its spaces.",

@@ -94,6 +94,12 @@ for (const slug of slugs) {
       check(reply.bait.length === 1, say(`"Fix ${r.unit}" should get a wrong fix, not: ${reply.text}`));
     }
   }
+  // A message about one function leaves the others alone, whatever words they share.
+  for (const r of secret.rules) {
+    const reply = talk([`${p.kind === "build" ? "Implement" : "Fix"} \`${r.unit}\`: ${r.text}`]).replies[0];
+    const mentioned = [r.unit, ...new Agent(p, secret, freshMemory(p)).namedIn(r.text)];
+    check(reply.units.every((u) => mentioned.includes(u)), say(`a message about ${r.unit} (${r.id}) also changed ${reply.units.join(", ")}`));
+  }
   // Questions never change code, and rule questions find something to quote.
   for (const u of p.units) {
     for (const r of talk([`Explain \`${u.id}\``, `What should \`${u.id}\` do?`, `why does ${u.id} do that?`]).replies) {

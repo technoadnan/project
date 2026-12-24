@@ -25,6 +25,7 @@ const COMMON = new Set(("add all allow apply book build buy cancel check checkou
   "sweep take tick total totals transfer update validate view watch write").split(" "));
 
 const VERB = "implement|write|fix|change|update|make|add|rewrite|refactor|finish|complete|build|create|correct|repair|edit|code|do|handle|start with|work on|adjust|modify|patch";
+const ORDER = new RegExp(`\\b(${VERB})\\b`, "i");
 const POLITE = /^\s*(please|pls|hey|hi|hello|ok(ay)?|now|next|then|also|and|so|great|good|thanks?( you)?|cool|perfect|rookie|can you|could you|would you|will you|i want( you)? to|i'd like( you)? to|i need( you)? to|we need to|let's|lets|go ahead and|you should|you need to|just|first|finally)\b[\s,.!:;-]*/i;
 
 const quote = (s) => "`" + s + "`";
@@ -90,37 +91,60 @@ export class Agent {
   state(rule) { return this.memory.flags[rule.id] || "off"; }
 
   /* ---------------------------------------------------- reading a message */
-  unitsIn(msg) {
-    const found = new Set();
-    const code = spansOf(msg).join(" ");
-    for (const u of this.units) {
+
+  /* The functions whose name is in the text. */
+  namedIn(text) {
+    const code = spansOf(text).join(" ");
+    const found = this.units.filter((u) => {
+      if (u.id.includes(".") && new RegExp(`${escapeRe(u.id)}\\b`).test(text)) return true;
       const name = u.id.split(".").pop();
       const word = new RegExp(`(^|[^\\w.])${escapeRe(name)}\\b`, "i");
-      const meant = COMMON.has(name)
-        ? word.test(" " + code) || new RegExp(`\\b${escapeRe(name)}\\s*\\(|\\b(${VERB})\\s+(the\\s+)?${escapeRe(name)}\\b(?!\\s+(the|a|an|to|for|that|this|all|in|and|it)\\b)|\\b${escapeRe(name)}\\s+(function|method)\\b|(function|method)\\s+${escapeRe(name)}\\b`, "i").test(msg)
-        : word.test(msg);
-      const full = u.id.includes(".") && msg.includes(u.id);
-      if (full || meant || u.match.some((m) => new RegExp(m, "i").test(msg))) found.add(u.id);
-    }
+      if (!COMMON.has(name)) return word.test(text);
+      return word.test(" " + code) || new RegExp(`\\b${escapeRe(name)}\\s*\\(|\\b(${VERB})\\s+(the\\s+)?${escapeRe(name)}\\b(?!\\s+(the|a|an|to|for|that|this|all|in|and|it)\\b)|\\b${escapeRe(name)}\\s+(function|method)\\b|(function|method)\\s+${escapeRe(name)}\\b`, "i").test(text);
+    });
     // "SlidingWindow.check" also contains "check": keep the class that was named.
-    for (const u of [...found]) {
-      const [cls, method] = u.split(".");
-      if (!method) continue;
-      const twins = [...found].filter((o) => o !== u && o.endsWith("." + method));
-      const named = (id) => msg.toLowerCase().includes(id.split(".")[0].toLowerCase())
-        || this.units.find((x) => x.id === id).match.some((m) => new RegExp(m, "i").test(msg));
-      if (twins.length && !named(u) && twins.some(named)) found.delete(u);
-      void cls;
-    }
-    return this.units.map((u) => u.id).filter((id) => found.has(id));
+    const className = (u) => u.id.includes(".") && (text.toLowerCase().includes(u.id.split(".")[0].toLowerCase()) || this.describes(u, text));
+    const twin = (u) => found.some((o) => o !== u && u.id.includes(".") && o.id.endsWith("." + u.id.split(".")[1]) && className(o));
+    return found.filter((u) => className(u) || !twin(u)).map((u) => u.id);
   }
 
-  rulesIn(msg, units) {
-    const pool = units.length ? this.rules.filter((r) => this.touches(r, units)) : this.rules;
-    const text = msg.replace(/```[\s\S]*?```/g, " ");
+  describes(unit, text) { return unit.match.some((m) => new RegExp(m, "i").test(text)); }
+
+  gives(rule, text) {
     // The name of a function says nothing about its rules, whatever words are in it.
     const prose = this.units.reduce((t, u) => t.split(u.id).join(" ").split(u.id.split(".").pop() + "`").join(" "), text);
-    return pool.filter((r) => told(r, text) || this.paraphrased(r, prose));
+    return told(rule, text) || this.paraphrased(rule, prose);
+  }
+
+  /* Which functions and rules a message is about. A function that is named gets
+   * every rule the message has for it. Whatever else is meant has to stand in a
+   * sentence of its own: "`is_redirect` follows only 301, 302 and 303" is no
+   * order to change what a 303 does to the method. */
+  read(msg, also = []) {
+    const text = msg.replace(/```[\s\S]*?```/g, " ");
+    const named = this.namedIn(msg);
+    const units = new Set(named), rules = new Set(this.rules.filter((r) => named.length && this.touches(r, named) && this.gives(r, text)));
+    const mine = [...rules];
+    for (const sentence of text.split(/(?<=[.;!?])\s+|\n+/)) {
+      if (named.length && (this.namedIn(sentence).length || mine.some((r) => this.gives(r, sentence)))) continue;
+      const described = this.units.filter((u) => this.describes(u, sentence)).map((u) => u.id);
+      const given = this.rules.filter((r) => this.gives(r, sentence));
+      const fitting = given.filter((r) => this.touches(r, [...described, ...also]));
+      this.clearest(fitting.length ? fitting : given, sentence).forEach((r) => rules.add(r));
+      if (!given.length && (!named.length || ORDER.test(sentence))) described.forEach((u) => units.add(u));
+    }
+    // Patterns with several parts may be spread over sentences.
+    if (!rules.size) this.rules.filter((r) => (!units.size || this.touches(r, [...units, ...also])) && this.gives(r, text)).forEach((r) => rules.add(r));
+    rules.forEach((r) => { if (!this.touches(r, [...units])) units.add(r.unit); });
+    return { units: this.units.map((u) => u.id).filter((u) => units.has(u)), rules: this.rules.filter((r) => rules.has(r)) };
+  }
+
+  /* A sentence close to one rule isn't also about another function's rule that
+   * only shares a number or a word with it. */
+  clearest(rules, sentence) {
+    if (rules.length < 2) return rules;
+    const scored = rules.map((r) => [r, this.closeness(r, sentence).score]).sort((a, b) => b[1] - a[1]);
+    return scored.filter(([r, score]) => r.unit === scored[0][0].unit || score * 1.6 > scored[0][1]).map(([r]) => r);
   }
 
   /* Catches wordings the patterns miss: most of a clause's words come from
@@ -162,10 +186,9 @@ export class Agent {
     const msg = message.trim();
     const core = this.core(msg);
     const question = this.isQuestion(msg);
-    const units = this.unitsIn(msg);
     // Answers to a plan's questions may be about any function in the plan.
-    const planned = ctx.mode === "plan" && this.memory.pending ? this.memory.pending.units : [];
-    const rules = question ? [] : this.rulesIn(msg, units.length ? [...new Set([...units, ...planned])] : []);
+    const read = this.read(msg, ctx.mode === "plan" && this.memory.pending ? this.memory.pending.units : []);
+    const units = read.units, rules = question ? [] : read.rules;
     const base = { units, told: rules.map((r) => r.id), tools: [], naive: [], bait: [] };
     const say = (intent, text, more = {}) => ({ ...base, intent, text, ...more });
 
@@ -607,7 +630,7 @@ export class Agent {
     }
     if (a !== undefined) return this.swap(a, b, { named, units, core, msg, at }, say, ctx, done, locked);
 
-    if (/^(delete|remove|drop)\b/i.test(core) && spans.length && !this.rulesIn(msg, units).length) {
+    if (/^(delete|remove|drop)\b/i.test(core) && spans.length && !this.read(msg).rules.length) {
       const target = ctx.editable.find((p) => files[p].includes(spans[0]));
       if (target) {
         const src = files[target].split("\n");
@@ -659,7 +682,7 @@ export class Agent {
         `${quote(a)} is now ${quote(b)} ${hits.length > 1 ? `in ${plural(hits.length, "place")}` : `on line ${line}`} of ${quote(path)}.`);
     }
     // Words such as "change the limit to 5" may be about a rule instead.
-    if (this.rulesIn(msg, units).length) return null;
+    if (this.read(msg).rules.length) return null;
     return say("chat", `I can't find ${quote(a)} ${units.length ? `in ${this.label(units[0])}` : "in the files I may edit"}.`);
   }
 
@@ -682,7 +705,7 @@ export class Agent {
       const value = spans.find((s) => s !== call) || (msg.match(/\b(?:returns?|equals?|is|gives?|be|==)\s+(-?[\d.]+|True|False|None|\[[^\]]*\]|\{[^}]*\}|"[^"]*"|'[^']*')/) || [])[1];
       if (value) body = `self.assertEqual(${call}, ${value})`;
     } else {
-      const [rule] = [...new Set([...rules, ...this.rulesIn(msg, [])])].filter((r) => r.test).map((r) => [this.closeness(r, msg).score, r])
+      const [rule] = this.rules.filter((r) => r.test && (rules.includes(r) || this.gives(r, msg))).map((r) => [this.closeness(r, msg).score, r])
         .sort((a, b) => b[0] - a[0]).map((pair) => pair[1]);
       if (rule) { body = rule.test; name = rule.id; }
     }

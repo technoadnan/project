@@ -283,7 +283,7 @@ function renderPanel() {
   $("raw-toggle").textContent = data.raw ? "List" : "Raw output";
   const body = $("panel-body");
   if (data.panel === "terminal") return renderTerminal(body);
-  $("summary").innerHTML = !run ? "" : run.running ? "Running…"
+  $("summary").innerHTML = !run ? "" : !run.tests.length ? `<span class="f">${run.timeout ? "Stopped" : "No tests ran"}</span>`
     : `${failing() ? `<span class="f">${failing()} failed</span>, ` : ""}<span class="p">${run.tests.length - failing()} passed</span>${stale() ? ' <span class="muted">· code changed since</span>' : ""}`;
   if (!run) {
     body.innerHTML = `<ul class="results">${publicNames.map((t) => `<li class="res not"><div class="res-head" data-open="${escapeHtml(t.file)}" data-line="${t.line}"><span class="ic">○</span><span class="nm">${escapeHtml(t.name)}</span></div></li>`).join("")}</ul>
