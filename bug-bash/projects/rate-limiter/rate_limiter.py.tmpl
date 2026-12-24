@@ -1,10 +1,12 @@
 """In-memory rate limiting for the model gateway."""
 
-#@hide SlidingWindow.check,TokenBucket.check
+#@hide TokenBucket.check
 import math
 #@end
-#@hide RateLimiter.allow
+#@hide RateLimiter.allow,RateLimiter.stats
+#@if atomic
 import threading
+#@end
 #@end
 import time
 from collections import deque
@@ -105,7 +107,7 @@ class RateLimiter:
         self._strategy = strategy
         self._clock = clock
         self._stats = {}  # client -> {"accepted": n, "rejected": n}
-        #@hide RateLimiter.allow
+        #@hide RateLimiter.allow,RateLimiter.stats
         #@if atomic
         self._lock = threading.Lock()
         #@end

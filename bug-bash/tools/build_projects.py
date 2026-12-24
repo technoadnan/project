@@ -13,9 +13,12 @@ Then writes assets/projects/<slug>.json, index.js and lib.json.
 
 Usage: python3 bug-bash/tools/build_projects.py [slug ...] [-v]
 Naming slugs verifies and rebuilds only those.
+--renders prints every version as JSON, for tools/check_studio.mjs.
 """
 
+import ast
 import base64
+import builtins
 import json
 import os
 import re
@@ -193,14 +196,89 @@ def failures(entry, which):
     return [t["id"] for t in entry[which]["tests"] if t["status"] not in ("passed", "skipped")]
 
 
+def loose_ends(text):
+    """Names used but never defined, and self attributes used but never set."""
+    tree = ast.parse(text)
+    known, used = set(dir(builtins)) | {"__file__", "__name__"}, {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Load):
+                used.setdefault(node.id, node.lineno)
+            else:
+                known.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            known.add(node.name)
+        elif isinstance(node, ast.arg):
+            known.add(node.arg)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            known.update((a.asname or a.name).split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            known.add(node.name)
+    loose = [f"{name} (line {line})" for name, line in used.items() if name not in known]
+    for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and not n.bases]:
+        has, reads = set(), {}
+        for node in ast.walk(cls):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                has.add(node.name)
+            elif isinstance(node, (ast.AnnAssign, ast.Assign)):
+                has.update(t.id for t in (node.targets if isinstance(node, ast.Assign) else [node.target]) if isinstance(t, ast.Name))
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "self":
+                if isinstance(node.ctx, ast.Load):
+                    reads.setdefault(node.attr, node.lineno)
+                else:
+                    has.add(node.attr)
+        loose += [f"self.{name} (line {line})" for name, line in reads.items() if name not in has]
+    return loose
+
+
+def unused_imports(text):
+    tree = ast.parse(text)
+    names_ = {(a.asname or a.name).split(".")[0] for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+    return sorted(names_ - {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)})
+
+
+def partial_versions(p):
+    """The files as they look when only one unit has been written."""
+    if p["kind"] != "build":
+        return
+    for u in p["units"]:
+        for name, flags in (("with every rule", {r["id"]: "on" for r in p["rules"]}), ("with no rules", {})):
+            yield f"{u['id']} alone {name}", version(p, [u["id"]], flags)
+
+
+def source_order(p, tests):
+    """Hidden tests in the order they were written, not alphabetically."""
+    at = {}
+    for path, text in p["hidden"].items():
+        for cls in ast.parse(text).body:
+            if isinstance(cls, ast.ClassDef):
+                for fn in cls.body:
+                    if isinstance(fn, ast.FunctionDef):
+                        at[f"{path[:-3]}.{cls.name}.{fn.name}"] = (path, fn.lineno)
+    return sorted(tests, key=lambda t: at.get(t["id"], ("~", 0)))
+
+
 def verify(p, verbose=False):
     found = variants(p)
+    for name, files in partial_versions(p):
+        for path in p["modules"]:
+            loose = loose_ends(files[path])
+            extra = unused_imports(files[path]) if len(p["units"]) == 1 else []
+            if extra:
+                raise BuildError(f"[{p['slug']}] {name}: {path} imports {', '.join(extra)} without using it")
+            if loose:
+                raise BuildError(f"[{p['slug']}] {name}: {path} uses {', '.join(loose)} but never defines it")
     for name, files in found.items():
         for path in p["modules"]:
             try:
                 compile(files[path], path, "exec")
             except SyntaxError as exc:
                 raise BuildError(f"[{p['slug']}] {name}: {path} line {exc.lineno}: {exc.msg}\n{files[path]}")
+    if "naive" in found:
+        for path in p["modules"]:
+            extra = unused_imports(found["naive"][path])
+            if extra:
+                raise BuildError(f"[{p['slug']}] the naive version of {path} imports {', '.join(extra)} without using it")
     result = run(p, found)
     ran = result["variants"]
     problems = []
@@ -214,7 +292,7 @@ def verify(p, verbose=False):
     if problems:
         raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
 
-    hidden = solution["hidden"]["tests"]
+    hidden = source_order(p, solution["hidden"]["tests"])
     order = {t["id"]: i for i, t in enumerate(hidden)}
     total_public = len(solution["public"]["tests"])
     starter_public = failures(ran["starter"], "public")
@@ -314,6 +392,18 @@ def main(argv):
     unknown = set(wanted) - set(slugs)
     if unknown:
         sys.exit(f"no such project: {', '.join(sorted(unknown))}")
+    if "--renders" in argv:
+        out = {}
+        for slug in slugs:
+            p = load(slug)
+            first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
+            jobs = [(first, {})] + [([u["id"]], {r["id"]: "on" for r in p["rules"]}) for u in p["units"]]
+            jobs += [([u["id"] for u in p["units"]], {**{r["id"]: "on" for r in p["rules"]}, **change})
+                     for change in [{}] + [{r["id"]: state} for r in p["rules"] for state in ("off", "bait")]]
+            out[slug] = [{"units": units, "flags": flags, "files": {path: version(p, units, flags)[path] for path in p["templates"]}}
+                         for units, flags in jobs]
+        print(json.dumps(out))
+        return
     os.makedirs(OUT, exist_ok=True)
     errors, projects = [], []
     for slug in slugs:

@@ -1,0 +1,118 @@
+/* Checks the browser side of the projects without a browser.
+ *
+ *  1. template.js renders exactly what projectkit.py renders;
+ *  2. merge, diff, markdown and source helpers do what they promise;
+ *  3. in every project the agent recognises each function and each rule: told
+ *     everything, it ends at the solution; told nothing, at the naive version.
+ *
+ * Usage: node bug-bash/tools/check_studio.mjs [slug ...]
+ */
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { render } from "../assets/studio/template.js";
+import { diffLines, unified, merge3 } from "../assets/studio/diff.js";
+import { markdown } from "../assets/studio/markdown.js";
+import { findFunction, addImport, outline } from "../assets/studio/code.js";
+import { Agent, freshMemory } from "../assets/studio/agent.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const problems = [];
+let checks = 0;
+const check = (ok, message) => { checks++; if (!ok) problems.push(message); };
+const same = (a, b, message) => check(a === b, `${message}\n    got      ${JSON.stringify(a).slice(0, 300)}\n    expected ${JSON.stringify(b).slice(0, 300)}`);
+
+/* ---------------------------------------------------------------- helpers */
+const apply = (before, after) => diffLines(before, after).filter((l) => l.t !== "-").map((l) => l.text).join("\n") + "\n";
+same(apply("a\nb\nc\n", "a\nx\nc\nd\n"), "a\nx\nc\nd\n", "a diff should rebuild the new text");
+same(unified("f.py", "a\n", "a\n"), "", "no change, no diff");
+check(unified("f.py", "a\nb\n", "a\nc\n").includes("@@ -1,2 +1,2 @@"), "unified hunk header");
+const base = "one\ntwo\nthree\nfour\nfive\n";
+same(merge3(base, base.replace("one", "ONE"), base.replace("five", "FIVE")).text, "ONE\ntwo\nthree\nfour\nFIVE\n", "merge keeps both changes");
+same(merge3(base, base.replace("three", "mine"), base.replace("three", "theirs")).clashes, 1, "a clash is counted");
+same(merge3(base, base + "six\n", base).text, base + "six\n", "merge keeps what only the learner changed");
+const src = "import os\n\n\nclass A:\n    @property\n    def x(self):\n        return 1\n\n    def y(\n        self,\n    ):\n        if 1:\n            pass\n\n        return 2\n\n\ndef y():\n    return 3\n";
+same(findFunction(src, "A.x").text, "    @property\n    def x(self):\n        return 1", "finds a method with its decorator");
+check(findFunction(src, "A.y").text.endsWith("return 2"), "finds a method whose signature spans lines");
+same(findFunction(src, "y").text, "def y():\n    return 3", "prefers the top-level function");
+same(outline(src).map((o) => o.name).join(), "A,A.x,A.y,y", "outline");
+same(addImport(src, "import re").split("\n").slice(0, 2).join(), "import os,import re", "adds an import after the others");
+same(addImport(src, "import os"), null, "doesn't add an import twice");
+same(addImport('"""Doc."""\n\nx = 1\n', "import re").split("\n").slice(0, 3).join("|"), '"""Doc."""||import re', "adds an import after the docstring");
+check(/<table>.*<th>a<\/th>.*<code>x \| y<\/code>/s.test(markdown("| a | b |\n| --- | --- |\n| `x \\| y` | 2 |")), "tables with escaped pipes");
+check(markdown("- a\n  b\n- c\n\n1. d").startsWith("<ul><li>a b</li><li>c</li></ul><ol>"), "lists: " + markdown("- a\n  b\n- c\n\n1. d"));
+check(!markdown("<img onerror=x>").includes("<img"), "Markdown escapes HTML");
+
+/* --------------------------------------------------------------- projects */
+const wanted = process.argv.slice(2);
+const renders = JSON.parse(execFileSync("python3", [join(here, "build_projects.py"), "--renders"], { maxBuffer: 1 << 28 }));
+const folder = join(here, "..", "assets", "projects");
+const slugs = readdirSync(folder).filter((f) => f.endsWith(".json") && f !== "lib.json").map((f) => f.slice(0, -5))
+  .filter((s) => !wanted.length || wanted.includes(s));
+for (const slug of slugs) {
+  const p = JSON.parse(readFileSync(join(folder, slug + ".json"), "utf8"));
+  const secret = JSON.parse(Buffer.from(p.secret, "base64").toString("utf8"));
+  const say = (message) => `[${slug}] ${message}`;
+  for (const { units, flags, files } of renders[slug] || []) {
+    for (const [path, text] of Object.entries(files)) {
+      same(render(secret.templates[path], units, flags), text, say(`${path} renders differently for ${JSON.stringify({ units: units.length, flags })}`));
+    }
+  }
+  const starter = Object.fromEntries(p.files.map((f) => [f.path, f.text]));
+  const editable = p.files.filter((f) => !f.locked).map((f) => f.path);
+  const all = p.units.map((u) => u.id);
+  const on = Object.fromEntries(secret.rules.map((r) => [r.id, "on"]));
+  const talk = (messages, mode = "agent") => {
+    const files = { ...starter };
+    const agent = new Agent(p, secret, freshMemory(p));
+    const replies = messages.map((message) => {
+      const r = agent.respond(message, { mode, files, editable, openFile: p.modules[0], lastRun: null, message });
+      check(!/undefined|NaN|\[object|``|  now  /.test(r.text + (r.done || "")), say(`odd reply to "${message}": ${r.text} ${r.done || ""}`));
+      if (r.edit) { Object.assign(files, r.edit.files); agent.accept(r.edit); }
+      return r;
+    });
+    return { files, replies };
+  };
+  const compare = (files, flags, message) => Object.keys(secret.templates).forEach((path) =>
+    same(files[path], render(secret.templates[path], all, flags), say(`${message} (${path})`)));
+
+  // One function at a time, with every rule spelled out.
+  const lines = p.units.map((u) => {
+    const mine = secret.rules.filter((r) => r.unit === u.id);
+    return `${p.kind === "build" ? "Implement" : "Change"} \`${u.id}\`. ${mine.map((r) => r.text).join(" ")}`;
+  }).filter((_, i) => p.kind === "build" || secret.rules.some((r) => r.unit === all[i]));
+  compare(talk(lines).files, on, "told every rule, the agent should reach the solution");
+  // One rule at a time, naming the function.
+  const first = p.kind === "build" ? p.units.map((u) => `Implement \`${u.id}\``) : [];
+  compare(talk([...first, ...secret.rules.map((r) => `In \`${r.unit}\`: ${r.text}`)]).files, on, "one rule at a time should reach the solution");
+  if (p.kind === "build") compare(talk(first).files, {}, "told no rules, the agent should reach the naive version");
+  else {
+    for (const r of secret.rules.filter((x) => x.bait)) {
+      const reply = talk([`Fix \`${r.unit}\``]).replies[0];
+      check(reply.bait.length === 1, say(`"Fix ${r.unit}" should get a wrong fix, not: ${reply.text}`));
+    }
+  }
+  // Questions never change code, and rule questions find something to quote.
+  for (const u of p.units) {
+    for (const r of talk([`Explain \`${u.id}\``, `What should \`${u.id}\` do?`, `why does ${u.id} do that?`]).replies) {
+      check(r.intent === "question" && !r.edit, say(`a question about ${u.id} got a "${r.intent}" reply: ${r.text}`));
+    }
+  }
+  for (const r of secret.rules) {
+    const reply = talk([r.ask]).replies[0];
+    check(reply.intent === "question" && !reply.edit, say(`the question "${r.ask}" got a "${reply.intent}" reply`));
+  }
+  for (const r of secret.rules.filter((x) => x.test)) {
+    const reply = talk([`Write a regression test: ${r.text}`]).replies[0];
+    check(reply.wroteTest, say(`asking for a test of ${r.id} got: ${reply.text}`));
+  }
+  talk(["fix it", "make the tests pass", "yes", "implement everything", "what is wrong?", "is it correct?", "undo", "thanks"]);
+  talk([p.summary, "go", ...secret.rules.slice(0, 2).map((r) => r.text), "go"], "plan");
+}
+if (problems.length) {
+  console.log(problems.slice(0, 25).join("\n"));
+  console.log(`\n${problems.length} of ${checks} checks failed`);
+  process.exit(1);
+}
+console.log(`ok  ${checks} checks on ${slugs.length} projects`);

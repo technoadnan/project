@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bug Bash project</title>
+  <script>try{var t=JSON.parse(localStorage.getItem("bugbash:v1:theme"));document.documentElement.dataset.theme=t||"dark"}catch(e){}</script>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/studio/studio.css">
+</head>
+<body class="workspace studio">
+  <header class="topbar">
+    <div class="crumbs">
+      <a href="index.html#projects" id="back" title="All projects"></a>
+      <h1 id="title">Project</h1>
+      <span class="pill" id="level"></span>
+    </div>
+    <div class="top-actions">
+      <button class="top-run" id="run" disabled title="Run the public tests (Ctrl+Enter)"></button>
+      <button class="top-submit" id="submit" disabled>Submit</button>
+    </div>
+    <div class="top-right">
+      <span class="py-status" id="py-status">Loading Python…</span>
+      <span class="countdown" id="timer" title="Time left. You can keep going after it runs out.">00:00:00</span>
+      <span id="theme"></span>
+    </div>
+  </header>
+
+  <div class="ide" id="ide">
+    <nav class="activity" id="activity" aria-label="Views"></nav>
+
+    <nav class="pane files" id="files" aria-label="Explorer">
+      <div class="pane-head">
+        <span class="pane-title">Explorer</span>
+        <span class="spacer"></span>
+        <button class="pane-x" id="new-file" title="New file" aria-label="New file"></button>
+        <button class="pane-x" data-toggle="files" title="Close explorer (Ctrl+B)" aria-label="Close explorer">×</button>
+      </div>
+      <div class="tree" id="tree"></div>
+      <div class="changes" id="changes"></div>
+    </nav>
+    <div class="resizer" data-resize="files" title="Drag to resize · drag far left to close · double-click to reset"></div>
+
+    <section class="main" id="main">
+      <div class="tabs-row"><div class="ed-tabs" id="ed-tabs" role="tablist"></div></div>
+      <div class="breadcrumbs" id="breadcrumbs">
+        <span id="path"></span>
+        <span class="ro hidden" id="readonly"></span>
+        <span class="spacer"></span>
+        <button class="link-btn hidden" id="view-toggle"></button>
+        <button class="link-btn hidden" id="reset-file">Reset file</button>
+      </div>
+      <div class="editor" id="editor">
+        <div class="editor-inner">
+          <pre class="gutter" id="gutter"></pre>
+          <div class="code">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source code"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="doc-view hidden" id="doc"></div>
+      <div class="editor-empty hidden" id="editor-empty"></div>
+      <div class="resizer row" data-resize="panel" title="Drag to resize · drag down to close · double-click to reset"></div>
+      <div class="panel" id="panel">
+        <div class="panel-tabs">
+          <button class="tab" data-panel="tests">Task: Run Tests <span class="count" id="tests-count"></span></button>
+          <button class="tab" data-panel="terminal">bash</button>
+          <span class="spacer"></span>
+          <span class="summary" id="summary"></span>
+          <button class="link-btn hidden" id="raw-toggle"></button>
+          <button class="pane-x" data-toggle="panel" title="Close panel (Ctrl+J)" aria-label="Close panel">×</button>
+        </div>
+        <div class="panel-body" id="panel-body"></div>
+      </div>
+    </section>
+    <div class="resizer" data-resize="agent" title="Drag to resize · drag far right to close · double-click to reset"></div>
+
+    <aside class="pane agent" id="agent" aria-label="Coding agent">
+      <div class="pane-head">
+        <span class="agent-name" id="agent-name"></span>
+        <span class="agent-title" id="agent-title"></span>
+        <span class="spacer"></span>
+        <button class="pane-x" id="new-session" title="New session" aria-label="New session">+</button>
+        <button class="pane-x" data-toggle="agent" title="Close agent (Ctrl+L)" aria-label="Close agent">×</button>
+      </div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <textarea id="ask" rows="2" placeholder="Say what to change and roughly how…" aria-label="Message to the agent"></textarea>
+        <div class="composer-row">
+          <label class="pick"><span class="sr-only">Mode</span>
+            <select id="mode" title="Agent edits files. Plan asks questions and writes a plan. Ask only talks.">
+              <option value="agent">Agent</option><option value="plan">Plan</option><option value="ask">Ask</option>
+            </select></label>
+          <label class="pick"><span class="sr-only">Approval</span>
+            <select id="approve" title="Manual: you accept or reject each edit. Auto: edits go straight in.">
+              <option value="manual">Manual</option><option value="auto">Auto-accept</option>
+            </select></label>
+          <span class="spacer"></span>
+          <button class="send" id="send" type="submit" title="Send (Enter)" aria-label="Send"></button>
+        </div>
+      </form>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <button class="sb-item" id="sb-tests" data-panel-open="tests">Tests not run</button>
+    <span class="spacer"></span>
+    <span class="sb-item" id="cursor">Ln 1, Col 1</span>
+    <span class="sb-item">Spaces: 4</span>
+    <span class="sb-item">UTF-8</span>
+    <span class="sb-item" id="sb-python">Python</span>
+    <button class="sb-item" id="restart" title="Throw away your work on this project">Start over</button>
+  </footer>
+
+  <div class="modal-bg hidden" id="modal"></div>
+
+  <script src="assets/common.js"></script>
+  <script type="module" src="assets/studio/workspace.js"></script>
+</body>
+</html>
