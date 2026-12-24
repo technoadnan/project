@@ -1,0 +1,203 @@
+"""Turns samples of a call stack into start and end events."""
+
+#@hide check_sample
+#@if later
+import math
+#@end
+#@end
+
+
+class InvalidSample(ValueError):
+    pass
+
+
+def check_sample(sample, last_time=None):
+    """The time and the stack of a sample. Raises InvalidSample."""
+    #@todo check_sample
+    if not isinstance(sample, dict):
+        raise InvalidSample("a sample must be an object")
+    time, stack = sample.get("time"), sample.get("stack")
+    #@if later
+    if type(time) not in (int, float) or not math.isfinite(time):
+        raise InvalidSample(f"{time!r} is not a time")
+    if last_time is not None and time <= last_time:
+        raise InvalidSample(f"{time} is not later than {last_time}")
+    #@else
+    if last_time is not None and time < last_time:
+        raise InvalidSample(f"{time} is earlier than {last_time}")
+    #@end
+    #@if clean_stack
+    if not isinstance(stack, list) or not all(isinstance(name, str) and name for name in stack):
+        raise InvalidSample("a stack must be a list of names")
+    #@else
+    if stack is None:
+        raise InvalidSample("the stack is missing")
+    #@end
+    #@if own_stack
+    return time, list(stack)
+    #@else
+    return time, stack
+    #@end
+    #@end
+
+
+def runs(samples):
+    """Merge neighbouring samples with the same stack."""
+    #@todo runs
+    #@if neighbours
+    run = None
+    for sample in samples:
+        time, stack = check_sample(sample, run["to"] if run else None)
+        if run and run["stack"] == stack:
+            run["to"] = time
+            run["samples"] += 1
+            continue
+        if run:
+            yield run
+        run = {"from": time, "to": time, "stack": stack, "samples": 1}
+    #@if last_run
+    if run:
+        yield run
+    #@end
+    #@else
+    found, last_time = {}, None
+    for sample in samples:
+        time, stack = check_sample(sample, last_time)
+        last_time = time
+        run = found.setdefault(tuple(stack), {"from": time, "to": time, "stack": stack, "samples": 0})
+        run["to"] = time
+        run["samples"] += 1
+    return iter(found.values())
+    #@end
+    #@end
+
+
+#@hide TraceProcessor.feed,TraceProcessor.finish
+def make_event(time, kind, frame):
+    #@if by_path
+    return {"time": time, "kind": kind, "name": frame[-1], "depth": len(frame)}
+    #@else
+    return {"time": time, "kind": kind, "name": frame[1], "depth": frame[0]}
+    #@end
+
+
+#@end
+class TraceProcessor:
+    def __init__(self, confirm=1):
+        if type(confirm) is not int or confirm < 1:
+            raise ValueError("confirm must be a whole number of at least 1")
+        self._confirm = confirm
+        self._time = None  # of the last sample
+        #@hide TraceProcessor.feed,TraceProcessor.finish,TraceProcessor.snapshot,TraceProcessor.restore
+        #@if by_path
+        self._counts = {}  # path of a frame in the last sample -> samples in a row, the outermost first
+        #@else
+        self._counts = {}  # (depth, name) of a frame in the last sample -> samples in a row, the outermost first
+        #@end
+        #@if in_a_row
+        #@else
+        self._seen = {}  # frame -> all samples it was in
+        #@end
+        #@end
+
+    def feed(self, sample):
+        """Take the next sample. Returns the events it causes."""
+        #@todo TraceProcessor.feed
+        #@if valid_first
+        time, stack = check_sample(sample, self._time)
+        self._time = time
+        #@else
+        last_time, self._time = self._time, sample.get("time")
+        time, stack = check_sample(sample, last_time)
+        #@end
+        #@if by_path
+        frames = [tuple(stack[:depth]) for depth in range(1, len(stack) + 1)]
+        #@else
+        frames = list(enumerate(stack, 1))
+        #@end
+        before = self._counts
+        #@if in_a_row
+        self._counts = {frame: before.get(frame, 0) + 1 for frame in frames}
+        #@else
+        self._seen.update({frame: self._seen.get(frame, 0) + 1 for frame in frames})
+        self._counts = {frame: self._seen[frame] for frame in frames}
+        #@end
+        #@if confirm
+        gone = [frame for frame in self._started(before) if frame not in self._counts]
+        fresh = [frame for frame in self._started(self._counts) if before.get(frame, 0) < self._confirm]
+        #@else
+        gone = [frame for frame in before if frame not in self._counts]
+        fresh = [frame for frame in frames if frame not in before]
+        #@end
+        starts = [make_event(time, "start", frame) for frame in fresh]
+        #@if ends_first
+        return self._end(gone) + starts
+        #@else
+        return starts + self._end(gone)
+        #@end
+        #@end
+
+    #@hide TraceProcessor.feed,TraceProcessor.finish
+    #@if confirm
+    def _started(self, counts):
+        """The frames that were seen often enough, the outermost first."""
+        return [frame for frame, count in counts.items() if count >= self._confirm]
+
+    #@end
+    def _end(self, frames):
+        """End events for frames that are given with the outermost first."""
+        #@if inner_first
+        return [make_event(self._time, "end", frame) for frame in reversed(frames)]
+        #@else
+        return [make_event(self._time, "end", frame) for frame in frames]
+        #@end
+
+    #@end
+    def finish(self):
+        """End everything that is still open. Returns the events."""
+        #@todo TraceProcessor.finish
+        #@if confirm
+        still_open, self._counts = self._started(self._counts), {}
+        #@else
+        still_open, self._counts = list(self._counts), {}
+        #@end
+        return self._end(still_open)
+        #@end
+
+    def snapshot(self):
+        """The state, ready for JSON."""
+        #@todo TraceProcessor.snapshot
+        #@if full_state
+        frames = [[list(frame), count] for frame, count in self._counts.items()]
+        #@else
+        frames = [[list(frame), count] for frame, count in self._counts.items() if count >= self._confirm]
+        #@end
+        return {"confirm": self._confirm, "time": self._time, "frames": frames}
+        #@end
+
+    @classmethod
+    def restore(cls, snapshot):
+        """A processor that continues from a snapshot."""
+        #@todo TraceProcessor.restore
+        processor = cls(snapshot["confirm"])
+        processor._time = snapshot["time"]
+        processor._counts = {tuple(frame): count for frame, count in snapshot["frames"]}
+        return processor
+        #@end
+
+
+def events(samples, confirm=1):
+    """All events of a recording."""
+    #@todo events
+    processor = TraceProcessor(confirm)
+    #@if lazy
+    for sample in samples:
+        yield from processor.feed(sample)
+    yield from processor.finish()
+    #@else
+    found = []
+    for sample in samples:
+        found.extend(processor.feed(sample))
+    return found + processor.finish()
+    #@end
+    #@end

@@ -1,0 +1,180 @@
+"""The loop between a model and its tools."""
+
+#@hide run_tool,Agent.run
+#@if own_data
+import copy
+#@else
+#@if own_transcript
+import copy
+#@end
+#@end
+#@end
+#@hide Agent.run_calls
+#@if side_by_side
+#@if call_order
+from concurrent.futures import ThreadPoolExecutor
+#@else
+from concurrent.futures import ThreadPoolExecutor, as_completed
+#@end
+#@end
+#@end
+
+
+class AgentError(Exception):
+    pass
+
+
+class BadReply(AgentError):
+    """The model sent something that makes no sense."""
+
+
+class OutOfBudget(AgentError):
+    """The run needs more turns or calls than it may have."""
+
+
+#@hide check_reply
+#@if whole_calls
+def is_name(value):
+    return isinstance(value, str) and value != ""
+
+
+#@end
+#@end
+def check_reply(reply):
+    """The reply of the model, or BadReply."""
+    #@todo check_reply
+    #@if answer_or_calls
+    if not isinstance(reply, dict) or ("answer" in reply) == ("calls" in reply):
+        raise BadReply("a reply needs either an answer or calls")
+    if "answer" in reply:
+        if not isinstance(reply["answer"], str):
+            raise BadReply("the answer must be text")
+        return reply
+    if not isinstance(reply["calls"], list) or not reply["calls"]:
+        raise BadReply("calls must be a list that isn't empty")
+    #@else
+    if "answer" not in reply and "calls" not in reply:
+        raise BadReply("a reply needs an answer or calls")
+    if "answer" in reply:
+        return reply
+    #@end
+    #@if whole_calls
+    for call in reply["calls"]:
+        if not isinstance(call, dict) or not is_name(call.get("id")) or not is_name(call.get("tool")):
+            raise BadReply("a call needs an id and a tool")
+        if not isinstance(call.get("args"), dict):
+            raise BadReply("the args of a call must be an object")
+    if len({call["id"] for call in reply["calls"]}) < len(reply["calls"]):
+        raise BadReply("two calls share an id")
+    #@end
+    return reply
+    #@end
+
+
+def run_tool(tools, call):
+    """Run one call. Returns its result, also when the tool fails."""
+    #@todo run_tool
+    #@if errors_are_results
+    if call["tool"] not in tools:
+        return {"id": call["id"], "ok": False, "error": f"there is no tool {call['tool']!r}"}
+    try:
+        #@if own_data
+        result = copy.deepcopy(tools[call["tool"]](**copy.deepcopy(call["args"])))
+        #@else
+        result = tools[call["tool"]](**call["args"])
+        #@end
+    except Exception as exc:
+        return {"id": call["id"], "ok": False, "error": f"{type(exc).__name__}: {exc}"}
+    #@else
+    #@if own_data
+    result = copy.deepcopy(tools[call["tool"]](**copy.deepcopy(call["args"])))
+    #@else
+    result = tools[call["tool"]](**call["args"])
+    #@end
+    #@end
+    return {"id": call["id"], "ok": True, "result": result}
+    #@end
+
+
+class Agent:
+    def __init__(self, model, tools, workers=4, max_turns=8, max_calls=20):
+        self.model, self.tools = model, tools
+        self.workers, self.max_turns, self.max_calls = workers, max_turns, max_calls
+
+    def run_calls(self, calls, known):
+        """Run the calls of one reply. `known` has the earlier ones: id -> (call, result)."""
+        #@todo Agent.run_calls
+        #@if replay
+        #@if changed_call
+        for call in calls:
+            if call["id"] in known and known[call["id"]][0] != call:
+                raise BadReply(f"the id {call['id']!r} was used for another call")
+        #@end
+        new = [call for call in calls if call["id"] not in known]
+        #@else
+        new = calls
+        #@end
+        #@if call_budget
+        if len(known) + len(new) > self.max_calls:
+            raise OutOfBudget(f"no more than {self.max_calls} calls are allowed")
+        #@end
+        #@if side_by_side
+        #@if bounded
+        with ThreadPoolExecutor(self.workers) as pool:
+        #@else
+        with ThreadPoolExecutor(max(1, len(new))) as pool:
+        #@end
+            #@if call_order
+            results = list(pool.map(lambda call: run_tool(self.tools, call), new))
+            #@else
+            futures = [pool.submit(run_tool, self.tools, call) for call in new]
+            results = [future.result() for future in as_completed(futures)]
+            #@end
+        #@else
+        results = [run_tool(self.tools, call) for call in new]
+        #@end
+        #@if call_order
+        known.update({call["id"]: (call, result) for call, result in zip(new, results)})
+        return [known[call["id"]][1] for call in calls]
+        #@else
+        #@if side_by_side
+        by_id = {result["id"]: result for result in results}
+        repeated = [known[call["id"]][1] for call in calls if call["id"] in known]
+        known.update({call["id"]: (call, by_id[call["id"]]) for call in new})
+        #@if replay
+        return repeated + results
+        #@else
+        return results
+        #@end
+        #@else
+        known.update({call["id"]: (call, result) for call, result in zip(new, results)})
+        return [known[call["id"]][1] for call in calls]
+        #@end
+        #@end
+        #@end
+
+    def run(self, prompt):
+        """Ask the model until it answers. Returns the answer and the transcript."""
+        #@todo Agent.run
+        transcript, known = [{"role": "user", "text": prompt}], {}
+        #@if turn_budget
+        for _ in range(self.max_turns):
+        #@else
+        while True:
+        #@end
+            #@if own_transcript
+            reply = copy.deepcopy(check_reply(self.model(copy.deepcopy(transcript))))
+            #@else
+            reply = check_reply(self.model(transcript))
+            #@end
+            if "answer" in reply:
+                transcript.append({"role": "assistant", "answer": reply["answer"]})
+                return {"answer": reply["answer"], "transcript": transcript}
+            #@if complete
+            transcript.append({"role": "assistant", "calls": reply["calls"]})
+            #@end
+            transcript.append({"role": "tool", "results": self.run_calls(reply["calls"], known)})
+        #@if turn_budget
+        raise OutOfBudget(f"no answer after {self.max_turns} turns")
+        #@end
+        #@end

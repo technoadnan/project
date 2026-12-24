@@ -1,0 +1,273 @@
+"""Accounts, scheduled payments and their history. Amounts are whole cents."""
+
+from dataclasses import dataclass, field
+
+
+class LedgerError(Exception):
+    status, error = 400, "invalid"
+
+
+class InvalidAmount(LedgerError):
+    pass
+
+
+class InvalidTime(LedgerError):
+    pass
+
+
+class InvalidTransfer(LedgerError):
+    pass
+
+
+class UnknownAccount(LedgerError):
+    status, error = 404, "unknown_account"
+
+
+class UnknownPayment(LedgerError):
+    status, error = 404, "unknown_payment"
+
+
+class Duplicate(LedgerError):
+    status, error = 409, "duplicate"
+
+
+class NotEnoughMoney(LedgerError):
+    status, error = 409, "not_enough_money"
+
+
+@dataclass
+class Account:
+    name: str
+    balance: int = 0
+    spent: int = 0
+    history: list = field(default_factory=list)  # (time, balance), the oldest first
+    #@hide Ledger.merge
+    #@if both_pasts
+    closed_at: int | None = None  # set when it was merged into another account
+    #@end
+    #@end
+
+    def change(self, amount, time):
+        """Change the balance and remember it."""
+        self.balance += amount
+        self.history.append((time, self.balance))
+
+
+def check_amount(amount):
+    """Raise InvalidAmount unless `amount` can be moved."""
+    #@todo check_amount
+    #@if whole_amounts
+    if type(amount) is not int or amount < 1:
+        raise InvalidAmount("an amount is a whole number of cents, at least 1")
+    #@else
+    if amount <= 0:
+        raise InvalidAmount("an amount must be positive")
+    #@end
+    #@end
+
+
+class Ledger:
+    def __init__(self):
+        self._accounts = {}  # name -> Account
+        self._scheduled = []  # payments that are waiting: {"id", "name", "amount", "due"}
+        self._payments = 0  # how many were ever scheduled
+        #@hide Ledger.run_due
+        #@if clock
+        self._now = 0
+        #@end
+        #@end
+
+    #@hide Ledger.create_account,Ledger.deposit,Ledger.transfer,Ledger.schedule,Ledger.merge
+    def _find(self, name):
+        account = self._accounts.get(name)
+        #@if both_pasts
+        if account is None or account.closed_at is not None:
+        #@else
+        if account is None:
+        #@end
+            raise UnknownAccount(f"there is no account {name!r}")
+        return account
+
+    #@end
+    def run_due(self, now):
+        """Carry out the scheduled payments that are due."""
+        #@todo Ledger.run_due
+        #@if clock
+        if now < self._now:
+            raise InvalidTime(f"it is {self._now} already")
+        self._now = now
+        #@end
+        #@if due_now
+        due = [payment for payment in self._scheduled if payment["due"] <= now]
+        #@else
+        due = [payment for payment in self._scheduled if payment["due"] < now]
+        #@end
+        #@if due_order
+        due.sort(key=lambda payment: payment["due"])  # equal times keep the order of scheduling
+        #@end
+        for payment in due:
+            account = self._accounts[payment["name"]]
+            #@if skipped
+            self._scheduled.remove(payment)
+            if account.balance >= payment["amount"]:
+            #@else
+            if account.balance >= payment["amount"]:
+                self._scheduled.remove(payment)
+            #@end
+                #@if due_time
+                account.change(-payment["amount"], payment["due"])
+                #@else
+                account.change(-payment["amount"], now)
+                #@end
+                #@if spending
+                account.spent += payment["amount"]
+                #@end
+        #@end
+
+    def create_account(self, now, name):
+        """Open an account."""
+        #@todo Ledger.create_account
+        self.run_due(now)
+        if name in self._accounts:
+            raise Duplicate(f"the name {name!r} was used before")
+        self._accounts[name] = Account(name, history=[(now, 0)])
+        #@end
+
+    def deposit(self, now, name, amount):
+        """Put money into an account. Returns the new balance."""
+        #@todo Ledger.deposit
+        self.run_due(now)
+        check_amount(amount)
+        account = self._find(name)
+        account.change(amount, now)
+        return account.balance
+        #@end
+
+    def transfer(self, now, transfers):
+        """Move money: a list of (source, target, amount)."""
+        #@todo Ledger.transfer
+        self.run_due(now)
+        #@if whole_batch
+        balances, spent = {}, {}  # what the accounts look like after the batch
+        for source, target, amount in transfers:
+            check_amount(amount)
+            if source == target:
+                raise InvalidTransfer("source and target are the same")
+            for name in (source, target):
+                balances.setdefault(name, self._find(name).balance)
+            if balances[source] < amount:
+                raise NotEnoughMoney(f"{source!r} can't pay {amount}")
+            balances[source] -= amount
+            balances[target] += amount
+            spent[source] = spent.get(source, 0) + amount
+        for name, balance in balances.items():
+            account = self._accounts[name]
+            account.change(balance - account.balance, now)
+            account.spent += spent.get(name, 0)
+        #@else
+        for source, target, amount in transfers:
+            check_amount(amount)
+            if source == target:
+                raise InvalidTransfer("source and target are the same")
+            payer, receiver = self._find(source), self._find(target)
+            if payer.balance < amount:
+                raise NotEnoughMoney(f"{source!r} can't pay {amount}")
+            payer.change(-amount, now)
+            receiver.change(amount, now)
+            payer.spent += amount
+        #@end
+        #@end
+
+    def schedule(self, now, name, amount, delay):
+        """Plan a payment for later. Returns its id."""
+        #@todo Ledger.schedule
+        self.run_due(now)
+        check_amount(amount)
+        self._find(name)
+        if type(delay) is not int or delay < 1:
+            raise InvalidTime("the delay must be at least 1")
+        self._payments += 1
+        payment_id = f"p{self._payments}"
+        self._scheduled.append({"id": payment_id, "name": name, "amount": amount, "due": now + delay})
+        return payment_id
+        #@end
+
+    def cancel(self, now, payment_id):
+        """Cancel a payment that is waiting."""
+        #@todo Ledger.cancel
+        self.run_due(now)
+        for payment in self._scheduled:
+            if payment["id"] == payment_id:
+                self._scheduled.remove(payment)
+                return
+        raise UnknownPayment(f"{payment_id!r} is not waiting")
+        #@end
+
+    def top_spenders(self, now, count):
+        """The accounts that spent the most, as (name, spent)."""
+        #@todo Ledger.top_spenders
+        #@if every_call
+        self.run_due(now)
+        #@end
+        #@if both_pasts
+        accounts = [account for account in self._accounts.values() if account.closed_at is None]
+        #@else
+        accounts = list(self._accounts.values())
+        #@end
+        #@if ties
+        accounts.sort(key=lambda account: (-account.spent, account.name))
+        #@else
+        accounts.sort(key=lambda account: -account.spent)
+        #@end
+        return [(account.name, account.spent) for account in accounts[:count]]
+        #@end
+
+    def merge(self, now, name, other):
+        """Merge the account `other` into `name`."""
+        #@todo Ledger.merge
+        self.run_due(now)
+        if name == other:
+            raise InvalidTransfer("an account can't be merged with itself")
+        account, gone = self._find(name), self._find(other)
+        account.change(gone.balance, now)
+        #@if moves_along
+        account.spent += gone.spent
+        for payment in self._scheduled:
+            if payment["name"] == other:
+                payment["name"] = name
+        #@else
+        self._scheduled = [payment for payment in self._scheduled if payment["name"] != other]
+        #@end
+        #@if both_pasts
+        gone.closed_at = now
+        #@else
+        del self._accounts[other]
+        #@end
+        #@end
+
+    def balance_at(self, now, name, at):
+        """The balance an account had at the time `at`."""
+        #@todo Ledger.balance_at
+        #@if every_call
+        self.run_due(now)
+        #@end
+        if at > now:
+            raise InvalidTime("nobody knows the future")
+        account = self._accounts.get(name)
+        #@if both_pasts
+        if account is None or (account.closed_at is not None and at >= account.closed_at):
+        #@else
+        if account is None:
+        #@end
+            raise UnknownAccount(f"there is no account {name!r}")
+        #@if end_of_time
+        known = [balance for time, balance in account.history if time <= at]
+        #@else
+        known = [balance for time, balance in account.history if time < at]
+        #@end
+        #@if not_yet
+        if at < account.history[0][0]:
+            raise UnknownAccount(f"there was no account {name!r} yet")
+        #@end
+        return known[-1] if known else 0
+        #@end

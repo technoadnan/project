@@ -1,0 +1,208 @@
+"""Who follows which actor, and what they were told about new movies."""
+
+#@if own_inbox
+import copy
+#@end
+import threading
+
+
+class FollowError(Exception):
+    status, error = 400, "invalid"
+
+
+class Invalid(FollowError):
+    pass
+
+
+class Conflict(FollowError):
+    status, error = 409, "conflict"
+
+
+def clean(value, what):
+    """The text, trimmed. Raises Invalid."""
+    #@if no_blanks
+    if not isinstance(value, str) or not value.strip():
+        raise Invalid(f"{what} must be a text that isn't blank")
+    return value.strip()
+    #@else
+    if not value:
+        raise Invalid(f"{what} is missing")
+    return str(value).strip()
+    #@end
+
+
+def key(name):
+    """The form in which names are compared."""
+    return " ".join(name.casefold().split())
+
+
+class FollowService:
+    def __init__(self):
+        self._followers = {}  # key of an actor -> users
+        self._movies = {}  # id -> movie
+        self._inboxes = {}  # user -> messages
+        self._lock = threading.Lock()
+
+    def follow(self, user, actor):
+        """Follow an actor. Returns whether that is new."""
+        user, actor = clean(user, "user"), clean(actor, "actor")
+        with self._lock:
+            #@if many_followers
+            followers = self._followers.setdefault(key(actor), set())
+            #@else
+            followers = self._followers.get(key(actor), set())
+            #@end
+            if user in followers:
+                return False
+            #@if many_followers
+            followers.add(user)
+            #@else
+            self._followers[key(actor)] = {user}
+            #@end
+            return True
+
+    def unfollow(self, user, actor):
+        """Stop following an actor. Returns whether the user did."""
+        user, actor = clean(user, "user"), clean(actor, "actor")
+        with self._lock:
+            #@if same_name_unfollow
+            followers = self._followers.get(key(actor), set())
+            #@else
+            followers = self._followers.get(actor, set())
+            #@end
+            if user not in followers:
+                return False
+            followers.remove(user)
+            return True
+
+    def add_movie(self, movie):
+        """Store a movie and tell the followers of its actors. Returns whether it is new."""
+        #@if valid_first
+        movie = self._check(movie)
+        #@else
+        if not isinstance(movie, dict) or not isinstance(movie.get("actors"), list) or not movie["actors"]:
+            raise Invalid("a movie needs a list of actors")
+        movie = {"id": clean(movie.get("id"), "id"), "title": clean(movie.get("title"), "title"), "actors": movie["actors"]}
+        #@end
+        #@if atomic
+        with self._lock:
+            if self._is_known(movie):
+                return False
+            self._movies[movie["id"]] = movie
+            self._notify(movie)
+        #@bait
+        with self._lock:
+            if self._is_known(movie):
+                return False
+        with self._lock:
+            self._movies[movie["id"]] = movie
+            self._notify(movie)
+        #@else
+        if self._is_known(movie):
+            return False
+        with self._lock:
+            self._movies[movie["id"]] = movie
+            self._notify(movie)
+        #@end
+        return True
+
+    def inbox(self, user):
+        """The messages of a user."""
+        with self._lock:
+            messages = self._inboxes.get(user, [])
+            #@if inbox_order
+            #@else
+            messages.sort(key=lambda message: message["movie"])
+            #@end
+            #@if own_inbox
+            return copy.deepcopy(messages)
+            #@bait
+            return list(messages)
+            #@else
+            return messages
+            #@end
+
+    #@if valid_first
+    @staticmethod
+    def _check(movie):
+        """The movie ready to store. Raises Invalid."""
+        if not isinstance(movie, dict) or not isinstance(movie.get("actors"), list) or not movie["actors"]:
+            raise Invalid("a movie needs a list of actors")
+        return {"id": clean(movie.get("id"), "id"), "title": clean(movie.get("title"), "title"),
+                "actors": [clean(actor, "actor") for actor in movie["actors"]]}
+
+    #@end
+    def _is_known(self, movie):
+        """Whether the same movie is there already. Raises Conflict for another one with its id."""
+        known = self._movies.get(movie["id"])
+        if known is None:
+            return False
+        #@if again
+        same_actors = {key(actor) for actor in known["actors"]} == {key(actor) for actor in movie["actors"]}
+        if known["title"] == movie["title"] and same_actors:
+            return True
+        #@bait
+        if known == movie:
+            return True
+        #@end
+        #@if conflict
+        #@if again
+        raise Conflict(f"{movie['id']} is another movie already")
+        #@else
+        if known["title"] != movie["title"] or len(known["actors"]) != len(movie["actors"]):
+            raise Conflict(f"{movie['id']} is another movie already")
+        return False
+        #@end
+        #@else
+        return False
+        #@end
+
+    def _notify(self, movie):
+        """Send a message to everybody who follows an actor of the movie."""
+        #@if one_message
+        followed = {}  # user -> the actors they follow
+        for actor in movie["actors"]:
+            #@if valid_first
+            #@else
+            actor = clean(actor, "actor")
+            #@end
+            #@if same_name_movie
+            for user in self._followers.get(key(actor), ()):
+            #@else
+            for user in self._followers.get(actor.lower(), ()):
+            #@end
+                followed.setdefault(user, []).append(actor)
+        for user, actors in followed.items():
+            self._send(user, movie, actors)
+        #@bait
+        told = set()
+        for actor in movie["actors"]:
+            #@if valid_first
+            #@else
+            actor = clean(actor, "actor")
+            #@end
+            #@if same_name_movie
+            for user in self._followers.get(key(actor), ()):
+            #@else
+            for user in self._followers.get(actor.lower(), ()):
+            #@end
+                if user not in told:
+                    told.add(user)
+                    self._send(user, movie, [actor])
+        #@else
+        for actor in movie["actors"]:
+            #@if valid_first
+            #@else
+            actor = clean(actor, "actor")
+            #@end
+            #@if same_name_movie
+            for user in self._followers.get(key(actor), ()):
+            #@else
+            for user in self._followers.get(actor.lower(), ()):
+            #@end
+                self._send(user, movie, [actor])
+        #@end
+
+    def _send(self, user, movie, actors):
+        message = {"movie": movie["id"], "title": movie["title"], "actors": actors}
+        self._inboxes.setdefault(user, []).append(message)

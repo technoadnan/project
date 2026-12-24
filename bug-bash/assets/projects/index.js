@@ -324,5 +324,87 @@ window.BUGBASH_PROJECTS = [
   "summary": "Find out which payment settles which invoice: by memo, by amount, or nearly. Never twice, and never half a batch.",
   "rules": 14,
   "questions": 2
+ },
+ {
+  "slug": "banking-ledger",
+  "order": 17,
+  "title": "Scheduled Banking Ledger",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "State Management",
+   "Transactions",
+   "Scheduling",
+   "Event Ordering",
+   "Historical Queries",
+   "Sorting",
+   "Finance"
+  ],
+  "summary": "A ledger that has to act on time although nobody calls it on time. Scheduling, merging, and looking into the past.",
+  "rules": 14,
+  "questions": 2
+ },
+ {
+  "slug": "stack-trace-processor",
+  "order": 18,
+  "title": "Streaming Stack Trace Processor",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Stream Processing",
+   "State Management",
+   "Lazy Evaluation",
+   "Input Validation",
+   "Checkpointing",
+   "Data Compression",
+   "Profiling"
+  ],
+  "summary": "Turn samples of a call stack into start and end events. Recursion, noise and restarts make it interesting.",
+  "rules": 13,
+  "questions": 2
+ },
+ {
+  "slug": "tool-calling-agent",
+  "order": 19,
+  "title": "Reliable Tool-Calling Agent",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "LLM Agents",
+   "Tool Calling",
+   "Concurrency",
+   "Caching",
+   "Input Validation",
+   "Error Handling",
+   "Resource Management"
+  ],
+  "summary": "The loop behind every AI agent: ask the model, run its tools, and don't trust either of them.",
+  "rules": 13,
+  "questions": 2
+ },
+ {
+  "slug": "actor-follows",
+  "order": 20,
+  "title": "Actor Follows and Notifications",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "Debugging",
+   "Idempotency",
+   "Concurrency",
+   "Input Validation",
+   "Data Isolation"
+  ],
+  "summary": "People follow actors and hear about new movies, or don't, or hear about them three times. Find out why.",
+  "rules": 11,
+  "questions": 2
  }
 ];

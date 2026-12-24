@@ -118,7 +118,9 @@ export class Agent {
   rulesIn(msg, units) {
     const pool = units.length ? this.rules.filter((r) => this.touches(r, units)) : this.rules;
     const text = msg.replace(/```[\s\S]*?```/g, " ");
-    return pool.filter((r) => told(r, text) || this.paraphrased(r, text));
+    // The name of a function says nothing about its rules, whatever words are in it.
+    const prose = this.units.reduce((t, u) => t.split(u.id).join(" ").split(u.id.split(".").pop() + "`").join(" "), text);
+    return pool.filter((r) => told(r, text) || this.paraphrased(r, prose));
   }
 
   /* Catches wordings the patterns miss: most of a clause's words come from
@@ -141,6 +143,7 @@ export class Agent {
     const core = this.core(msg);
     if (/^(explain|describe|tell me|walk me|summari[sz]e|teach|show me|what'?s|help me understand|review|audit|look over|verify)\b/i.test(core)) return true;
     const asks = /^(what|why|how|where|which|who|is|are|was|were|does|do(?!\s+(not|the|it|this|that|all|everything|n't)\b)|did|should|has|have|am)\b/i.test(core);
+    if (/^do the\b.*\?\s*$/i.test(core) && core.split(/\s+/).length > 7) return true;
     if (/\?\s*$/.test(msg)) return asks || !new RegExp(`^(${VERB}|replace|rename|remove|delete|run|use|undo)\\b`, "i").test(core);
     return asks && !/[.;,]\s+(so\s+)?(please\s+)?(make|change|implement|fix|add|use|do)\b/i.test(core);
   }
