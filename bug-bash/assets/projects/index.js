@@ -507,5 +507,42 @@ window.BUGBASH_PROJECTS = [
   "summary": "Exchange rates form a graph. Find the direct rate, the short routes, and the best route of all.",
   "rules": 11,
   "questions": 2
+ },
+ {
+  "slug": "payment-validation",
+  "order": 26,
+  "title": "Payment Validation",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Input Validation",
+   "State Management",
+   "Boundary Conditions",
+   "Form Handling"
+  ],
+  "summary": "Five fields of a payment form. The rules are strict, and the error messages have good manners.",
+  "rules": 15,
+  "questions": 2
+ },
+ {
+  "slug": "payments-api",
+  "order": 27,
+  "title": "Payments API",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Database",
+   "REST API",
+   "Data Persistence",
+   "CRUD",
+   "SQL"
+  ],
+  "summary": "Three small database operations. They have to survive a restart, a missing account and an account without payments.",
+  "rules": 10,
+  "questions": 2
  }
 ];

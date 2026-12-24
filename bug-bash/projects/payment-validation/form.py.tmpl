@@ -1,0 +1,196 @@
+"""The state and the checks of a payment form."""
+
+#@hide valid_number,valid_name
+#@if single_spaces
+import re
+#@else
+#@if any_alphabet
+#@else
+import re
+#@end
+#@end
+#@end
+
+FIELDS = ("number", "name", "month", "year", "cvv")
+MESSAGES = {
+    "number": "Enter the number on the card, for example 4242 4242 4242 4242.",
+    "name": "Enter the name as it is on the card.",
+    "month": "Enter the month with two digits, like 04.",
+    "year": "Enter the year with four digits, like 2030.",
+    "cvv": "Enter the security code of the card.",
+}
+
+
+class UnknownField(KeyError):
+    pass
+
+
+def is_amex(number):
+    """Cards that start with 34 or 37 have 15 digits and a longer security code."""
+    return number.replace(" ", "")[:2] in ("34", "37")
+
+
+def is_digits(text, count):
+    """Whether the text has exactly this many digits and nothing else."""
+    #@todo is_digits
+    #@if plain_digits
+    return len(text) == count and all(char in "0123456789" for char in text)
+    #@else
+    return len(text) == count and text.isdigit()
+    #@end
+    #@end
+
+
+def valid_number(text):
+    """Whether this can be the number of a card."""
+    #@todo valid_number
+    digits = text.replace(" ", "")
+    #@if single_spaces
+    if not re.fullmatch("[0-9]+( [0-9]+)*", text):
+        return False
+    #@end
+    #@if lengths
+    if not is_digits(digits, 15 if is_amex(text) else 16):
+        return False
+    #@else
+    if not any(is_digits(digits, count) for count in range(13, 20)):
+        return False
+    #@end
+    #@if check_digit
+    total = 0
+    for place, digit in enumerate(reversed(digits)):
+        value = int(digit) * (1 + place % 2)
+        total += value // 10 + value % 10
+    return total % 10 == 0
+    #@else
+    return True
+    #@end
+    #@end
+
+
+def valid_name(text):
+    """Whether this can be a name."""
+    #@todo valid_name
+    #@if any_alphabet
+    letters = [char for char in text if char.isalpha()]
+    return len(letters) >= 2 and all(char.isalpha() or char in " -'’." for char in text)
+    #@else
+    return bool(re.fullmatch("[A-Za-z ]{2,}", text))
+    #@end
+    #@end
+
+
+def valid_month(text):
+    """Whether this is a month from 01 to 12."""
+    #@todo valid_month
+    #@if two_digits
+    return is_digits(text, 2) and 1 <= int(text) <= 12
+    #@else
+    return text != "" and is_digits(text, len(text)) and 1 <= int(text) <= 12
+    #@end
+    #@end
+
+
+def valid_year(text, current_year):
+    """Whether a card can be valid until this year."""
+    #@todo valid_year
+    #@if year_window
+    return is_digits(text, 4) and current_year <= int(text) <= current_year + 10
+    #@else
+    return is_digits(text, 4) and int(text) >= current_year
+    #@end
+    #@end
+
+
+def valid_cvv(text, number):
+    """Whether this can be the security code of the card."""
+    #@todo valid_cvv
+    #@if cvv_length
+    return is_digits(text, 4 if is_amex(number) else 3)
+    #@else
+    return is_digits(text, 3) or is_digits(text, 4)
+    #@end
+    #@end
+
+
+class PaymentForm:
+    def __init__(self, current_year):
+        self._current_year = current_year
+        self._fields = {name: {"value": "", "valid": False, "touched": False} for name in FIELDS}
+
+    def _field(self, name):
+        if name not in FIELDS:
+            raise UnknownField(name)
+        return self._fields[name]
+
+    def blur(self, field):
+        """The customer has left a field."""
+        self._field(field)["touched"] = True
+
+    #@hide PaymentForm.change
+    def _is_valid(self, name):
+        value = self._fields[name]["value"]
+        if name == "year":
+            return valid_year(value, self._current_year)
+        if name == "cvv":
+            return valid_cvv(value, self._fields["number"]["value"])
+        return {"number": valid_number, "name": valid_name, "month": valid_month}[name](value)
+
+    #@end
+    def change(self, field, value):
+        """The customer has typed something."""
+        #@todo PaymentForm.change
+        #@if as_typed
+        self._field(field)["value"] = value
+        #@else
+        self._field(field)["value"] = value.strip()
+        #@end
+        #@if typing_is_not_leaving
+        #@else
+        self._fields[field]["touched"] = True
+        #@end
+        #@if recheck
+        for name in FIELDS:
+            self._fields[name]["valid"] = self._is_valid(name)
+        #@else
+        self._fields[field]["valid"] = self._is_valid(field)
+        #@end
+        #@end
+
+    def reset(self):
+        """Start again with an empty form."""
+        #@todo PaymentForm.reset
+        for field in self._fields.values():
+            #@if everything_new
+            field.update(value="", valid=False, touched=False)
+            #@else
+            field["value"] = ""
+            #@end
+        #@end
+
+    def can_submit(self):
+        """Whether the form can be sent."""
+        #@todo PaymentForm.can_submit
+        #@if left_all
+        return all(field["valid"] and field["touched"] for field in self._fields.values())
+        #@else
+        return all(field["valid"] for field in self._fields.values())
+        #@end
+        #@end
+
+    def snapshot(self):
+        """Everything that the page shows."""
+        #@todo PaymentForm.snapshot
+        #@if own_snapshot
+        fields = {name: dict(field) for name, field in self._fields.items()}
+        #@else
+        fields = self._fields
+        #@end
+        for name, field in fields.items():
+            #@if late_errors
+            field["error"] = MESSAGES[name] if field["touched"] and not field["valid"] else None
+            #@else
+            field["error"] = None if field["valid"] else MESSAGES[name]
+            #@end
+        return {"fields": fields, "can_submit": self.can_submit()}
+        #@end
