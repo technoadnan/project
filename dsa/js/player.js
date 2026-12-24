@@ -40,7 +40,7 @@ export class Player {
       <div class="p-wrap"><div class="p-body"></div><div class="veil" hidden><div><p>Try it first. Read the question, then write your own version.</p><p class="row"><button class="btn main" data-show>${svg("eye", 18)} Show the solution</button><button class="btn" data-mode="write">Write it myself</button></p></div></div></div>`;
     root.addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (b) this.setMode(b.dataset.mode); });
     $(".veil", root).onclick = e => { if (e.target.closest("button[data-mode]")) return; this.veil = false; this.cover(); $('.controls [data-do="play"]', root).focus({ preventScroll: true }); };
-    this.ro = new ResizeObserver(() => { const w = this.scene?.clientWidth; if (w && Math.abs(w - this.cw) > 8 && this.frames) { this.build(); this.draw(); } });
+    this.ro = new ResizeObserver(() => { const w = this.scene?.clientWidth; if (w && Math.abs(w - this.cw) > 8 && this.frames) { this.build(); this.draw(); this.hold(); } });
     this.setMode(mode);
   }
   destroy() { clearInterval(this.timer); this.ro.disconnect(); }
@@ -103,7 +103,7 @@ export class Player {
     };
     $("input[type=range]", body).oninput = e => { this.stop(); this.go(+e.target.value); };
     $(".p-call input", body).onkeydown = e => { if (e.key === "Enter") this.input(); };
-    this.build(); this.draw(); this.ro.disconnect(); this.ro.observe(this.scene);
+    this.build(); this.draw(); this.ro.disconnect(); this.ro.observe(this.scene); document.fonts?.ready.then(() => this.scene?.isConnected && this.hold());
   }
   build() {
     const cs = getComputedStyle(this.scene); this.cw = this.scene.clientWidth; this.W = Math.max(240, this.cw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
@@ -159,18 +159,35 @@ export class Player {
     this.stages.forEach(v => { const o = v.draw(f, prev); paint(v.svg, o);
       if (v.w > this.W + 2) { const c = o?.els.find(e => e.t !== "text" && / cur\b/.test(e.cls)), s = v.svg.parentElement; if (c && (c.x < s.scrollLeft + 40 || c.x > s.scrollLeft + this.W - 90)) s.scrollLeft = c.x - this.W / 2; } });
     requestAnimationFrame(() => $$(".views svg.still", R).forEach(s => s.classList.remove("still")));
-    const fresh = new Set(f.d), val = n => { if (/^\w+\(/.test(n)) return f.calls.findLast(c => c.startsWith(n.split("(")[0] + "(")) ?? null; const base = n.split(/[\[(]/)[0]; if (n.includes("[")) { let a = f.st[base]; for (const [, k] of n.matchAll(/\[([^\]]+)\]/g)) { const i = calc(k, f.st); a = i === null || a === undefined || a === null ? undefined : a.$m ? a.$m.find(e => String(e[0]) === String(i))?.[1] : a[i]; } return a === undefined ? null : show(a); } return base in f.st ? (f.st[base]?.$n !== undefined ? "node " + bare(f.nodes[f.st[base].$n][0]) : show(f.st[base])) : null; };
-    const line = (names, text) => { const seen = names.every(n => this.drawn.has(n) && f.st[n] !== null && typeof f.st[n] === "object"), vs = seen ? [] : names.map(val), some = vs.some(x => x !== null); return `<div class="${names.some(n => fresh.has(n.split(/[\[(]/)[0])) ? "new" : ""}${text ? "" : " bare"}"><dt>${esc(names.join(", "))}</dt><dd class="v">${some ? esc(vs.map(x => x ?? "–").join(", ").slice(0, 44)) : seen ? "" : "–"}</dd>${text ? `<dd class="m">${rich(text)}</dd>` : ""}</div>`; };
-    $(".vars", R).innerHTML = this.vars.map(v => line(v.names, v.text)).join("") + (this.rest.length ? `<div class="more">${this.rest.map(n => { const v = val(n); return v === null ? "" : `<span class="${fresh.has(n) ? "new" : ""}"><b>${esc(n)}</b> ${esc(v.replace(/^node /, "").slice(0, 40))}</span>`; }).join("")}</div>` : "");
+    $(".vars", R).innerHTML = this.facts(this.i);
     const calls = $(".calls ol", R); if (calls) calls.innerHTML = f.calls.slice(-9).map((c, i, a) => `<li class="${i === a.length - 1 ? "on" : ""}">${esc(c)}</li>`).join("");
     $$(".steps li", R).forEach((x, n) => x.classList.toggle("on", n + 1 === step));
-    const last = this.i === this.frames.length - 1;
-    $(".now code", R).innerHTML = paintCode(f.t || this.src[f.l - 1].trim());
-    const v = $(".now .verdict", R); v.className = "verdict" + (f.v === undefined ? "" : f.v ? " yes" : " no");
-    v.textContent = f.v === undefined ? (last ? (this.error ? "" : "Result: " + show(this.out).slice(0, 60)) : "") : f.v ? "True" : "False";
-    if (last && this.error) { v.className = "verdict no"; v.textContent = this.error; }
+    $(".now", R).innerHTML = this.said(this.i);
     const r = $("input[type=range]", R); r.value = this.i; r.style.setProperty("--p", this.frames.length > 1 ? this.i / (this.frames.length - 1) * 100 + "%" : "100%");
     $("output", R).textContent = `${this.i + 1} / ${this.frames.length}`;
+  }
+
+  /** The variables at step i. */
+  facts(i) {
+    const f = this.frames[i];
+    const fresh = new Set(f.d), val = n => { if (/^\w+\(/.test(n)) return f.calls.findLast(c => c.startsWith(n.split("(")[0] + "(")) ?? null; const base = n.split(/[\[(]/)[0]; if (n.includes("[")) { let a = f.st[base]; for (const [, k] of n.matchAll(/\[([^\]]+)\]/g)) { const i = calc(k, f.st); a = i === null || a === undefined || a === null ? undefined : a.$m ? a.$m.find(e => String(e[0]) === String(i))?.[1] : a[i]; } return a === undefined ? null : show(a); } return base in f.st ? (f.st[base]?.$n !== undefined ? "node " + bare(f.nodes[f.st[base].$n][0]) : show(f.st[base])) : null; };
+    const line = (names, text) => { const seen = names.every(n => this.drawn.has(n) && f.st[n] !== null && typeof f.st[n] === "object"), vs = seen ? [] : names.map(val), some = vs.some(x => x !== null); return `<div class="${names.some(n => fresh.has(n.split(/[\[(]/)[0])) ? "new" : ""}${text ? "" : " bare"}"><dt>${esc(names.join(", "))}</dt><dd class="v">${some ? esc(vs.map(x => x ?? "–").join(", ").slice(0, 44)) : seen ? "" : "–"}</dd>${text ? `<dd class="m">${rich(text)}</dd>` : ""}</div>`; };
+    return this.vars.map(v => line(v.names, v.text)).join("") + (this.rest.length ? `<div class="more">${this.rest.map(n => { const v = val(n) ?? "–"; return `<span class="${fresh.has(n) ? "new" : ""}"><b>${esc(n)}</b> ${esc(v.replace(/^node /, "").slice(0, 40))}</span>`; }).join("")}</div>` : "");
+  }
+  /** The line under the code at step i: what just happened, and the verdict. */
+  said(i) {
+    const f = this.frames[i], last = i === this.frames.length - 1, bad = last && this.error;
+    const v = bad ? this.error : f.v === undefined ? (last ? "Result: " + show(this.out).slice(0, 60) : "") : f.v ? "True" : "False";
+    return `<code>${paintCode(f.t || this.src[f.l - 1].trim())}</code><span class="verdict${bad ? " no" : f.v === undefined ? "" : f.v ? " yes" : " no"}">${esc(v)}</span>`;
+  }
+  /** Nothing may move while it plays, so both boxes get the height of their tallest step from the start. */
+  hold() {
+    if (!this.frames) return;
+    for (const [q, html] of [[".vars", i => this.facts(i)], [".now", i => this.said(i)]]) {
+      const box = $(q, this.root), all = new Set(this.frames.map((_, i) => html(i))), g = document.createElement("div");
+      g.className = "gauge"; g.style.width = box.offsetWidth + "px"; g.innerHTML = [...all].map(h => `<div class="${q.slice(1)}">${h}</div>`).join("");
+      box.after(g); const h = Math.max(...[...g.children].map(x => x.getBoundingClientRect().height)); g.remove(); box.style.minHeight = Math.ceil(h) + "px";
+    }
   }
 
   async input() {
