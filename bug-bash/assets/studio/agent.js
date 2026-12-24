@@ -667,7 +667,9 @@ export class Agent {
     const spans = spansOf(msg);
     let body = null, name = null;
     const raises = msg.match(/\brais\w+\s+`?(\w*(?:Error|Exception|\b[A-Z]\w+))`?/);
-    const call = spans.find((s) => /\w\(.*\)/.test(s));
+    // Only a call of the project's own code can be tested, not one of `int(...)` that explains a rule.
+    const code = Object.values(ctx.files).join("\n");
+    const call = spans.find((s) => /\w\(.*\)/.test(s) && [...s.matchAll(/(\w+)\(/g)].some((m) => new RegExp(`^ *(def|class) ${m[1]}\\b`, "m").test(code)));
     if (call && raises) {
       body = `with self.assertRaises(${raises[1]}):\n    ${call}`;
     } else if (call && /==/.test(call)) {

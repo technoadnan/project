@@ -1,0 +1,136 @@
+"""The items in the database. Every method works for one owner."""
+
+#@if stored
+#@else
+import logging
+
+#@end
+import minimongo
+
+
+class NotFound(Exception):
+    pass
+
+
+class Conflict(Exception):
+    """The item has another version by now."""
+
+    def __init__(self, version):
+        super().__init__(f"the item has version {version}")
+        self.version = version
+
+
+def to_id(text):
+    """The ObjectId for an id from an address."""
+    #@if bad_id
+    try:
+        return minimongo.ObjectId(text)
+    except minimongo.InvalidId:
+        raise NotFound(text) from None
+    #@else
+    return minimongo.ObjectId(text)
+    #@end
+
+
+def view(document):
+    """An item as the API shows it: with a plain id, and without its owner."""
+    return {"id": str(document["_id"]), **{key: document[key] for key in ("sku", "name", "quantity", "version")}}
+
+
+class ItemStore:
+    def __init__(self, database):
+        self._items = database["items"]
+        #@if sku_per_owner
+        self._items.create_index([("owner", 1), ("sku", 1)], unique=True)
+        #@bait
+        # create() makes sure that a SKU is used only once per owner
+        #@else
+        self._items.create_index("sku", unique=True)
+        #@end
+
+    def create(self, owner, fields):
+        """Store a new item. Returns it as it is stored."""
+        document = {"owner": owner, "version": 1, **fields}
+        #@if sku_per_owner
+        #@bait
+        if self._items.find_one({"owner": owner, "sku": fields["sku"]}):
+            raise minimongo.DuplicateKeyError(f"{fields['sku']} is taken")
+        #@end
+        #@if stored
+        self._items.insert_one(document)
+        #@else
+        try:
+            self._items.insert_one(document)
+        except minimongo.PyMongoError as exc:
+            logging.warning("could not store %s: %s", fields["sku"], exc)
+        #@end
+        return view(document)
+
+    def get(self, owner, item_id):
+        """One item."""
+        #@if own_get
+        document = self._items.find_one({"_id": to_id(item_id), "owner": owner})
+        #@else
+        document = self._items.find_one({"_id": to_id(item_id)})
+        #@end
+        if document is None:
+            raise NotFound(item_id)
+        return view(document)
+
+    def all(self, owner):
+        """All items of an owner, sorted by SKU."""
+        return [view(document) for document in self._items.find({"owner": owner}, sort=[("sku", 1)])]
+
+    def update(self, owner, item_id, version, changes):
+        """Change an item that has this version. Returns it as it is stored now."""
+        #@if own_update
+        wanted = {"_id": to_id(item_id), "owner": owner}
+        #@else
+        wanted = {"_id": to_id(item_id)}
+        #@end
+        change = {"$set": changes, "$inc": {"version": 1}}
+        #@if version_checked
+        #@if fresh
+        document = self._items.find_one_and_update({**wanted, "version": version}, change,
+                                                   return_document=minimongo.ReturnDocument.AFTER)
+        #@else
+        document = self._items.find_one_and_update({**wanted, "version": version}, change)
+        #@end
+        #@bait
+        current = self._items.find_one(wanted)
+        if current is not None and current["version"] != version:
+            #@if missing_or_conflict
+            raise Conflict(current["version"])
+            #@else
+            raise NotFound(item_id)
+            #@end
+        #@if fresh
+        document = self._items.find_one_and_update(wanted, change, return_document=minimongo.ReturnDocument.AFTER)
+        #@else
+        document = self._items.find_one_and_update(wanted, change)
+        #@end
+        #@else
+        #@if fresh
+        document = self._items.find_one_and_update(wanted, change, return_document=minimongo.ReturnDocument.AFTER)
+        #@else
+        document = self._items.find_one_and_update(wanted, change)
+        #@end
+        #@end
+        if document is None:
+            #@if missing_or_conflict
+            current = self._items.find_one(wanted)
+            if current is not None:
+                raise Conflict(current["version"])
+            #@end
+            raise NotFound(item_id)
+        return view(document)
+
+    def delete(self, owner, item_id):
+        """Delete an item."""
+        #@if own_delete
+        result = self._items.delete_one({"_id": to_id(item_id), "owner": owner})
+        #@else
+        result = self._items.delete_one({"_id": to_id(item_id)})
+        #@end
+        if not result.deleted_count:
+            raise NotFound(item_id)

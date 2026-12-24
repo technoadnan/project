@@ -1,0 +1,75 @@
+"""Decides about returns, one request per line."""
+
+from flatjson import ParseError, parse
+
+FIELDS = {"order_id": str, "customer_id": str, "days": int, "price_cents": int, "returns": int, "opened": bool}
+
+
+class InvalidRequest(ValueError):
+    pass
+
+
+def read_request(fields):
+    """The six fields of a request. Raises InvalidRequest."""
+    for name, kind in FIELDS.items():
+        if name not in fields:
+            raise InvalidRequest(f"{name} is missing")
+        value = fields[name]
+        #@if strict_types
+        if type(value) is not kind or value == "" or kind is int and value < 0:
+        #@else
+        if not isinstance(value, kind) or value == "" or kind is int and value < 0:
+        #@end
+            raise InvalidRequest(f"{value!r} is not valid for {name}")
+    return {name: fields[name] for name in FIELDS}
+
+
+def risk_score(request):
+    """How risky a return is, from 0 to 100."""
+    price, returns = request["price_cents"], request["returns"]
+    #@if thresholds
+    score = 40 if price >= 50_000 else 15 if price >= 20_000 else 0
+    score += 35 if returns >= 8 else 15 if returns >= 4 else 0
+    #@else
+    score = 40 if price > 50_000 else 15 if price > 20_000 else 0
+    score += 35 if returns > 8 else 15 if returns > 4 else 0
+    #@end
+    return score + (25 if request["opened"] else 0)
+
+
+def decide(request):
+    """Approve or reject a return."""
+    score, days = risk_score(request), request["days"]
+    #@if last_day
+    rules = [("too_late", days > 30), ("opened", request["opened"] and days > 14),
+             ("too_many_returns", request["returns"] > 10), ("too_risky", score >= 70)]
+    #@else
+    rules = [("too_late", days >= 30), ("opened", request["opened"] and days >= 14),
+             ("too_many_returns", request["returns"] > 10), ("too_risky", score >= 70)]
+    #@end
+    result = {"order_id": request["order_id"], "decision": "approved", "score": score}
+    for reason, applies in rules:
+        if applies:
+            #@if rule_order
+            return {**result, "decision": "rejected", "reason": reason}
+            #@else
+            result.update(decision="rejected", reason=reason)
+            #@end
+    return result
+
+
+def evaluate(lines):
+    """A result for each line that isn't blank."""
+    results = []
+    #@if line_numbers
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+    #@else
+    for number, line in enumerate(filter(str.strip, lines), 1):
+    #@end
+        try:
+            results.append({"line": number, **decide(read_request(parse(line.rstrip("\r\n"))))})
+        except (ParseError, InvalidRequest) as exc:
+            results.append({"line": number, "error": str(exc)})
+    return results

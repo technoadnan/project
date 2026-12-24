@@ -406,5 +406,46 @@ window.BUGBASH_PROJECTS = [
   "summary": "People follow actors and hear about new movies, or don't, or hear about them three times. Find out why.",
   "rules": 11,
   "questions": 2
+ },
+ {
+  "slug": "inventory-api",
+  "order": 21,
+  "title": "Inventory API",
+  "difficulty": "hard",
+  "minutes": 75,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "Debugging",
+   "Database",
+   "Authorization",
+   "Optimistic Locking",
+   "Concurrency",
+   "Input Validation",
+   "REST API",
+   "CRUD"
+  ],
+  "summary": "Items vanish after a friendly 201, saved changes look old, and customers can open the items of others.",
+  "rules": 13,
+  "questions": 2
+ },
+ {
+  "slug": "return-approval",
+  "order": 22,
+  "title": "Return Approval Engine",
+  "difficulty": "hard",
+  "minutes": 75,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "Debugging",
+   "Parsing",
+   "Input Validation",
+   "Boundary Conditions",
+   "Error Handling"
+  ],
+  "summary": "A handwritten parser and a list of business rules, both slightly off. One broken line even changes the next one.",
+  "rules": 16,
+  "questions": 2
  }
 ];

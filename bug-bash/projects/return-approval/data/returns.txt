@@ -1,0 +1,11 @@
+{"order_id": "R-1001", "customer_id": "c-17", "days": 3, "price_cents": 4999, "returns": 0, "opened": false}
+{"order_id": "R-1002", "customer_id": "c-08", "days": 30, "price_cents": 12900, "returns": 1, "opened": false}
+{"order_id": "R-1003", "customer_id": "c-22", "days": 14, "price_cents": 20000, "returns": 4, "opened": true}
+{"order_id": "R-1004", "customer_id": "c-08"}
+
+{"order_id": "R-1005", "customer_id": "c-31", "days": 45, "price_cents": 89900, "returns": 12, "opened": true}
+{"order_id": "R-1006", "customer_id": "c-40", "days": 2, "price_cents": 50000, "returns": 8, "opened": false}
+{"order_id": "R-1007", "customer_id": "c-41 \ud83d\ude00", "days": 007, "price_cents": 100, "returns": 0, "opened": false}
+{"order_id": "R-1008", "customer_id": "c-17", "days": 5, "price_cents": 4999, "price_cents": 1, "returns": 0, "opened": false}
+{"order_id": "R-1009", "customer_id": "c-55", "days": 1, "price_cents": 99
+{"order_id": "R-1010", "customer_id": "c-56", "days": 1, "price_cents": 700, "returns": 0, "opened": false}
