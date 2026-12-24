@@ -284,5 +284,45 @@ window.BUGBASH_PROJECTS = [
   "summary": "Watchlists in SQLite: renamed lists forget their name, deleted movies vanish everywhere, and new lists aren't empty.",
   "rules": 12,
   "questions": 2
+ },
+ {
+  "slug": "password-reset",
+  "order": 15,
+  "title": "Password Reset",
+  "difficulty": "easy",
+  "minutes": 45,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Configuration Management",
+   "Datetime Handling",
+   "State Management",
+   "Data Persistence"
+  ],
+  "summary": "Links that point nowhere, codes that come back to life after a day, and new passwords that are never saved.",
+  "rules": 11,
+  "questions": 2
+ },
+ {
+  "slug": "payment-reconciliation",
+  "order": 16,
+  "title": "Payment Reconciliation",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Idempotency",
+   "Transactions",
+   "Concurrency",
+   "Input Validation",
+   "Finance",
+   "REST API"
+  ],
+  "summary": "Find out which payment settles which invoice: by memo, by amount, or nearly. Never twice, and never half a batch.",
+  "rules": 14,
+  "questions": 2
  }
 ];

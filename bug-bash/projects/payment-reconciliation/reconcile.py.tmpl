@@ -1,0 +1,239 @@
+"""Matches incoming payments to open invoices. Amounts are whole cents."""
+
+#@hide to_cents,clean_invoice,is_named
+import re
+#@end
+#@hide Reconciler.register,Reconciler.pay
+#@if atomic
+import threading
+#@end
+#@end
+#@hide clean_invoice
+#@if real_date
+from datetime import date
+#@end
+#@end
+
+
+class ReconcileError(Exception):
+    status, error = 400, "invalid"
+
+
+class Invalid(ReconcileError):
+    pass
+
+
+class Duplicate(ReconcileError):
+    status, error = 409, "duplicate"
+
+
+class KeyConflict(ReconcileError):
+    status, error = 422, "key_conflict"
+
+
+def to_cents(text):
+    """'19.99' -> 1999"""
+    #@todo to_cents
+    #@if exact_cents
+    found = re.fullmatch(r"([0-9]+)(?:\.([0-9]{2}))?", text) if isinstance(text, str) else None
+    cents = int(found[1]) * 100 + int(found[2] or 0) if found else 0
+    if cents < 1:
+        raise Invalid(f"{text!r} is not an amount")
+    return cents
+    #@else
+    try:
+        cents = int(float(text) * 100)
+    except (TypeError, ValueError):
+        raise Invalid(f"{text!r} is not an amount") from None
+    if cents <= 0:
+        raise Invalid("an amount must be positive")
+    return cents
+    #@end
+    #@end
+
+
+def parse_payment(line):
+    """One line of the bank's list as a dict."""
+    #@todo parse_payment
+    #@if memo_commas
+    parts = line.split(",", 2) if isinstance(line, str) else []
+    #@else
+    parts = line.split(",")[:3] if isinstance(line, str) else []
+    #@end
+    if len(parts) != 3 or not parts[0].strip():
+        raise Invalid(f"{line!r} is not a payment")
+    return {"id": parts[0].strip(), "amount": to_cents(parts[1].strip()), "memo": parts[2].strip()}
+    #@end
+
+
+def clean_invoice(data):
+    """An invoice ready to store."""
+    #@todo clean_invoice
+    if not isinstance(data, dict):
+        raise Invalid("an invoice must be an object")
+    invoice_id, due = data.get("id"), data.get("due")
+    if not isinstance(invoice_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,40}", invoice_id):
+        raise Invalid(f"{invoice_id!r} is not an invoice id")
+    #@if real_date
+    try:
+        real = date.fromisoformat(due).isoformat() == due
+    except (TypeError, ValueError):
+        real = False
+    if not real:
+        raise Invalid(f"{due!r} is not a date like 2026-03-01")
+    #@else
+    if not due:
+        raise Invalid("due is missing")
+    #@end
+    return {"id": invoice_id, "amount": to_cents(data.get("amount")), "due": due}
+    #@end
+
+
+def is_named(invoice_id, memo):
+    """Whether a memo names an invoice."""
+    #@todo is_named
+    #@if whole_id
+    #@if any_case
+    return re.search(rf"(?<!\w){re.escape(invoice_id)}(?!\w)", memo, re.IGNORECASE) is not None
+    #@else
+    return re.search(rf"(?<!\w){re.escape(invoice_id)}(?!\w)", memo) is not None
+    #@end
+    #@else
+    #@if any_case
+    return invoice_id.lower() in memo.lower()
+    #@else
+    return invoice_id in memo
+    #@end
+    #@end
+    #@end
+
+
+def find_invoice(payment, invoices, tolerance):
+    """The invoice that a payment settles and how it was found."""
+    #@todo find_invoice
+    #@if ties
+    invoices = sorted(invoices, key=lambda invoice: (invoice["due"], invoice["id"]))
+    #@end
+    #@if steps
+    steps = [("memo", lambda invoice: is_named(invoice["id"], payment["memo"])),
+             ("exact", lambda invoice: invoice["amount"] == payment["amount"]),
+             ("close", lambda invoice: abs(invoice["amount"] - payment["amount"]) <= tolerance)]
+    for how, fits in steps:
+        for invoice in invoices:
+            if fits(invoice):
+                return invoice, how
+    #@else
+    for invoice in invoices:
+        if is_named(invoice["id"], payment["memo"]):
+            return invoice, "memo"
+    for invoice in invoices:
+        difference = abs(invoice["amount"] - payment["amount"])
+        if difference <= tolerance:
+            return invoice, "close" if difference else "exact"
+    #@end
+    return None, None
+    #@end
+
+
+class Reconciler:
+    def __init__(self, tolerance=50):
+        self.tolerance = tolerance
+        self._open = {}  # id -> invoice that isn't settled
+        #@hide Reconciler.register,Reconciler.pay
+        self._settled = {}  # invoice id -> payment id
+        #@end
+        #@hide Reconciler.pay
+        #@if replay
+        self._answers = {}  # key -> (lines, results)
+        #@end
+        #@end
+        #@hide Reconciler.register,Reconciler.pay
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        #@end
+
+    def open_ids(self):
+        """The ids of the invoices that aren't settled."""
+        return sorted(self._open)
+
+    def register(self, batch):
+        """Register invoices. Returns how many there were."""
+        #@todo Reconciler.register
+        #@if invoices_together
+        new = {}
+        for data in batch:
+            invoice = clean_invoice(data)
+            if invoice["id"] in new:
+                raise Duplicate(f"{invoice['id']} is in the batch twice")
+            new[invoice["id"]] = invoice
+        #@wrap atomic
+        with self._lock:
+            for invoice_id in new:
+                if invoice_id in self._open or invoice_id in self._settled:
+                    raise Duplicate(f"{invoice_id} exists already")
+            self._open.update(new)
+        return len(new)
+        #@else
+        #@wrap atomic
+        with self._lock:
+            for data in batch:
+                invoice = clean_invoice(data)
+                if invoice["id"] in self._open or invoice["id"] in self._settled:
+                    raise Duplicate(f"{invoice['id']} exists already")
+                self._open[invoice["id"]] = invoice
+        return len(batch)
+        #@end
+        #@end
+
+    def pay(self, lines, key):
+        """Match a batch of payments. Returns one result per line."""
+        #@todo Reconciler.pay
+        if not isinstance(key, str) or not key:
+            raise Invalid("a batch needs a key")
+        #@if payments_together
+        payments = [parse_payment(line) for line in lines]
+        #@end
+        #@wrap atomic
+        with self._lock:
+            #@if replay
+            if key in self._answers:
+                first_lines, results = self._answers[key]
+                #@if conflict
+                if first_lines != list(lines):
+                    raise KeyConflict(f"the key {key!r} was used for other payments")
+                #@end
+                #@if own_results
+                return [dict(result) for result in results]
+                #@else
+                return results
+                #@end
+            #@end
+            results = []
+            #@if once
+            #@else
+            invoices = list(self._open.values())
+            #@end
+            #@if payments_together
+            for payment in payments:
+            #@else
+            for payment in map(parse_payment, lines):
+            #@end
+                #@if once
+                invoice, how = find_invoice(payment, self._open.values(), self.tolerance)
+                #@else
+                invoice, how = find_invoice(payment, invoices, self.tolerance)
+                #@end
+                if invoice is not None:
+                    self._open.pop(invoice["id"], None)
+                    self._settled[invoice["id"]] = payment["id"]
+                results.append({"payment": payment["id"], "invoice": invoice and invoice["id"], "how": how})
+            #@if replay
+            self._answers[key] = (list(lines), results)
+            #@end
+            #@if own_results
+            return [dict(result) for result in results]
+            #@else
+            return results
+            #@end
+        #@end

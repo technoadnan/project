@@ -1,0 +1,133 @@
+"""Lets people choose a new password with a code from a mail."""
+
+#@if secret_codes
+import secrets
+#@bait
+import random
+import string
+#@end
+from datetime import datetime, timezone
+
+from config import load_settings
+from store import make_hash, matches
+
+VALID_SECONDS = 30
+
+
+class ResetError(Exception):
+    status, error = 400, "invalid"
+
+
+class InvalidCode(ResetError):
+    error = "invalid_code"
+
+
+class WeakPassword(ResetError):
+    error = "weak_password"
+
+
+class UnknownUser(ResetError):
+    status, error = 404, "unknown_user"
+
+
+def is_expired(created_at, now):
+    """Whether a code made at `created_at` (ISO text) is too old at `now`."""
+    created = datetime.fromisoformat(created_at)
+    #@if zones
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=timezone.utc)
+    #@bait
+    created, now = created.replace(tzinfo=None), now.replace(tzinfo=None)
+    #@end
+    #@if total_age
+    age = (now - created).total_seconds()
+    #@else
+    age = (now - created).seconds
+    #@end
+    #@if exact_edge
+    return age >= VALID_SECONDS
+    #@else
+    return age > VALID_SECONDS
+    #@end
+
+
+class ResetService:
+    #@if own_code
+    #@else
+    _issued = set()  # every code that was sent out
+
+    #@end
+    def __init__(self, store, settings=None, clock=lambda: datetime.now(timezone.utc)):
+        self.store = store
+        #@if read_once
+        self.settings = settings or load_settings()
+        #@else
+        self.settings = settings
+        #@end
+        self.clock = clock
+
+    def new_code(self):
+        """A code for one reset."""
+        #@if secret_codes
+        return secrets.token_urlsafe(16)
+        #@bait
+        return "".join(random.choices(string.ascii_letters + string.digits, k=20))
+        #@else
+        return format(int(self.clock().timestamp()), "x")
+        #@end
+
+    def request_reset(self, email):
+        """Store a new code for a user. Returns the link for the mail."""
+        user = self._load(email)
+        code = self.new_code()
+        user["reset"] = {"code": code, "created_at": self.clock().isoformat()}
+        self.store.save(user)
+        #@if own_code
+        #@else
+        self._issued.add(code)
+        #@end
+        #@if read_once
+        return f"{self.settings.auth_url}/reset?code={code}"
+        #@else
+        settings = self.settings or load_settings()
+        return f"{settings.auth_url}/reset?code={code}"
+        #@end
+
+    def reset_password(self, email, code, password):
+        """Set a new password with the code from the mail."""
+        if not isinstance(password, str) or len(password) < 8:
+            raise WeakPassword("a password has at least 8 characters")
+        user = self._load(email)
+        reset = user["reset"]
+        if reset is None:
+            raise InvalidCode("nobody asked for a reset")
+        #@if own_code
+        if code != reset["code"]:
+        #@else
+        if code not in self._issued:
+        #@end
+            #@if failed_try
+            #@else
+            user["reset"] = None
+            self.store.save(user)
+            #@end
+            raise InvalidCode("this code is wrong")
+        if is_expired(reset["created_at"], self.clock()):
+            raise InvalidCode("this code has expired")
+        user["password"] = make_hash(password)
+        #@if one_time
+        user["reset"] = None
+        #@end
+        #@if saved
+        self.store.save(user)
+        #@end
+
+    def login(self, email, password):
+        """Whether the password is right."""
+        return matches(password, self._load(email)["password"])
+
+    def _load(self, email):
+        user = self.store.load(email)
+        if user is None:
+            raise UnknownUser("there is no such user")
+        return user
