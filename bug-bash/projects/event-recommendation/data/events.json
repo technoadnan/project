@@ -1,0 +1,12 @@
+[
+  {"id": "e01", "title": "Night Bus live", "city": "Oslo", "category": "concert", "starts": "2027-03-06T20:00", "tickets": [{"price_cents": 4500, "left": 0}, {"price_cents": 6900, "left": 40}]},
+  {"id": "e02", "title": "Sunday matinee", "city": "Oslo", "category": "theatre", "starts": "2027-03-07T15:00", "tickets": [{"price_cents": 3500, "left": 12}]},
+  {"id": "e03", "title": "Paper boats", "city": "Oslo", "category": "exhibition", "starts": "2027-03-05T10:00", "tickets": [{"price_cents": 1200, "left": 200}]},
+  {"id": "e04", "title": "City derby", "city": "Bergen", "category": "sport", "starts": "2027-03-06T18:00", "tickets": [{"price_cents": 5000, "left": 80}, {"price_cents": 2900, "left": 4}]},
+  {"id": "e05", "title": "The long table", "city": "Bergen", "category": "theatre", "starts": "2027-03-07T19:30", "tickets": [{"price_cents": 4900, "left": 7}]},
+  {"id": "e06", "title": "Harbour lights", "city": "Bergen", "category": "exhibition", "starts": "2027-03-12T11:00", "tickets": [{"price_cents": 900, "left": 60}]},
+  {"id": "e07", "title": "Kay Lund quartet", "city": "Rome", "category": "concert", "starts": "2027-03-13T21:00", "tickets": [{"price_cents": 5000, "left": 30}]},
+  {"id": "e08", "title": "Stone and water", "city": "Rome", "category": "exhibition", "starts": "2027-03-09T09:00", "tickets": [{"price_cents": 1500, "left": 90}]},
+  {"id": "e09", "title": "Winter games", "city": "Oslo", "category": "sport", "starts": "2027-03-02T12:00", "tickets": [{"price_cents": 2000, "left": 15}]},
+  {"id": "e10", "title": "Three sisters", "city": "Rome", "category": "theatre", "starts": "2027-03-14T20:00", "tickets": [{"price_cents": 3900, "left": 0}, {"price_cents": 7900, "left": 22}]}
+]

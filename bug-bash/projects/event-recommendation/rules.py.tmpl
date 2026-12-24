@@ -1,0 +1,126 @@
+"""Small rules for events. A rule is a function rule(event, customer, now) that returns True or False."""
+
+#@if whole_weekend
+from datetime import timedelta
+#@else
+from datetime import datetime, time, timedelta
+#@end
+
+
+def city_of(customer):
+    """The city where a customer is."""
+    #@if shared_first
+    return customer.get("shared_city") or customer["home_city"]
+    #@else
+    return customer.get("home_city") or customer["shared_city"]
+    #@end
+
+
+def near_customer():
+    """The event is in the city where the customer is."""
+    #@if stateless
+    def rule(event, customer, now):
+        return event["city"].casefold() == city_of(customer).casefold()
+
+    #@bait
+    cities = {}
+
+    def rule(event, customer, now):
+        city = cities.setdefault(customer["id"], city_of(customer))
+        return event["city"].casefold() == city.casefold()
+
+    #@else
+    city = None
+
+    def rule(event, customer, now):
+        nonlocal city
+        city = city or city_of(customer)
+        return event["city"].casefold() == city.casefold()
+
+    #@end
+    return rule
+
+
+def this_weekend():
+    """The event starts on this weekend."""
+    def rule(event, customer, now):
+        #@if current_weekend
+        saturday = now.date() + timedelta(days=5 - now.weekday())
+        #@else
+        saturday = now.date() + timedelta(days=(5 - now.weekday()) % 7)
+        #@end
+        #@if whole_weekend
+        return event["starts"].date() in (saturday, saturday + timedelta(days=1))
+        #@bait
+        start = datetime.combine(saturday, time())
+        return start <= event["starts"] <= start + timedelta(days=2)
+        #@else
+        start = datetime.combine(saturday, time())
+        return start <= event["starts"] < start + timedelta(days=1)
+        #@end
+
+    return rule
+
+
+def under(price_cents):
+    """There is a ticket under this price."""
+    def rule(event, customer, now):
+        #@if tickets_left
+        prices = [ticket["price_cents"] for ticket in event["tickets"] if ticket["left"] > 0]
+        #@else
+        prices = [ticket["price_cents"] for ticket in event["tickets"]]
+        #@end
+        #@if really_under
+        return any(price < price_cents for price in prices)
+        #@else
+        return any(price <= price_cents for price in prices)
+        #@end
+
+    return rule
+
+
+def in_category(*names):
+    """The event belongs to one of these categories."""
+    #@if every_category
+    def rule(event, customer, now):
+        return event["category"] in names
+
+    #@else
+    checks = []
+    for name in names:
+        checks.append(lambda event: event["category"] == name)
+
+    def rule(event, customer, now):
+        return any(check(event) for check in checks)
+
+    #@end
+    return rule
+
+
+def given(rules):
+    """The rules without None, so that a campaign can leave one out."""
+    #@if reusable
+    return [rule for rule in rules if rule is not None]
+    #@else
+    return filter(None, rules)
+    #@end
+
+
+def all_of(*rules):
+    """All of these rules match."""
+    checks = given(rules)
+
+    def rule(event, customer, now):
+        return all(check(event, customer, now) for check in checks)
+
+    return rule
+
+
+def any_of(*rules):
+    """At least one of these rules matches."""
+    checks = given(rules)
+
+    def rule(event, customer, now):
+        return any(check(event, customer, now) for check in checks)
+
+    return rule

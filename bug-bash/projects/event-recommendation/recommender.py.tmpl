@@ -1,0 +1,43 @@
+"""Picks the events of a campaign for a customer."""
+
+
+def by_start(event):
+    return event["starts"], event["id"]
+
+
+def recommend(campaign, customer, events, now):
+    """The events for a customer, the best first."""
+    #@if upcoming
+    events = sorted((event for event in events if event["starts"] > now), key=by_start)
+    #@else
+    events = sorted(events, key=by_start)
+    #@end
+    limit, fallback = campaign["limit"], campaign["fallback"]
+    tiers = [[event for event in events if rule(event, customer, now)] for rule in campaign["tiers"]]
+    #@if fallback
+    if not any(tiers) and fallback:
+        tiers = [[event for event in events if fallback(event, customer, now)]]
+    #@bait
+    if fallback:
+        tiers.append([event for event in events if fallback(event, customer, now)])
+    #@else
+    if not tiers and fallback:
+        tiers = [[event for event in events if fallback(event, customer, now)]]
+    #@end
+    #@if total_limit
+    found = [event for tier in tiers for event in tier]
+    #@else
+    found = [event for tier in tiers for event in tier[:limit]]
+    #@end
+    #@if once
+    found = list({event["id"]: event for event in found}.values())
+    #@end
+    #@if tier_order
+    #@else
+    found.sort(key=by_start)
+    #@end
+    #@if total_limit
+    return found[:limit]
+    #@else
+    return found
+    #@end

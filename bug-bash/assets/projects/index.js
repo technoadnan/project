@@ -447,5 +447,26 @@ window.BUGBASH_PROJECTS = [
   "summary": "A handwritten parser and a list of business rules, both slightly off. One broken line even changes the next one.",
   "rules": 16,
   "questions": 2
+ },
+ {
+  "slug": "event-recommendation",
+  "order": 23,
+  "title": "Event Recommendation System",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Design Patterns",
+   "Composability",
+   "Stateless Design",
+   "Date and Time",
+   "Boundary Conditions"
+  ],
+  "summary": "Campaigns are built from tiny rules such as \"near you\" and \"this weekend\". Since a rewrite, none of them is quite right.",
+  "rules": 13,
+  "questions": 2
  }
 ];
