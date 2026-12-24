@@ -9,8 +9,8 @@
   --line: rgba(255, 255, 255, 0.07);
   --line-strong: rgba(255, 255, 255, 0.14);
   --text: #eef0f7;
-  --muted: #9298ab;
-  --faint: #626879;
+  --muted: #b8bdcc;
+  --faint: #8a90a3;
   --accent: #5b6cff;
   --accent-2: #8b5cf6;
   --accent-soft: rgba(91, 108, 255, 0.16);
@@ -42,8 +42,8 @@
   --line: rgba(15, 20, 40, 0.08);
   --line-strong: rgba(15, 20, 40, 0.16);
   --text: #11131c;
-  --muted: #5d6478;
-  --faint: #9aa0b2;
+  --muted: #454c5f;
+  --faint: #6b7285;
   --accent-soft: rgba(91, 108, 255, 0.12);
   --accent-text: #3d4be0;
   --grad-card: radial-gradient(120% 90% at 90% 0%, rgba(91, 108, 255, 0.28), transparent 55%), #ffffff;
@@ -501,7 +501,7 @@ button.sb-item:hover { background: rgba(255, 255, 255, 0.12); }
 }
 
 /* Keep "==", "|=" and "<=" as typed: ligatures would also shift the caret. */
-.code pre, .code textarea, .gutter, .term, .tb pre, .res .nm, .demo-code, .spec pre, .kbd, .timer {
+.code pre, .code textarea, .gutter, .term, .tb pre, .res .nm, .demo-code, .demo-side .test, code, .spec pre, .kbd, .timer {
   font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0;
 }
 .side code, .modal code { overflow-wrap: anywhere; }
