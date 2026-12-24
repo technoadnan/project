@@ -7,13 +7,13 @@ import { flip, mode, onTheme } from "./theme.js";
 
 const main = $("main"); let view = null, going = "";
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)) || "home", id = h.slice(2), item = /^[pqd]-/.test(h) ? D.by.get(id) : null;
+  const h = decodeURIComponent(location.hash.slice(1)) || "home", [id, part] = h.slice(2).split(":"), item = /^[pqd]-/.test(h) ? D.by.get(id) : null;
   if (h === going) return; going = h;
   typeof view === "function" ? view() : view?.off?.(); view = null; main.innerHTML = "";
   const page = item ? item.kind : { map: "map", patterns: "patterns", spot: "spot", review: "review" }[h] || "home";
-  document.body.dataset.page = page; view = P[page](main, item) || null;
+  document.body.dataset.page = page; view = P[page](main, item, part) || null;
   $$("[data-nav]").forEach(a => (a.dataset.nav === ({ pattern: "patterns", problem: "patterns", drill: "patterns" }[page] || page) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  scrollTo(0, 0); if (page !== "map" && page !== "home") main.focus({ preventScroll: true });
+  if (!part) scrollTo(0, 0); if (page !== "map" && page !== "home") main.focus({ preventScroll: true });
 }
 
 /* ---------- light and dark ---------- */

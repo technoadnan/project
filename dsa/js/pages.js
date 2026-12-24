@@ -2,7 +2,7 @@ import { $, $$, esc, rich, svg, show, day, nice, plusDays, daysBetween, shuffle,
 import * as D from "./data.js";
 import * as store from "./store.js";
 import { Graph, FAMILY } from "./graph.js";
-import { Player, paintCode, unpack } from "./player.js";
+import { Player, paintCode, codeHTML, unpack } from "./player.js";
 import { parseViz, stage, paint } from "./views.js";
 
 const fam = i => FAMILY[D.by.get(i.pat).family];
@@ -99,7 +99,7 @@ export function map(el) {
     const reason = path.length > 1 ? why(D.by.get(path[path.length - 2]), i) : "";
     trail.innerHTML = `<div><span>${path.length > 1 ? "Your path" : "Click a connected node to follow the idea"}</span><p>${path.map((x, n) => `<button data-id="${x}"${n === path.length - 1 ? ` class="on"` : ""}>${esc(D.by.get(x).name)}</button>`).join("<i>»</i>")}</p>${reason ? `<p class="reason">${rich(reason)}</p>` : ""}</div><button class="btn" data-clear>Clear</button>`;
     peek.innerHTML = `<button class="ib x" aria-label="Close">${svg("close")}</button><p class="from">${dot(i)}${i.kind === "pattern" ? FAMILY[i.family].name : A(D.by.get(i.pat))}</p><h2>${esc(i.name)}</h2>` + (i.kind === "pattern"
-      ? `<p>${rich(i.idea)}</p><h3>Use it when</h3><ul>${i.when.map(w => `<li>${rich(w)}</li>`).join("")}</ul><h3>Template</h3><pre><code>${paintCode(i.code)}</code></pre>`
+      ? `<p>${rich(i.idea)}</p><h3>Use it when</h3><ul>${i.when.map(w => `<li>${rich(w)}</li>`).join("")}</ul><h3>Templates</h3><ul class="uses">${i.tpl.map(t => `<li><a href="${D.href(i)}:${t.id}">${esc(t.name)}</a> ${rich(t.use)}</li>`).join("")}</ul>`
       : i.kind === "problem" ? `<p>${rich(i.ask)}</p><h3>The catch</h3><p>${rich(i.catch)}</p>` : `<p>${rich(i.story)}</p>`) + `<a class="btn main wide" href="${D.href(i)}">Open</a>`;
     peek.scrollTop = 0; $(".x", peek).onclick = () => open(null);
     g.fit(wide() ? g.near.get(id) : new Set([...g.near.get(id)].filter(x => D.by.get(x).pat === i.pat)), g.inset, true); g.moved = true;
@@ -160,22 +160,46 @@ function wireSolve(el, i) {
     if ("again" in b.dataset) store.set(i.id, { again: [...(s.again || []), day()] }); };
   return store.on(draw);
 }
-const noteBox = i => `<section class="card"><h2><label for="note-${i.id}">My notes</label></h2><textarea id="note-${i.id}" placeholder="The bug or wrong turn."></textarea></section>`;
+const noteBox = i => `<section class="card tint note"><h2><label for="note-${i.id}">My notes</label></h2><textarea id="note-${i.id}" placeholder="The bug or wrong turn."></textarea></section>`;
 function wireNote(el, i) { const t = $("#note-" + i.id, el); t.value = store.get(i.id).note || ""; t.oninput = () => store.set(i.id, { note: t.value }, true); return store.on(() => { if (document.activeElement !== t) t.value = store.get(i.id).note || ""; }); }
 const row = (i, text) => `<li><a href="${D.href(i)}"><span class="tick${solved(i) ? " on" : ""}">${solved(i) ? svg("check", 14) : ""}</span><b>${esc(i.name)}</b><span>${text}</span></a></li>`;
-const connected = i => { const own = links(i), L = [...own, ...back(i).filter(o => !own.some(r => r.item === o)).map(o => ({ item: o, why: "builds on this" }))]; return L.length ? `<section class="card"><h2>Connected</h2><ul class="conn">${L.map(r => `<li>${dot(r.item)}${A(r.item)}<span>${rich(r.why)}</span></li>`).join("")}</ul></section>` : ""; };
+const connected = i => { const own = links(i), L = [...own, ...back(i).filter(o => !own.some(r => r.item === o)).map(o => ({ item: o, why: "builds on this" }))]; return L.length ? `<section class="card tint conn2"><h2>Connected</h2><ul class="conn">${L.map(r => `<li>${dot(r.item)}${A(r.item)}<span>${rich(r.why)}</span></li>`).join("")}</ul></section>` : ""; };
+
+/* ---------- blank templates ---------- */
+/** Code with gaps: words to replace when blank, the code of a real problem when filled in. */
+const gaps = full => l => l.split(/⟦(.*?)⟧/).map((s, n) => (n % 2 ? `<span class="gap">${full ? paintCode(s) : esc(s)}</span>` : paintCode(s))).join("");
+const tplName = (i, id) => D.by.get(i.pat).tpl.find(t => t.id === id);
+function templates(box, i, part) {
+  let at = Math.max(0, i.tpl.findIndex(t => t.id === part)), full = false;
+  box.innerHTML = `<div class="pick" role="tablist" aria-label="Templates" aria-orientation="vertical">${i.tpl.map((t, n) => `<button role="tab" id="tpl-${n}" aria-controls="tpl" data-t="${n}"><b>${esc(t.name)}</b><span>${rich(t.use)}</span></button>`).join("")}</div>
+    <div class="tpl" id="tpl" role="tabpanel"><div class="t-top"><div class="seg"><button data-full="">Blank</button><button data-full="1">Filled in</button></div><p></p></div><div class="pane"><ol class="code"></ol></div><p class="fits"></p></div>`;
+  const draw = () => {
+    const t = i.tpl[at], q = D.by.get(t.fill), used = D.of(i.id, "problem").filter(p => p.fits.includes(t.id));
+    $$("[data-t]", box).forEach((b, n) => { b.setAttribute("aria-selected", n === at); b.tabIndex = n === at ? 0 : -1; });
+    $$("[data-full]", box).forEach(b => b.setAttribute("aria-pressed", !!b.dataset.full === full));
+    $(".tpl", box).setAttribute("aria-labelledby", "tpl-" + at); $(".tpl", box).classList.toggle("full", full);
+    $(".t-top p", box).innerHTML = full ? `with ${q ? A(q) : esc(t.fill)}` : t.code.includes("⟦") ? "Replace the coloured parts." : "Nothing to replace. Learn it as it is.";
+    $(".code", box).innerHTML = codeHTML((full ? t.full : t.code).split("\n"), null, gaps(full)); $(".pane", box).scrollLeft = 0;
+    $(".fits", box).innerHTML = used.length ? `<span>Problems</span>${used.map(p => A(p)).join("")}` : `<span>Example</span>${esc(t.fill)}`;
+  };
+  box.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t) { at = +b.dataset.t; if (innerWidth < 900) $(".tpl", box).scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); } else full = !!b.dataset.full; draw(); };
+  $(".pick", box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); at = (at + d + i.tpl.length) % i.tpl.length; draw(); $$("[data-t]", box)[at].focus(); };
+  draw();
+}
 
 /* ---------- one pattern ---------- */
-export function pattern(el, i) {
+export function pattern(el, i, part) {
   const P = D.of(i.id, "problem"), R = D.of(i.id, "drill");
   const offs = [shell(el, i, `
     <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="lead">${rich(i.idea)}</p>${cost(i)}</div><div class="local"><canvas role="img" aria-label="Patterns connected to ${esc(i.name)}"></canvas></div></header>
     <div class="two"><section class="card glow"><h2>Use it when</h2><ul>${i.when.map(w => `<li>${rich(w)}</li>`).join("")}</ul></section>
       <section class="card"><h2>Not this one when</h2><ul class="nots">${(i.not || []).map(D.ref).filter(r => r.item).map(r => `<li><span class="from">${dot(r.item)}${A(r.item)}</span>${rich(r.why)}</li>`).join("")}</ul></section></div>
-    <h2 class="sec">Template</h2><div class="slot"></div>
+    <h2 class="sec" id="templates">Templates</h2><p class="lead">Pick by what the question asks.</p><section class="tpls"></section>
+    <h2 class="sec">See it run</h2><p class="lead">One small example, step by step.</p><div class="slot"></div>
     <h2 class="sec">Tips and pitfalls</h2><ol class="tips">${i.tip.map(t => `<li>${rich(t)}</li>`).join("")}</ol>
-    <h2 class="sec">Problems</h2><p class="lead">Same template. Only this changes:</p><ul class="rows small">${P.map(p => row(p, rich(p.diff))).join("")}</ul>
+    <h2 class="sec">Problems</h2><p class="lead">Which template, and what changes.</p><ul class="rows small">${P.map(p => row(p, `<b>${p.fits.map(f => esc(tplName(p, f).name)).join(" + ")}</b>${rich(p.diff)}`)).join("")}</ul>
     <h2 class="sec">Original problems</h2><p class="lead">Told as stories, not on LeetCode.</p><ul class="rows small">${R.map(p => row(p, `<span class="one">${esc(p.story.replace(/`/g, ""))}</span>`)).join("")}</ul>`)];
+  templates($(".tpls", el), i, part); if (part) requestAnimationFrame(() => $("#templates", el)?.scrollIntoView());
   const near = new Set([i.id]); D.items.forEach(o => { if (o.kind !== "pattern") return; const ns = (o.not || []).map(s => D.ref(s).item?.id); if (o.id === i.id) ns.forEach(n => n && near.add(n)); else if (ns.includes(i.id)) near.add(o.id); });
   D.items.forEach(o => { if (o.pat !== i.id) links(o).forEach(l => { if (l.item.id === i.id || l.item.pat === i.id) near.add(o.pat); }); else links(o).forEach(l => near.add(l.item.pat)); });
   const nodes = [...near].map(id => D.by.get(id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, kind: "pattern", pat: p.id, family: p.family }));
@@ -186,16 +210,21 @@ export function pattern(el, i) {
 }
 
 /* ---------- one problem ---------- */
+const table = v => v.replace(/\], (?=\[|\d+:)/g, "],\n ");           // a grid or a map reads better with one row per line
+const asked = i => { const f = i.full, out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; }; return `<section class="card asked"><div><h2>The question</h2>${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3>Return</h3><p>${rich(f.give)}</p><h3>Limits</h3><ul>${f.limits.map(t => `<li>${rich(t)}</li>`).join("")}</ul></div>
+  <div class="exs">${f.ex.map((e, n) => `<div class="exa"><h3>Example ${n + 1}</h3><dl>${e.in.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${paintCode(k === "grid" || v[0] === "{" ? table(v) : v)}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out(e))}</dd></dl><p>${rich(e.why)}</p></div>`).join("")}</div></section>`; };
 export function problem(el, i) {
   const n = i.lc?.split(" ")[0], u = D.url(i), sib = D.of(i.pat, "problem"), at = sib.indexOf(i), nx = sib[at + 1];
   const offs = [shell(el, i, `
     <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="out">${u ? `<a href="${esc(u)}" rel="noopener">${n ? "LeetCode " + n : "Problem page"} ${svg("out", 15)}</a>` : ""}${(i.vid || "").split(" ").filter(Boolean).map((v, k, a) => `<a href="https://www.youtube.com/watch?v=${esc(v)}" rel="noopener">Video${a.length > 1 ? " " + (k + 1) : ""} ${svg("out", 15)}</a>`).join("")}</p>${cost(i)}</div><div class="solve"></div></header>
-    <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section><section class="card glow"><h2>The catch</h2><p>${rich(i.catch)}</p></section></div>
+    ${asked(i)}
+    <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section><section class="card glow hint"><h2>The catch</h2><p inert>${rich(i.catch)}</p><button class="btn small">${svg("eye", 17)} Show the hint</button></section></div>
     <div class="slot"></div>
-    <div class="two"><section class="card"><h2>Where people get stuck</h2><ul>${(i.stuck || []).map(s => `<li>${rich(s)}</li>`).join("")}</ul></section>${noteBox(i)}
-      <section class="card"><h2>Compared with the template</h2><p>${rich(i.diff)}</p></section>${connected(i)}</div>
+    <div class="two"><section class="card tint stuck"><h2>Where people get stuck</h2><ul>${(i.stuck || []).map(s => `<li>${rich(s)}</li>`).join("")}</ul></section>${noteBox(i)}
+      <section class="card tint diff"><h2>Compared with the template</h2><p>${rich(i.diff)}</p><p class="from">Template: ${i.fits.map(f => `<a href="${D.href(D.by.get(i.pat))}:${f}">${esc(tplName(i, f).name)}</a>`).join(" + ")}</p></section>${connected(i)}</div>
     <nav class="pager">${at ? `<a href="${D.href(sib[at - 1])}">${svg("prev", 16)} ${esc(sib[at - 1].name)}</a>` : "<span></span>"}${nx ? `<a href="${D.href(nx)}">${esc(nx.name)} ${svg("next", 16)}</a>` : `<a href="${D.href(D.of(i.pat, "drill")[0])}">Original problems ${svg("next", 16)}</a>`}</nav>`)];
-  offs.push(wireSolve(el, i), wireNote(el, i)); let pl; player($(".slot", el), i).then(x => (pl = x));
+  offs.push(wireSolve(el, i), wireNote(el, i)); let pl; player($(".slot", el), i, { veil: true }).then(x => (pl = x));
+  $(".hint", el).onclick = e => { const c = e.currentTarget; $("p", c).inert = false; c.classList.remove("hint"); $("button", c)?.remove(); c.onclick = null; };
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => pl?.press(e) };
 }
 

@@ -15,11 +15,11 @@ function owners(lines) {
   const open = [];
   return lines.map((l, i) => {
     if (!l.trim()) return [];
-    const d = indent(l) / 4; open.length = d;
+    const d = Math.min(open.length, Math.floor(indent(l) / 4)); open.length = d;
     const mine = open.slice(); if (/:\s*$/.test(l)) open[d] = i; return mine;
   });
 }
-const codeHTML = (lines, at) => { const own = owners(lines); return lines.map((l, i) => `<li data-l="${i + 1}" data-s="${at?.[i] || 0}"><i class="g"></i><span class="t">${own[i].map(h => `<b data-h="${h}">    </b>`).join("")}${paintCode(l.trimStart()) || " "}</span></li>`).join(""); };
+export const codeHTML = (lines, at, paint = paintCode) => { const own = owners(lines); return lines.map((l, i) => `<li data-l="${i + 1}" data-s="${at?.[i] || 0}"><i class="g"></i><span class="t">${own[i].map(h => `<b data-h="${h}">    </b>`).join("")}${" ".repeat(indent(l) - 4 * own[i].length)}${paint(l.trimStart()) || " "}</span></li>`).join(""); };
 
 export function unpack(frames) {
   let st = {}, calls = [], nodes = null;
@@ -31,14 +31,15 @@ export function unpack(frames) {
 }
 
 export class Player {
-  constructor(root, item, run, { mode = "watch", modes = ["watch", "rebuild", "write"] } = {}) {
-    Object.assign(this, { root, item, run, i: 0, speed: 1, timer: 0, mode: null });
+  constructor(root, item, run, { mode = "watch", modes = ["watch", "rebuild", "write"], veil = false } = {}) {
+    Object.assign(this, { root, item, run, i: 0, speed: 1, timer: 0, mode: null, veil });
     this.lines = item.code.split("\n");
     root.classList.add("player");
     root.innerHTML = `
       <div class="p-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><div class="seg" role="tablist" aria-label="Mode">${modes.map(m => `<button role="tab" data-mode="${m}">${{ watch: "Watch", rebuild: "Rebuild", write: "Write" }[m]}</button>`).join("")}</div><span class="file">${esc(item.run.split("(")[0])}.py</span><p class="p-hint"></p></div>
-      <div class="p-body"></div>`;
-    root.addEventListener("click", e => { const b = e.target.closest("[data-mode]"); if (b) this.setMode(b.dataset.mode); });
+      <div class="p-wrap"><div class="p-body"></div><div class="veil" hidden><div><p>Try it first. Read the question, then write your own version.</p><p class="row"><button class="btn main" data-show>${svg("eye", 18)} Show the solution</button><button class="btn" data-mode="write">Write it myself</button></p></div></div></div>`;
+    root.addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (b) this.setMode(b.dataset.mode); });
+    $(".veil", root).onclick = e => { if (e.target.closest("button[data-mode]")) return; this.veil = false; this.cover(); $('.controls [data-do="play"]', root).focus({ preventScroll: true }); };
     this.ro = new ResizeObserver(() => { const w = this.scene?.clientWidth; if (w && Math.abs(w - this.cw) > 8 && this.frames) { this.build(); this.draw(); } });
     this.setMode(mode);
   }
@@ -47,12 +48,17 @@ export class Player {
   setMode(m) {
     if (m === this.mode) return;
     this.stop(); this.mode = m; this.root.dataset.mode = m;
-    $$("[data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
-    const hint = { watch: "Space plays, arrow keys step.", rebuild: "Pick the next line. Mind the indentation.", write: "Your version, tested and animated." }[m];
-    $(".p-hint", this.root).textContent = hint;
+    $$(".seg [data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
     if (m === "watch") this.watch(this.item.code, this.item.at, this.run.frames, this.item.run, this.item.out);
     if (m === "rebuild") this.rebuild();
     if (m === "write") this.write();
+    this.cover();
+  }
+  /** The finished solution stays blurred until you ask for it. Rebuild and Write are never covered. */
+  cover() {
+    const on = this.veil && this.mode === "watch";
+    this.root.classList.toggle("veiled", on); $(".p-body", this.root).inert = on; $(".veil", this.root).hidden = !on;
+    $(".p-hint", this.root).textContent = on ? "Hidden until you click." : { watch: "Space plays, arrow keys step.", rebuild: "Pick the next line. Mind the indentation.", write: "Your version, tested and animated." }[this.mode];
   }
 
   /* ---------- watch ---------- */
@@ -278,7 +284,7 @@ export class Player {
   /** Keyboard: space, arrows, 1-4. Returns true when used. */
   press(e) {
     if (this.key && /^[1-4]$/.test(e.key)) return this.key(e);
-    if (!this.frames) return false;
+    if (!this.frames || this.root.classList.contains("veiled")) return false;
     if (e.key === " ") { this.toggle(); return true; }
     if (e.key === "ArrowRight") { this.stop(); this.go(this.i + 1); return true; }
     if (e.key === "ArrowLeft") { this.stop(); this.go(this.i - 1); return true; }
