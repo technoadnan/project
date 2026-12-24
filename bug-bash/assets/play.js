@@ -1,5 +1,6 @@
 (function () {
-  const { load, save, remove, escapeHtml, inlineMd, formatTime, rate, ratingClass, highlightPython } = window.BugBash;
+  const { load, save, remove, escapeHtml, inlineMd, formatTime, rate, ratingClass, highlightPython,
+    themeToggleHtml, applyTheme, markActive, ICONS } = window.BugBash;
   const $ = (id) => document.getElementById(id);
 
   const slug = new URLSearchParams(location.search).get("ex");
@@ -10,17 +11,24 @@
   }
 
   const BUG_TESTS = new Map(ex.bugs.map((b, i) => [b.test, i]));
-  const ICON_FILE = '<svg class="icon" viewBox="0 0 16 16" fill="currentColor"><path d="M3.75 1.5a.25.25 0 0 0-.25.25v12.5c0 .14.11.25.25.25h8.5a.25.25 0 0 0 .25-.25V6H9.75A1.75 1.75 0 0 1 8 4.25V1.5Zm5.75.56v2.19c0 .14.11.25.25.25h2.19ZM2 1.75C2 .78 2.78 0 3.75 0h5.09c.46 0 .9.18 1.23.51l3.42 3.42c.33.33.51.77.51 1.23v9.09A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25Z"/></svg>';
-  const ICON_FOLDER = '<svg class="icon" viewBox="0 0 16 16" fill="currentColor"><path d="M1.75 1A1.75 1.75 0 0 0 0 2.75v10.5C0 14.22.78 15 1.75 15h12.5A1.75 1.75 0 0 0 16 13.25v-8.5A1.75 1.75 0 0 0 14.25 3H7.5a.25.25 0 0 1-.2-.1l-.9-1.2C6.07 1.26 5.55 1 5 1Zm-.25 1.75c0-.14.11-.25.25-.25H5c.08 0 .15.04.2.1l.9 1.2c.33.44.85.7 1.4.7h6.75c.14 0 .25.11.25.25v8.5a.25.25 0 0 1-.25.25H1.75a.25.25 0 0 1-.25-.25Z"/></svg>';
-  const ICON_LOCK = '<svg class="icon" viewBox="0 0 16 16" fill="currentColor"><path d="M4 4a4 4 0 0 1 8 0v2h.25c.97 0 1.75.78 1.75 1.75v5.5A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25v-5.5C2 6.78 2.78 6 3.75 6H4Zm8.25 3.5h-8.5a.25.25 0 0 0-.25.25v5.5c0 .14.11.25.25.25h8.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25ZM10.5 6V4a2.5 2.5 0 1 0-5 0v2Z"/></svg>';
+  const TEST_FILES = Object.keys(ex.files).filter((p) => p.startsWith("tests/")).sort();
+  /* Every test in the suite, found by reading the test files, so the Tests
+   * tab can list them before the first run. */
+  const ALL_TESTS = TEST_FILES.flatMap((file) =>
+    ex.files[file].split("\n").map((l, i) => {
+      const m = l.match(/^def (test_\w+)\(/);
+      return m ? { name: m[1], file, line: i + 1 } : null;
+    }).filter(Boolean));
 
   /* ------------------------------------------------------------------ state */
   function freshState() {
     return { edits: {}, quiz: {}, stage1Done: false, hints: {}, passing: {}, elapsedMs: 0, runs: 0,
-      activeBug: 0, openFile: ex.entry, openStage: 1, celebrated: false };
+      activeBug: 0, openFile: ex.entry, openStage: 1, celebrated: false, side: "task", panel: "terminal" };
   }
   let state = Object.assign(freshState(), load("state:" + slug, {}));
   let lastResults = null;
+  let lastSecs = null;
+  let termNote = null;   // message shown in the terminal instead of results
   const persist = () => save("state:" + slug, state);
 
   const currentFiles = () => Object.assign({}, ex.files, state.edits);
@@ -31,9 +39,13 @@
   const fixedCount = () => ex.bugs.filter((b) => state.passing[b.test]).length;
 
   document.title = `${ex.title} · Bug Bash`;
+  $("back").innerHTML = `${ICONS.back}All exercises`;
   $("ex-title").textContent = ex.title;
   $("ex-level").textContent = ex.difficulty;
   $("ex-level").classList.add(ex.difficulty);
+  $("theme").innerHTML = themeToggleHtml();
+  applyTheme(document.documentElement.dataset.theme);
+  $("run").innerHTML = `${ICONS.play}Run tests`;
 
   /* ----------------------------------------------------------------- runner */
   const runner = {
@@ -48,9 +60,11 @@
           this.ready = true;
           setPyStatus("Python ready", "ready");
           $("run").disabled = false;
+          if (!lastResults && !termNote) renderPanel();
         } else if (msg.type === "fatal") {
           setPyStatus("Python failed to load", "error");
-          $("results").innerHTML = `<div class="empty-out">Couldn't load Pyodide: ${escapeHtml(msg.message)}. Check your connection and reload.</div>`;
+          termNote = `<span class="bad">Couldn't load Pyodide: ${escapeHtml(msg.message)}</span>\nCheck your connection and reload the page.`;
+          renderPanel();
         } else if (msg.type === "result" && this.pending && msg.id === this.pending.id) {
           const { resolve, timer } = this.pending;
           clearTimeout(timer);
@@ -96,15 +110,16 @@
     $("path").textContent = path;
     const ro = $("readonly");
     if (isLocked(path)) {
-      ro.innerHTML = ICON_LOCK + " Tests are read-only";
+      ro.innerHTML = ICONS.lock + " Tests are read-only";
       ro.classList.remove("hidden");
     } else if (!state.stage1Done) {
-      ro.innerHTML = ICON_LOCK + " Editing opens after Code comprehension";
+      ro.innerHTML = ICONS.lock + " Editing opens after Code comprehension";
       ro.classList.remove("hidden");
     } else {
       ro.classList.add("hidden");
     }
     $("reset-file").classList.toggle("hidden", !(path in state.edits));
+    updateCursor();
   }
 
   function paintCode() {
@@ -115,6 +130,13 @@
     let nums = "";
     for (let i = 1; i <= lines; i++) nums += i + "\n";
     gutter.textContent = nums;
+  }
+
+  function updateCursor() {
+    const before = textarea.value.slice(0, textarea.selectionStart);
+    const line = before.split("\n").length;
+    const col = before.length - before.lastIndexOf("\n");
+    $("cursor").textContent = `Ln ${line}, Col ${col}`;
   }
 
   function onEdit() {
@@ -128,6 +150,7 @@
   }
 
   textarea.addEventListener("input", onEdit);
+  ["keyup", "click", "select", "focus"].forEach((ev) => textarea.addEventListener(ev, updateCursor));
   textarea.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
@@ -197,48 +220,84 @@
       if (i > 0) (folders[p.slice(0, i)] = folders[p.slice(0, i)] || []).push(p);
       else top.push(p);
     }
+    const badge = (p) => isLocked(p) ? `<span class="lock" title="Read-only">${ICONS.lock}</span>`
+      : p in state.edits ? '<span class="dot" title="Edited"></span>' : "";
     const fileBtn = (p, nested) => `
-      <button class="file${nested ? " nested" : ""}${p === state.openFile ? " active" : ""}" data-path="${escapeHtml(p)}">
-        ${ICON_FILE}<span>${escapeHtml(p.split("/").pop())}</span>
-        ${isLocked(p) ? `<span class="lock" title="Read-only">${ICON_LOCK}</span>` : p in state.edits ? '<span class="dot" title="Edited"></span>' : ""}
+      <button class="file${nested ? " nested" : ""}${p === state.openFile ? " active" : ""}" data-path="${escapeHtml(p)}" title="${escapeHtml(p)}">
+        ${ICONS.file}<span class="name">${escapeHtml(p.split("/").pop())}</span>${badge(p)}
       </button>`;
     let html = "";
     for (const name of Object.keys(folders).sort()) {
-      html += `<div class="folder">${ICON_FOLDER}${escapeHtml(name)}</div>`;
+      html += `<div class="folder">${ICONS.folder}${escapeHtml(name)}</div>`;
       html += folders[name].sort().map((p) => fileBtn(p, true)).join("");
     }
     html += top.sort().map((p) => fileBtn(p, false)).join("");
     $("files").innerHTML = html;
+
+    // Narrow screens show the files as a strip above the editor instead.
+    $("file-strip").innerHTML = [...top.sort(), ...Object.values(folders).flat().sort()].map((p) =>
+      `<button class="${p === state.openFile ? "on" : ""}" data-path="${escapeHtml(p)}">${escapeHtml(p.split("/").pop())}${p in state.edits ? " •" : ""}</button>`).join("");
   }
 
-  $("files").addEventListener("click", (e) => {
-    const btn = e.target.closest(".file");
-    if (btn) openFile(btn.dataset.path);
-  });
+  for (const id of ["files", "file-strip"]) {
+    $(id).addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-path]");
+      if (btn) openFile(btn.dataset.path);
+    });
+  }
 
-  /* ----------------------------------------------------------------- stages */
-  function renderStages() {
+  /* -------------------------------------------------------- left: tabs */
+  function renderSide() {
+    $("tab-task").innerHTML = `${ICONS.task}Task`;
+    $("tab-steps").innerHTML = `${ICONS.steps}Steps <span class="badge">${state.stage1Done ? `${fixedCount()}/${ex.bugs.length} fixed` : "1 of 2"}</span>`;
+    $("tab-task").classList.toggle("on", state.side === "task");
+    $("tab-steps").classList.toggle("on", state.side === "steps");
+    $("side-body").innerHTML = state.side === "task" ? taskBody() : stagesBody();
+  }
+
+  function taskBody() {
+    const s = ex.spec;
+    const files = Object.keys(ex.files).filter((p) => !isLocked(p)).sort();
+    return `<div class="spec">
+      <h2>Task</h2>
+      <p>${inlineMd(s.task)}</p>
+      <h2>Rules the code must follow</h2>
+      <ol>${s.rules.map((r) => `<li>${inlineMd(r)}</li>`).join("")}</ol>
+      <h2>Example</h2>
+      <pre>${highlightPython(s.example.call)}\n<span class="tok-com"># -&gt; ${escapeHtml(s.example.result)}</span></pre>
+      <h2>Files</h2>
+      <table class="files-table">
+        ${files.map((p) => `<tr><td><a data-open="${escapeHtml(p)}">${escapeHtml(p)}</a></td><td class="muted">${inlineMd(s.files[p] || "")}</td></tr>`).join("")}
+        ${TEST_FILES.map((p) => `<tr><td><a data-open="${escapeHtml(p)}">${escapeHtml(p)}</a></td><td class="muted">The tests (read-only): ${ALL_TESTS.filter((t) => t.file === p).length} of them, ${ex.bugs.length} failing</td></tr>`).join("")}
+      </table>
+      <h2>Done when</h2>
+      <div class="done-when">Every test passes, with the tests unchanged. There ${ex.bugs.length === 1 ? "is 1 bug" : `are ${ex.bugs.length} bugs`}, each with its own failing test. Fix the cause in the source, then run the whole suite. Start with <b>Steps</b> → Code comprehension.</div>
+    </div>`;
+  }
+
+  function stagesBody() {
     const s1Open = state.openStage === 1;
     const s2Open = state.openStage === 2 && state.stage1Done;
-    $("stages").innerHTML = `
+    const allFixed = fixedCount() === ex.bugs.length;
+    return `
       <div class="stage ${s1Open ? "open" : ""} ${state.stage1Done ? "done" : ""}" data-stage="1">
         <div class="stage-head">
           <span class="stage-num">${state.stage1Done ? "✓" : "1"}</span>
           <span class="stage-title">Code comprehension <small>5 min</small></span>
-          <span class="chev">⌃</span>
+          <span class="chev">${ICONS.chev}</span>
           <span class="stage-sub">Read the project, then answer ${ex.quiz.length} questions</span>
         </div>
         <div class="stage-body">${stage1Body()}</div>
       </div>
-      <div class="stage ${s2Open ? "open" : ""} ${state.stage1Done ? "" : "locked"} ${fixedCount() === ex.bugs.length ? "done" : ""}" data-stage="2">
+      <div class="stage ${s2Open ? "open" : ""} ${state.stage1Done ? "" : "locked"} ${allFixed ? "done" : ""}" data-stage="2">
         <div class="stage-head">
-          <span class="stage-num">${fixedCount() === ex.bugs.length ? "✓" : "2"}</span>
+          <span class="stage-num">${allFixed ? "✓" : "2"}</span>
           <span class="stage-title">Fix ${ex.bugs.length === 1 ? "a bug" : ex.bugs.length + " bugs"} <small>${ex.minutes} min</small></span>
-          <span class="chev">⌃</span>
+          <span class="chev">${ICONS.chev}</span>
           <span class="stage-sub">Hints available · ${fixedCount()} of ${ex.bugs.length} fixed</span>
         </div>
-        <div class="stage-body">${state.stage1Done ? stage2Body() : ""}</div>
-        ${state.stage1Done ? "" : `<div class="stage-body" style="display:block;padding-top:0"><div class="locked-note">${ICON_LOCK} Opens after Code comprehension. Hints are available in this stage.</div></div>`}
+        ${state.stage1Done ? `<div class="stage-body">${stage2Body()}</div>`
+          : `<div class="locked-note">${ICONS.lock}<span>Opens after Code comprehension. Hints are available in this stage.</span></div>`}
       </div>`;
   }
 
@@ -255,7 +314,7 @@
         ${solved ? `<div class="q-explain">${inlineMd(q.explain)}</div>` : ""}</div>`;
     }).join("");
     return `<p class="brief">${inlineMd(ex.brief)}</p>${questions}
-      ${state.stage1Done ? "" : '<p class="muted" style="font-size:13px">Browse the files on the right while you answer. Editing unlocks once every question is answered.</p>'}`;
+      ${state.stage1Done ? "" : '<p class="muted" style="font-size:13px">Browse the files while you answer. Editing unlocks once every question is answered.</p>'}`;
   }
 
   function stage2Body() {
@@ -300,14 +359,27 @@
       </div>`;
   }
 
-  $("stages").addEventListener("click", (e) => {
+  function openTest(name) {
+    const t = ALL_TESTS.find((x) => x.name === name);
+    if (t) openFile(t.file, t.line);
+  }
+
+  $("side").addEventListener("click", (e) => {
+    const tabBtn = e.target.closest("[data-side]");
+    if (tabBtn) {
+      state.side = tabBtn.dataset.side;
+      persist();
+      return renderSide();
+    }
+    const link = e.target.closest("[data-open]");
+    if (link) return openFile(link.dataset.open);
     const opt = e.target.closest(".option");
     if (opt && !opt.disabled) return answerQuiz(+opt.dataset.q, +opt.dataset.o);
     const tab = e.target.closest(".bug-tab");
     if (tab) {
       state.activeBug = +tab.dataset.bug;
       persist();
-      return renderStages();
+      return renderSide();
     }
     const action = e.target.closest("[data-action]");
     if (action) {
@@ -315,13 +387,9 @@
       if (action.dataset.action === "hint") {
         state.hints[state.activeBug] = Math.min(bug.hints.length, (state.hints[state.activeBug] || 0) + 1);
         persist();
-        renderStages();
+        renderSide();
       } else if (action.dataset.action === "open-test") {
-        const testFile = Object.keys(ex.files).find((p) => p.startsWith("tests/") && new RegExp(`def ${bug.test}\\(`).test(ex.files[p]));
-        if (testFile) {
-          const line = ex.files[testFile].split("\n").findIndex((l) => l.startsWith(`def ${bug.test}(`)) + 1;
-          openFile(testFile, line);
-        }
+        openTest(bug.test);
       }
       return;
     }
@@ -331,7 +399,7 @@
       if (n === 2 && !state.stage1Done) return;
       state.openStage = state.openStage === n ? 0 : n;
       persist();
-      renderStages();
+      renderSide();
     }
   });
 
@@ -347,13 +415,81 @@
       setTimeout(() => {
         state.openStage = 2;
         persist();
-        renderStages();
+        renderSide();
         renderEditor();
       }, 1200);
     }
     persist();
-    renderStages();
+    renderSide();
   }
+
+  /* --------------------------------------------------------- bottom panel */
+  function renderPanel() {
+    document.querySelectorAll("[data-panel]").forEach((b) => b.classList.toggle("on", b.dataset.panel === state.panel));
+    const results = lastResults || [];
+    const passed = results.filter((r) => r.status === "passed").length;
+    const failed = results.length - passed;
+    $("tests-count").textContent = lastResults ? `${passed}/${results.length}` : ALL_TESTS.length;
+    $("summary").innerHTML = lastResults
+      ? `${failed ? `<span class="f">${failed} failed</span>, ` : ""}<span class="p">${passed} passed</span> <span class="muted">in ${lastSecs}s</span>`
+      : "";
+    $("status-tests").textContent = lastResults ? `${passed} passed, ${failed} failed` : "Tests not run";
+    $("panel-body").innerHTML = state.panel === "tests" ? testsView() : terminalView();
+  }
+
+  function terminalView() {
+    if (termNote) return `<pre class="term">${termNote}</pre>`;
+    if (!lastResults) {
+      return `<pre class="term"><span class="prompt">$</span> ${runner.ready
+        ? "Ready. Press <b>Run tests</b> (or Ctrl/⌘ + Enter)."
+        : '<span class="dim">Loading Python 3.12 (Pyodide)… the first load is about 10 MB.</span>'}</pre>`;
+    }
+    const progress = lastResults.map((r) => r.status === "passed" ? '<span class="ok">.</span>' : '<span class="bad">F</span>').join("");
+    const failures = lastResults.filter((r) => r.status !== "passed");
+    let out = `<span class="prompt">$</span> python -m pytest -q\n${progress} <span class="dim">[100%]</span>\n`;
+    if (failures.length) {
+      out += `\n<span class="bad">${"=".repeat(24)} FAILURES ${"=".repeat(24)}</span>`;
+      for (const r of failures) {
+        const bugIdx = BUG_TESTS.get(r.name);
+        const label = bugIdx !== undefined ? ` <span class="dim">(Bug ${bugIdx + 1})</span>` : ' <span class="warn">(was passing before your change)</span>';
+        out += `\n\n<span class="sec">___ ${escapeHtml(r.name)} ___</span>${label}\n`;
+        for (const f of r.frames || []) {
+          out += `<a class="frame" data-file="${escapeHtml(f.file)}" data-line="${f.line}">${escapeHtml(f.file)}:${f.line}</a> <span class="dim">in ${escapeHtml(f.func)}</span>\n    ${escapeHtml(f.code)}\n`;
+        }
+        out += `<span class="msg">${escapeHtml(r.message || "")}</span>\n`;
+        if (r.stdout) out += `<span class="dim">--- captured output ---\n${escapeHtml(r.stdout)}</span>`;
+      }
+    }
+    const tail = `${failures.length ? `${failures.length} failed, ` : ""}${lastResults.length - failures.length} passed in ${lastSecs}s`;
+    out += `\n<span class="${failures.length ? "bad" : "ok"}">${"=".repeat(10)} ${tail} ${"=".repeat(10)}</span>`;
+    return `<pre class="term">${out}</pre>`;
+  }
+
+  function testsView() {
+    const byName = new Map((lastResults || []).map((r) => [r.name, r]));
+    return `<ul class="tests-list">${ALL_TESTS.map((t) => {
+      const r = byName.get(t.name);
+      const st = !r ? '<span class="st not">○</span>' : r.status === "passed" ? '<span class="st pass">✓</span>' : '<span class="st fail">✗</span>';
+      const bugIdx = BUG_TESTS.get(t.name);
+      let tag = !r ? '<span class="state">not run</span>' : "";
+      if (bugIdx !== undefined) tag = `<span class="tag bug">Bug ${bugIdx + 1}</span>`;
+      else if (r && r.status !== "passed") tag = '<span class="tag regress">was passing</span>';
+      return `<li data-test="${t.name}" title="Open ${escapeHtml(t.file)}:${t.line}">${st}<span class="name">${t.name}</span>${tag}</li>`;
+    }).join("")}</ul>`;
+  }
+
+  $("panel").addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-panel]");
+    if (tab) {
+      state.panel = tab.dataset.panel;
+      persist();
+      return renderPanel();
+    }
+    const link = e.target.closest("a.frame");
+    if (link) return openFile(link.dataset.file, +link.dataset.line);
+    const row = e.target.closest("[data-test]");
+    if (row) openTest(row.dataset.test);
+  });
 
   /* ------------------------------------------------------------- running */
   async function runTests() {
@@ -361,67 +497,39 @@
     const btn = $("run");
     btn.disabled = true;
     btn.textContent = "Running…";
-    $("summary").textContent = "";
     const t0 = performance.now();
     const msg = await runner.run(currentFiles());
-    const secs = ((performance.now() - t0) / 1000).toFixed(2);
-    btn.textContent = "▶ Run tests";
+    lastSecs = ((performance.now() - t0) / 1000).toFixed(2);
+    btn.innerHTML = `${ICONS.play}Run tests`;
     btn.disabled = !runner.ready;
     state.runs += 1;
+    markActive();
 
     if (msg.timeout) {
-      $("summary").innerHTML = '<span class="f">Timed out</span>';
-      $("results").innerHTML = '<div class="empty-out">The tests ran for more than 12 seconds and were stopped. Is there an infinite loop? Python is restarting…</div>';
+      termNote = '<span class="bad">Timed out.</span> The tests ran for more than 12 seconds and were stopped.\nIs there an infinite loop? Python is restarting…';
+      state.panel = "terminal";
       persist();
-      return;
+      return renderPanel();
     }
     if (msg.error) {
-      $("results").innerHTML = `<div class="failure"><span class="msg">${escapeHtml(msg.error)}</span></div>`;
+      termNote = `<span class="bad">${escapeHtml(msg.error)}</span>`;
+      state.panel = "terminal";
       persist();
-      return;
+      return renderPanel();
     }
+    termNote = null;
     lastResults = msg.results;
     for (const b of ex.bugs) {
       const r = lastResults.find((t) => t.name === b.test);
       state.passing[b.test] = !!(r && r.status === "passed");
     }
     persist();
-    renderResults(secs);
-    renderStages();
+    renderPanel();
+    renderSide();
 
     const allPass = lastResults.length > 0 && lastResults.every((r) => r.status === "passed");
     if (allPass && !state.celebrated) showReport(true);
   }
-
-  function renderResults(secs) {
-    const passed = lastResults.filter((r) => r.status === "passed").length;
-    const failed = lastResults.length - passed;
-    $("summary").innerHTML = `${failed ? `<span class="f">${failed} failed</span>, ` : ""}<span class="p">${passed} passed</span> <span class="muted">in ${secs}s</span>`;
-
-    const order = (r) => (r.status === "passed" ? 1 : 0);
-    const rows = [...lastResults].sort((a, b) => order(a) - order(b)).map((r) => {
-      const bugIdx = BUG_TESTS.get(r.name);
-      let tag = bugIdx !== undefined ? `<span class="tag">Bug ${bugIdx + 1}</span>` : "";
-      if (bugIdx === undefined && r.status !== "passed") tag = '<span class="tag regress">was passing</span>';
-      const mark = r.status === "passed" ? "✓" : "✗";
-      let body = "";
-      if (r.status !== "passed") {
-        const frames = (r.frames || []).map((f) =>
-          `  <a class="frame" data-file="${escapeHtml(f.file)}" data-line="${f.line}">${escapeHtml(f.file)}:${f.line}</a> in ${escapeHtml(f.func)}\n      ${escapeHtml(f.code)}`).join("\n");
-        body = `<div class="failure">${frames ? "Traceback (most recent call last):\n" + frames + "\n\n" : ""}<span class="msg">${escapeHtml(r.message || "")}</span>${r.stdout ? `\n\n<span class="stdout">--- printed output ---\n${escapeHtml(r.stdout)}</span>` : ""}</div>`;
-      }
-      return `<details class="test-row ${r.status}" ${r.status !== "passed" ? "open" : ""}>
-        <summary><span class="mark">${mark}</span>${escapeHtml(r.name)} ${tag}</summary>${body}</details>`;
-    });
-    $("results").innerHTML = rows.join("") || '<div class="empty-out">No tests found.</div>';
-  }
-
-  $("results").addEventListener("click", (e) => {
-    const link = e.target.closest("a.frame");
-    if (link) openFile(link.dataset.file, +link.dataset.line);
-    const sum = e.target.closest(".test-row.passed > summary");
-    if (sum) e.preventDefault();
-  });
 
   $("run").addEventListener("click", runTests);
   document.addEventListener("keydown", (e) => {
@@ -429,6 +537,52 @@
       e.preventDefault();
       runTests();
     }
+  });
+
+  /* ------------------------------------------------------------ resizing */
+  const layoutEl = $("layout");
+  const mainEl = $("main");
+  const sizes = Object.assign({ left: 380, files: 220, panel: 0 }, load("layout", {}));
+  function applySizes() {
+    layoutEl.style.setProperty("--left", sizes.left + "px");
+    layoutEl.style.setProperty("--files", sizes.files + "px");
+    if (sizes.panel) mainEl.style.setProperty("--panel-h", sizes.panel + "px");
+  }
+  applySizes();
+
+  document.querySelectorAll("[data-resize]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("drag");
+      const which = handle.dataset.resize;
+      const startX = e.clientX, startY = e.clientY;
+      const start = which === "panel" ? $("panel").getBoundingClientRect().height : sizes[which];
+      const move = (ev) => {
+        if (which === "panel") {
+          const max = mainEl.getBoundingClientRect().height - 140;
+          sizes.panel = Math.round(Math.min(max, Math.max(90, start - (ev.clientY - startY))));
+        } else {
+          const max = which === "left" ? window.innerWidth * 0.5 : 360;
+          sizes[which] = Math.round(Math.min(max, Math.max(which === "left" ? 280 : 150, start + ev.clientX - startX)));
+        }
+        applySizes();
+      };
+      const up = () => {
+        handle.classList.remove("drag");
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        save("layout", sizes);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
+    handle.addEventListener("dblclick", () => {
+      Object.assign(sizes, { left: 380, files: 220, panel: 0 });
+      mainEl.style.removeProperty("--panel-h");
+      applySizes();
+      save("layout", sizes);
+    });
   });
 
   /* ------------------------------------------------------------------ timer */
@@ -454,6 +608,7 @@
     save("attempts:" + slug, attempts.slice(-20));
     if (auto) state.celebrated = true;
     persist();
+    markActive();
 
     const modal = $("modal");
     modal.innerHTML = `
@@ -500,7 +655,8 @@
   if (!(state.openFile in ex.files)) state.openFile = ex.entry;
   renderFiles();
   renderEditor();
-  renderStages();
+  renderSide();
+  renderPanel();
   $("timer").textContent = formatTime(state.elapsedMs);
   runner.start();
 })();

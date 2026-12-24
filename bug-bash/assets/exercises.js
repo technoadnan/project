@@ -49,7 +49,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        key=lambda c: (len(mutual_friends(graph, user, c)), c),\n        reverse=True,\n",
       "replace": "        key=lambda c: (-len(mutual_friends(graph, user, c)), c),\n"
      }
-    ]
+    ],
+    "pattern": "sort tie-break"
    },
    {
     "title": "Blocked the other way",
@@ -66,9 +67,29 @@ window.BUG_BASH_EXERCISES = [
       "find": "        return b in self.blocked.get(a, ())",
       "replace": "        return b in self.blocked.get(a, ()) or a in self.blocked.get(b, ())"
      }
-    ]
+    ],
+    "pattern": "one-way check"
    }
   ],
+  "spec": {
+   "task": "\"People you may know\": suggest friends of friends, ranked by how many mutual friends they share with the user.",
+   "rules": [
+    "Candidates are friends of the user's friends, minus the user and anyone already a friend.",
+    "Anyone blocked in either direction (the user blocked them, or they blocked the user) is never suggested.",
+    "Rank by number of mutual friends, most first. Ties are broken alphabetically by name.",
+    "Return at most `limit` names (default 3).",
+    "Friendship is two-way; blocking someone also removes the friendship."
+   ],
+   "example": {
+    "call": "recommend(graph, \"ana\")  # bo knows cy, max, zed",
+    "result": "[\"cy\", \"max\", \"zed\"]"
+   },
+   "files": {
+    "graph.py": "Users, friendships and blocks",
+    "recommend.py": "Finding and ranking suggestions",
+    "main.py": "Prints a demo (not tested)"
+   }
+  },
   "files": {
    "conftest.py": "import os\nimport sys\n\n# Let the tests import graph and recommend from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
    "graph.py": "class SocialGraph:\n    \"\"\"Users, the friendships between them, and who has blocked whom.\n\n    Friendship is two-way. Blocking is one-way when stored, but a block in\n    either direction hides the two users from each other.\n    \"\"\"\n\n    def __init__(self):\n        self.friends = {}\n        self.blocked = {}\n\n    def add_user(self, user):\n        self.friends.setdefault(user, set())\n        self.blocked.setdefault(user, set())\n\n    def add_friendship(self, a, b):\n        if a == b:\n            raise ValueError(\"users can't befriend themselves\")\n        self.add_user(a)\n        self.add_user(b)\n        self.friends[a].add(b)\n        self.friends[b].add(a)\n\n    def block(self, user, other):\n        self.add_user(user)\n        self.add_user(other)\n        self.blocked[user].add(other)\n        self.friends[user].discard(other)\n        self.friends[other].discard(user)\n\n    def is_blocked(self, a, b):\n        \"\"\"True if either user has blocked the other.\"\"\"\n        return b in self.blocked.get(a, ())\n",
@@ -126,7 +147,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "return 0 <= row <= self.rows and 0 <= col <= self.cols",
       "replace": "return 0 <= row < self.rows and 0 <= col < self.cols"
      }
-    ]
+    ],
+    "pattern": "off-by-one"
    },
    {
     "title": "Flags in the flood",
@@ -143,9 +165,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "        if cell in board.revealed:\n            continue",
       "replace": "        if cell in board.revealed or cell in board.flagged:\n            continue"
      }
-    ]
+    ],
+    "pattern": "missed state check"
    }
   ],
+  "spec": {
+   "task": "Game logic for Minesweeper on a `rows x cols` board. Cells are `(row, col)` tuples counted from 0.",
+   "rules": [
+    "A cell's neighbours are the up-to-eight cells touching it that are on the board.",
+    "Revealing a mine sets `exploded`. Revealing a flagged or already-open cell does nothing.",
+    "Revealing a cell with 0 neighbouring mines also opens its neighbours, and keeps spreading through every connected 0 cell.",
+    "The spreading never opens a flagged cell.",
+    "`toggle_flag` flags or un-flags a hidden cell; open cells can't be flagged.",
+    "You win when every safe cell is open and no mine went off."
+   ],
+   "example": {
+    "call": "reveal(Board(2, 3, []), 0, 0)",
+    "result": "all 6 cells open, has_won(board) is True"
+   },
+   "files": {
+    "board.py": "The board: size, mines, open and flagged cells, neighbour counts",
+    "game.py": "Player actions: reveal, flag, win check",
+    "main.py": "Text front end (not tested)"
+   }
+  },
   "files": {
    "board.py": "class Board:\n    \"\"\"A rows x cols minefield. Cells are (row, col) tuples.\"\"\"\n\n    def __init__(self, rows, cols, mines):\n        self.rows = rows\n        self.cols = cols\n        self.mines = set(mines)\n        self.revealed = set()\n        self.flagged = set()\n        self.exploded = False\n\n    def in_bounds(self, row, col):\n        return 0 <= row <= self.rows and 0 <= col <= self.cols\n\n    def neighbors(self, row, col):\n        \"\"\"The up-to-eight cells touching (row, col).\"\"\"\n        for dr in (-1, 0, 1):\n            for dc in (-1, 0, 1):\n                if (dr, dc) != (0, 0) and self.in_bounds(row + dr, col + dc):\n                    yield (row + dr, col + dc)\n\n    def adjacent_mines(self, row, col):\n        return sum(1 for cell in self.neighbors(row, col) if cell in self.mines)\n\n    def render(self):\n        \"\"\"Text picture of the board, as the player sees it.\"\"\"\n        lines = []\n        for r in range(self.rows):\n            chars = []\n            for c in range(self.cols):\n                cell = (r, c)\n                if cell in self.flagged:\n                    chars.append(\"F\")\n                elif cell not in self.revealed:\n                    chars.append(\"#\")\n                elif cell in self.mines:\n                    chars.append(\"*\")\n                else:\n                    n = self.adjacent_mines(r, c)\n                    chars.append(str(n) if n else \".\")\n            lines.append(\"\".join(chars))\n        return \"\\n\".join(lines)\n",
    "conftest.py": "import os\nimport sys\n\n# Let the tests import board and game from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
@@ -203,7 +246,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "    if minutes < FREE_MINUTES:",
       "replace": "    if minutes <= FREE_MINUTES:"
      }
-    ]
+    ],
+    "pattern": "boundary"
    },
    {
     "title": "Overnight stays",
@@ -220,9 +264,29 @@ window.BUG_BASH_EXERCISES = [
       "find": "    return abs(end - start)",
       "replace": "    if end < start:\n        end += MINUTES_PER_DAY\n    return end - start"
      }
-    ]
+    ],
+    "pattern": "midnight wrap"
    }
   ],
+  "spec": {
+   "task": "Work out the fee at a garage's exit gate. A ticket shows only the entry time of day (`HH:MM`); the gate knows the exit time.",
+   "rules": [
+    "An exit time earlier than the entry time means the car stayed overnight and left the next day. Stays are always under 24 hours.",
+    "Stays of up to and including 15 minutes are free.",
+    "Otherwise every started hour costs $3: 16 minutes is $3, 61 minutes is $6.",
+    "No single stay costs more than the $20 cap.",
+    "Times outside 00:00-23:59 raise `ValueError`."
+   ],
+   "example": {
+    "call": "fee(\"23:30\", \"01:00\")",
+    "result": "6   # 90 minutes overnight = 2 started hours"
+   },
+   "files": {
+    "clock.py": "Parses gate times and measures the stay",
+    "billing.py": "The price rules",
+    "main.py": "The gate prompt (not tested)"
+   }
+  },
   "files": {
    "billing.py": "import math\n\nfrom clock import stay_minutes\n\nFREE_MINUTES = 15   # stays of up to 15 minutes are free\nHOURLY_RATE = 3     # dollars for every started hour\nDAILY_CAP = 20      # no single stay costs more than this\nLOST_TICKET = 40\n\n\ndef fee(entry, exit):\n    \"\"\"Dollars owed at the exit gate.\"\"\"\n    minutes = stay_minutes(entry, exit)\n    if minutes < FREE_MINUTES:\n        return 0\n    hours = math.ceil(minutes / 60)\n    return min(hours * HOURLY_RATE, DAILY_CAP)\n\n\ndef receipt(entry, exit):\n    minutes = stay_minutes(entry, exit)\n    return f\"{entry} -> {exit}  {minutes // 60}h{minutes % 60:02d}m  ${fee(entry, exit)}\"\n",
    "clock.py": "MINUTES_PER_DAY = 24 * 60\n\n\ndef to_minutes(hhmm):\n    \"\"\"'07:45' -> 465 minutes after midnight.\"\"\"\n    hours, minutes = hhmm.split(\":\")\n    hours, minutes = int(hours), int(minutes)\n    if not (0 <= hours < 24 and 0 <= minutes < 60):\n        raise ValueError(f\"bad time: {hhmm!r}\")\n    return hours * 60 + minutes\n\n\ndef stay_minutes(entry, exit):\n    \"\"\"Minutes between the entry and exit gate times.\n\n    Tickets only show the time of day. An exit time earlier than the entry\n    time means the car stayed overnight and left the next day. Stays are\n    always shorter than 24 hours (longer ones go to the lost-ticket desk).\n    \"\"\"\n    start, end = to_minutes(entry), to_minutes(exit)\n    return abs(end - start)\n",
@@ -280,7 +344,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        if g in unmatched:\n            result[i] = \"yellow\"\n",
       "replace": "        if unmatched.get(g, 0) > 0:\n            result[i] = \"yellow\"\n            unmatched[g] -= 1\n"
      }
-    ]
+    ],
+    "pattern": "counting"
    },
    {
     "title": "One guess too many",
@@ -297,9 +362,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "len(self.guesses) > self.max_guesses",
       "replace": "len(self.guesses) >= self.max_guesses"
      }
-    ]
+    ],
+    "pattern": "boundary"
    }
   ],
+  "spec": {
+   "task": "Score guesses in a five-letter word game. `score_guess(secret, guess)` colours every letter of a guess, and `Game` gives the player six tries to find the secret word.",
+   "rules": [
+    "A word is exactly 5 ASCII letters. Input is trimmed and lower-cased first.",
+    "`green`: right letter in the right spot. `yellow`: the letter is in the secret, but somewhere else. `gray`: not in the secret.",
+    "Greens are found first. A letter can be yellow only as many times as it is still unmatched in the secret; the rest are gray, left to right.",
+    "A guess must be in the word list, or `guess()` raises `ValueError` and nothing is recorded.",
+    "The game is over once the secret is guessed or after `max_guesses` (6) guesses. Guessing after that raises `ValueError`."
+   ],
+   "example": {
+    "call": "score_guess(\"steal\", \"sells\")",
+    "result": "[\"green\", \"yellow\", \"yellow\", \"gray\", \"gray\"]"
+   },
+   "files": {
+    "rules.py": "Word checks and the colouring rules",
+    "words.py": "Builds the word list from a file",
+    "game.py": "One round: guesses, win, game over",
+    "main.py": "Command-line front end (not tested)"
+   }
+  },
   "files": {
    "conftest.py": "import os\nimport sys\n\n# Let the tests import rules, words and game from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
    "game.py": "from rules import is_plain_word, normalize, score_guess\n\n\nclass Game:\n    \"\"\"One round: the player has max_guesses tries to find the secret word.\"\"\"\n\n    def __init__(self, secret, words, max_guesses=6):\n        self.secret = secret\n        self.words = set(words)\n        self.max_guesses = max_guesses\n        self.guesses = []\n\n    def guess(self, text):\n        if self.is_over():\n            raise ValueError(\"the game is over\")\n        word = normalize(text)\n        if not is_plain_word(word) or word not in self.words:\n            raise ValueError(f\"not in the word list: {word!r}\")\n        self.guesses.append(word)\n        return score_guess(self.secret, word)\n\n    def won(self):\n        return bool(self.guesses) and self.guesses[-1] == self.secret\n\n    def guesses_left(self):\n        return self.max_guesses - len(self.guesses)\n\n    def is_over(self):\n        return self.won() or len(self.guesses) > self.max_guesses\n",
@@ -369,7 +455,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "    return card[0]",
       "replace": "    return card[:-1]"
      }
-    ]
+    ],
+    "pattern": "string parsing"
    },
    {
     "title": "Sweeping the table",
@@ -386,7 +473,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "    for size in range(1, len(table)):",
       "replace": "    for size in range(1, len(table) + 1):"
      }
-    ]
+    ],
+    "pattern": "off-by-one"
    },
    {
     "title": "Leftover table",
@@ -403,9 +491,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "    def __init__(self, hands, table=[]):\n        self.hands = hands\n        self.table = table\n",
       "replace": "    def __init__(self, hands, table=None):\n        self.hands = hands\n        self.table = list(table) if table else []\n"
      }
-    ]
+    ],
+    "pattern": "mutable default"
    }
   ],
+  "spec": {
+   "task": "Rules and a simple bot for the fishing card game Fifteen. Cards are strings: rank then suit, such as `\"AS\"`, `\"7H\"`, `\"10D\"`.",
+   "rules": [
+    "Ace counts 1, number cards their number, J/Q/K count 10.",
+    "A played card captures any group of table cards that adds up to exactly 15 with it. A group can be one card or the whole table.",
+    "A capture scores 1 point per card taken, including the played card. Taking the whole table (a sweep) adds 1 bonus point.",
+    "`best_move` picks the capture worth most points; on a tie it plays the lower card. With no capture it plays its lowest card.",
+    "Without a capture the played card stays on the table. Every new `Game` starts with its own table."
+   ],
+   "example": {
+    "call": "best_move([\"5C\"], [\"7H\", \"3D\"])",
+    "result": "(\"5C\", (\"7H\", \"3D\"))   # a sweep"
+   },
+   "files": {
+    "cards.py": "Card ranks and values",
+    "moves.py": "Finding captures, scoring and choosing a move",
+    "game.py": "Table, hands and scores for one deal",
+    "main.py": "Simulates a few turns (not tested)"
+   }
+  },
   "files": {
    "cards.py": "\"\"\"Cards are strings: rank then suit, e.g. \"AS\", \"7H\", \"10D\", \"KC\".\"\"\"\n\nFACE_VALUES = {\"A\": 1, \"J\": 10, \"Q\": 10, \"K\": 10}\nSUITS = \"SHDC\"\nRANKS = [\"A\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\"]\n\n\ndef rank(card):\n    return card[0]\n\n\ndef value(card):\n    \"\"\"Points a card counts for when adding up to fifteen.\"\"\"\n    r = rank(card)\n    return FACE_VALUES[r] if r in FACE_VALUES else int(r)\n\n\ndef full_deck():\n    return [r + s for s in SUITS for r in RANKS]\n",
    "conftest.py": "import os\nimport sys\n\n# Let the tests import the game modules from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
@@ -468,7 +577,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n",
       "replace": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n        passed.update(term)\n"
      }
-    ]
+    ],
+    "pattern": "premature state update"
    },
    {
     "title": "Credit limit",
@@ -485,7 +595,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "            if credits + course[\"credits\"] >= max_credits:",
       "replace": "            if credits + course[\"credits\"] > max_credits:"
      }
-    ]
+    ],
+    "pattern": "boundary"
    },
    {
     "title": "Several prerequisites",
@@ -502,9 +613,29 @@ window.BUG_BASH_EXERCISES = [
       "find": "            \"prereqs\": [p for p in prereqs.split(\",\") if p],",
       "replace": "            \"prereqs\": [p.strip() for p in prereqs.split(\",\") if p.strip()],"
      }
-    ]
+    ],
+    "pattern": "string parsing"
    }
   ],
+  "spec": {
+   "task": "Plan a degree term by term. `plan(catalog, max_credits)` returns a list of terms, each a list of course codes.",
+   "rules": [
+    "Catalog file lines are `CODE | CREDITS | PREREQ, PREREQ`; the prerequisite field may be empty. Spaces around names don't matter.",
+    "Unknown prerequisites and prerequisite cycles raise `ValueError`. Two courses sharing a prerequisite is fine.",
+    "A course can be taken once all its prerequisites were passed in an earlier term, never the same term.",
+    "A term's credits add up to at most `max_credits` (reaching it exactly is allowed).",
+    "Each term greedily takes every ready course that fits, in alphabetical order. If nothing fits, raise `ValueError`."
+   ],
+   "example": {
+    "call": "plan({\"CS101\": 3 credits, \"CS201\": 3 credits after CS101}, 12)",
+    "result": "[[\"CS101\"], [\"CS201\"]]"
+   },
+   "files": {
+    "catalog.py": "Reads the catalog file and checks it",
+    "planner.py": "Builds the term-by-term plan",
+    "main.py": "Prints a sample plan (not tested)"
+   }
+  },
   "files": {
    "catalog.py": "def parse_catalog(text):\n    \"\"\"Read a catalog file. One course per line:\n\n        CODE | CREDITS | PREREQ, PREREQ, ...\n\n    Blank lines and lines starting with # are skipped. The prerequisite\n    field may be empty.\n    \"\"\"\n    catalog = {}\n    for line in text.splitlines():\n        line = line.strip()\n        if not line or line.startswith(\"#\"):\n            continue\n        code, credits, prereqs = [part.strip() for part in line.split(\"|\")]\n        catalog[code] = {\n            \"credits\": int(credits),\n            \"prereqs\": [p for p in prereqs.split(\",\") if p],\n        }\n    return catalog\n\n\ndef check_catalog(catalog):\n    \"\"\"Raise ValueError for unknown prerequisites or prerequisite cycles.\"\"\"\n    for code, course in catalog.items():\n        for p in course[\"prereqs\"]:\n            if p not in catalog:\n                raise ValueError(f\"{code} needs unknown course {p}\")\n\n    state = {}\n\n    def visit(code):\n        if state.get(code) == \"active\":\n            raise ValueError(f\"prerequisite cycle through {code}\")\n        if state.get(code) == \"done\":\n            return\n        state[code] = \"active\"\n        for p in catalog[code][\"prereqs\"]:\n            visit(p)\n        state[code] = \"done\"\n\n    for code in sorted(catalog):\n        visit(code)\n",
    "conftest.py": "import os\nimport sys\n\n# Let the tests import the planner modules from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
@@ -566,7 +697,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n",
       "replace": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n\nfrom decimal import Decimal\n"
      }
-    ]
+    ],
+    "pattern": "float money"
    },
    {
     "title": "Two meals, one day",
@@ -583,7 +715,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        totals[key] = e[\"amount\"]",
       "replace": "        totals[key] = totals.get(key, 0) + e[\"amount\"]"
      }
-    ]
+    ],
+    "pattern": "overwrite vs accumulate"
    },
    {
     "title": "Routed too high",
@@ -600,9 +733,31 @@ window.BUG_BASH_EXERCISES = [
       "find": "        if total_cents <= limit:",
       "replace": "        if total_cents <= limit * 100:"
      }
-    ]
+    ],
+    "pattern": "unit mismatch"
    }
   ],
+  "spec": {
+   "task": "Check an expense report against the travel policy, then send it back to the employee or on to the right approver.",
+   "rules": [
+    "Amounts are typed like `19.99`, `$1,200` and stored as whole cents: every cent must survive.",
+    "Policy numbers in `policy.py` are in dollars; stored amounts are in cents.",
+    "Daily limits apply to the total per category per calendar day (meals $75, lodging $250, supplies $100, travel unlimited).",
+    "Any single expense over $25 needs a receipt.",
+    "A report with any problem goes back to the `employee`. Otherwise: total up to $500 goes to a `manager`, up to $5,000 to a `director`, more to the `vp`."
+   ],
+   "example": {
+    "call": "review([(\"2026-03-02\", \"supplies\", \"$60.00\", True)])",
+    "result": "{\"total\": 6000, \"problems\": [], \"route_to\": \"manager\"}"
+   },
+   "files": {
+    "money.py": "Parses and formats amounts",
+    "policy.py": "The handbook limits, in dollars",
+    "checks.py": "Daily limits, receipts and approver",
+    "report.py": "Puts the checks together into a review",
+    "main.py": "Prints a sample review (not tested)"
+   }
+  },
   "files": {
    "checks.py": "from policy import APPROVAL_LEVELS, DAILY_LIMITS, RECEIPT_REQUIRED_OVER, TOP_APPROVER\n\n# An expense is a dict: {\"date\": \"2026-03-02\", \"category\": \"meals\",\n#                        \"amount\": 1999 (cents), \"receipt\": True/False}\n\n\ndef daily_totals(expenses):\n    \"\"\"Total cents per (date, category).\"\"\"\n    totals = {}\n    for e in expenses:\n        key = (e[\"date\"], e[\"category\"])\n        totals[key] = e[\"amount\"]\n    return totals\n\n\ndef over_limit(expenses):\n    \"\"\"(date, category) pairs whose daily total is over the policy limit, sorted.\"\"\"\n    problems = []\n    for (date, category), total in daily_totals(expenses).items():\n        limit = DAILY_LIMITS.get(category)\n        if limit is not None and total > limit * 100:\n            problems.append((date, category))\n    return sorted(problems)\n\n\ndef missing_receipts(expenses):\n    return [e for e in expenses if e[\"amount\"] > RECEIPT_REQUIRED_OVER * 100 and not e.get(\"receipt\")]\n\n\ndef approver(total_cents):\n    \"\"\"Who must approve a report with this total.\"\"\"\n    for limit, level in APPROVAL_LEVELS:\n        if total_cents <= limit:\n            return level\n    return TOP_APPROVER\n",
    "conftest.py": "import os\nimport sys\n\n# Let the tests import the expense modules from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
@@ -673,7 +828,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        pos, keys, steps = queue.pop()",
       "replace": "        pos, keys, steps = queue.popleft()"
      }
-    ]
+    ],
+    "pattern": "BFS vs DFS"
    },
    {
     "title": "Walking back with a key",
@@ -694,7 +850,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "            if (nr, nc) in seen:\n                continue\n            seen.add((nr, nc))\n",
       "replace": "            state = ((nr, nc), new_keys)\n            if state in seen:\n                continue\n            seen.add(state)\n"
      }
-    ]
+    ],
+    "pattern": "visited state"
    },
    {
     "title": "Ragged floor plans",
@@ -711,9 +868,29 @@ window.BUG_BASH_EXERCISES = [
       "find": "0 <= nc < len(grid[0])",
       "replace": "0 <= nc < len(grid[nr])"
      }
-    ]
+    ],
+    "pattern": "bounds check"
    }
   ],
+  "spec": {
+   "task": "Find the fewest steps for a warehouse robot from its dock `@` to the pick-up point `*`, moving up, down, left or right.",
+   "rules": [
+    "`#` is a wall. Lowercase letters are key cards; an uppercase letter is a door opened by the matching key.",
+    "Walking onto a key picks it up. Keys picked up on one route must not appear on any other route.",
+    "The robot may walk back through cells it already visited once it holds a new key.",
+    "Floor plans are not padded: rows can be different lengths.",
+    "Return the number of steps on the shortest route, or `None` if the goal can't be reached."
+   ],
+   "example": {
+    "call": "shortest_route(\"a.@A.*\")",
+    "result": "7   # fetch the key (2), walk back past the dock to the goal (5)"
+   },
+   "files": {
+    "maze.py": "Reads floor plans and lists open neighbours",
+    "solver.py": "Breadth-first search over position and keys",
+    "main.py": "Solves a sample floor (not tested)"
+   }
+  },
   "files": {
    "conftest.py": "import os\nimport sys\n\n# Let the tests import maze and solver from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
    "main.py": "from solver import shortest_route\n\nFLOOR = \"\"\"\n#########\n#@..#..*#\n#.#.#.#A#\n#a#.....#\n#########\n\"\"\"\n\nif __name__ == \"__main__\":\n    print(\"steps:\", shortest_route(FLOOR))\n",
@@ -782,7 +959,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "DIRECTIONS = [(0, 1), (1, 0), (1, 1)]",
       "replace": "DIRECTIONS = [(0, 1), (1, 0), (1, 1), (1, -1)]"
      }
-    ]
+    ],
+    "pattern": "missing case"
    },
    {
     "title": "Wrap-around wins",
@@ -799,7 +977,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "    while r < len(grid) and c < len(grid[0]) and grid[r][c] == player:",
       "replace": "    while 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] == player:"
      }
-    ]
+    ],
+    "pattern": "negative index"
    },
    {
     "title": "Taking back a win",
@@ -816,9 +995,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n",
       "replace": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n        self.winner = None\n"
      }
-    ]
+    ],
+    "pattern": "undo state"
    }
   ],
+  "spec": {
+   "task": "A Connect Four engine for any board size and any winning line length. Row 0 is the bottom row; pieces drop to the lowest empty row.",
+   "rules": [
+    "A move wins if it completes `connect` pieces in a row: across, up, or along either diagonal.",
+    "Lines never wrap around the edges of the board.",
+    "Dropping into a full or missing column, or after the game is won, raises `ValueError`.",
+    "`take_back()` undoes the last move completely: the cell, the turn and any win it caused.",
+    "It's a draw when the board is full and nobody has won."
+   ],
+   "example": {
+    "call": "Game().play(...) for columns [0, 0, 1, 1, 2, 2, 3]",
+    "result": "game.winner == \"X\""
+   },
+   "files": {
+    "board.py": "Dropping pieces, history, undo and winner",
+    "lines.py": "Detects a line through the newest piece",
+    "game.py": "Turns and take-backs",
+    "main.py": "Two-player text front end (not tested)"
+   }
+  },
   "files": {
    "board.py": "from lines import is_winning_move\n\n\nclass Board:\n    \"\"\"A Connect Four style board of any size. Row 0 is the bottom row;\n    pieces drop to the lowest empty row of a column.\"\"\"\n\n    def __init__(self, rows=6, cols=7, connect=4):\n        if connect > max(rows, cols):\n            raise ValueError(\"a line that long can never fit\")\n        self.rows, self.cols, self.connect = rows, cols, connect\n        self.grid = [[None] * cols for _ in range(rows)]\n        self.history = []          # (row, col) of every move, in order\n        self.winner = None\n\n    def drop(self, col, player):\n        if self.winner is not None:\n            raise ValueError(\"the game is already won\")\n        if not 0 <= col < self.cols:\n            raise ValueError(f\"no column {col}\")\n        for row in range(self.rows):\n            if self.grid[row][col] is None:\n                self.grid[row][col] = player\n                self.history.append((row, col))\n                if is_winning_move(self.grid, row, col, self.connect):\n                    self.winner = player\n                return row\n        raise ValueError(f\"column {col} is full\")\n\n    def undo(self):\n        \"\"\"Take back the last move, whatever it was.\"\"\"\n        if not self.history:\n            raise ValueError(\"nothing to take back\")\n        row, col = self.history.pop()\n        self.grid[row][col] = None\n\n    def is_full(self):\n        return len(self.history) == self.rows * self.cols\n",
    "conftest.py": "import os\nimport sys\n\n# Let the tests import board, lines and game from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
@@ -877,7 +1077,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        return fits[0] if fits else None",
       "replace": "        return min(fits, key=lambda t: (t.seats, t.number)) if fits else None"
      }
-    ]
+    ],
+    "pattern": "first-fit vs best-fit"
    },
    {
     "title": "Stuck behind a big party",
@@ -894,7 +1095,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "            if table is None:\n                return None\n",
       "replace": "            if table is None:\n                continue\n"
      }
-    ]
+    ],
+    "pattern": "early return"
    },
    {
     "title": "Two Smiths",
@@ -911,9 +1113,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "        self._parties = [p for p in self._parties if p.name != party.name]",
       "replace": "        self._parties = [p for p in self._parties if p is not party]"
      }
-    ]
+    ],
+    "pattern": "identity vs equality"
    }
   ],
+  "spec": {
+   "task": "Run a restaurant's host stand: keep a waitlist and seat parties as tables free up.",
+   "rules": [
+    "VIP parties wait ahead of everyone else; within each group, earlier arrivals come first.",
+    "Seat the first party in line that fits a free table. If the front party doesn't fit yet, they keep their place and a later party that fits is seated.",
+    "A party gets the free table with the fewest seats that still fits; on a tie, the lowest table number.",
+    "Two parties may share a name and size and are still different parties.",
+    "`leave(n)` frees table `n`; freeing a table that is already free raises `ValueError`."
+   ],
+   "example": {
+    "call": "tables 8-top #1, 4-top #2, 4-top #3; party of 3 arrives",
+    "result": "seated at table 2"
+   },
+   "files": {
+    "models.py": "Party and Table dataclasses",
+    "waitlist.py": "The ordered waitlist",
+    "host.py": "Choosing tables and seating parties",
+    "main.py": "A short demo evening (not tested)"
+   }
+  },
   "files": {
    "conftest.py": "import os\nimport sys\n\n# Let the tests import the host-stand modules from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
    "host.py": "from waitlist import Waitlist\n\n\nclass HostStand:\n    \"\"\"Seats parties from the waitlist as tables free up.\"\"\"\n\n    def __init__(self, tables):\n        self.tables = {t.number: t for t in tables}\n        self.occupied = {}            # table number -> Party\n        self.waitlist = Waitlist()\n\n    def free_tables(self):\n        return [t for n, t in sorted(self.tables.items()) if n not in self.occupied]\n\n    def best_table(self, size):\n        \"\"\"The free table with the fewest seats that still fits the party;\n        on a tie, the lowest table number. None if nothing fits.\"\"\"\n        fits = [t for t in self.free_tables() if t.seats >= size]\n        return fits[0] if fits else None\n\n    def seat_next(self):\n        \"\"\"Seat the first party in line that fits a free table.\n\n        If the party at the front doesn't fit anywhere yet, they keep their\n        place and later parties that do fit are seated instead.\n        Returns (party, table), or None if nobody can be seated.\n        \"\"\"\n        for party in self.waitlist.in_order():\n            table = self.best_table(party.size)\n            if table is None:\n                return None\n            self.waitlist.remove(party)\n            self.occupied[table.number] = party\n            return party, table\n        return None\n\n    def leave(self, table_number):\n        \"\"\"The party at this table has left.\"\"\"\n        if table_number not in self.occupied:\n            raise ValueError(f\"table {table_number} is already free\")\n        del self.occupied[table_number]\n",
@@ -983,7 +1206,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        if self.cancelled_on is not None and day >= self.cancelled_on:",
       "replace": "        if self.cancelled_on is not None and day > self.cancelled_on:"
      }
-    ]
+    ],
+    "pattern": "inclusive boundary"
    },
    {
     "title": "Back-filled prices",
@@ -1000,7 +1224,8 @@ window.BUG_BASH_EXERCISES = [
       "find": "        return valid[-1][1]",
       "replace": "        return max(valid)[1]"
      }
-    ]
+    ],
+    "pattern": "order assumption"
    },
    {
     "title": "Rounding partial months",
@@ -1017,9 +1242,30 @@ window.BUG_BASH_EXERCISES = [
       "find": "        line[\"amount\"] = line[\"price\"] * line[\"days\"] // days_in_month",
       "replace": "        line[\"amount\"] = (2 * line[\"price\"] * line[\"days\"] + days_in_month) // (2 * days_in_month)"
      }
-    ]
+    ],
+    "pattern": "rounding"
    }
   ],
+  "spec": {
+   "task": "Produce a monthly invoice for one subscription, prorating plan changes, cancellations and price updates by day.",
+   "rules": [
+    "A plan change takes effect on its day. Service continues through the cancellation day itself.",
+    "The price on a day is the latest price whose effective date is on or before that day. Price history may be entered in any order.",
+    "Consecutive days on the same plan at the same price form one line item.",
+    "A line costs `price * days / days_in_month`, rounded to the nearest cent, half a cent rounded up.",
+    "All money is integer cents."
+   ],
+   "example": {
+    "call": "invoice(Subscription(\"basic\", 2026-04-29), basic=$10.00, 2026, 4)",
+    "result": "one line, 2 days, amount 67   # 66.67 cents"
+   },
+   "files": {
+    "pricing.py": "Plan price history",
+    "subscription.py": "Plan changes, cancellation, plan on a day",
+    "invoice.py": "Day-by-day invoice and proration",
+    "main.py": "Prints a sample invoice (not tested)"
+   }
+  },
   "files": {
    "conftest.py": "import os\nimport sys\n\n# Let the tests import the billing modules from the project root.\nsys.path.insert(0, os.path.dirname(__file__))\n",
    "invoice.py": "import calendar\nfrom datetime import date, timedelta\n\n\ndef invoice(sub, prices, year, month):\n    \"\"\"Line items for one calendar month.\n\n    Consecutive days on the same plan at the same price form one line.\n    A line costs  monthly_price * days / days_in_month,  rounded to the\n    nearest cent, with half a cent rounded up.\n    \"\"\"\n    days_in_month = calendar.monthrange(year, month)[1]\n    lines = []\n    for d in range(1, days_in_month + 1):\n        day = date(year, month, d)\n        plan = sub.plan_on(day)\n        if plan is None:\n            continue\n        price = prices.price_on(plan, day)\n        last = lines[-1] if lines else None\n        if last and last[\"plan\"] == plan and last[\"price\"] == price and last[\"end\"] == day - timedelta(days=1):\n            last[\"end\"] = day\n            last[\"days\"] += 1\n        else:\n            lines.append({\"plan\": plan, \"price\": price, \"start\": day, \"end\": day, \"days\": 1})\n\n    for line in lines:\n        line[\"amount\"] = line[\"price\"] * line[\"days\"] // days_in_month\n    return lines\n\n\ndef total(lines):\n    return sum(line[\"amount\"] for line in lines)\n",

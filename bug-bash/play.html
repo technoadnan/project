@@ -1,32 +1,47 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bug Bash</title>
+  <script>try{var t=JSON.parse(localStorage.getItem("bugbash:v1:theme"));document.documentElement.dataset.theme=t||"dark"}catch(e){}</script>
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body class="workspace">
   <header class="topbar">
-    <a class="back" href="index.html">← All exercises</a>
-    <h1 id="ex-title">Bug Bash</h1>
-    <span class="pill" id="ex-level"></span>
+    <div class="crumbs">
+      <a href="index.html" id="back"></a>
+      <span class="sep">/</span>
+      <h1 id="ex-title">Bug Bash</h1>
+      <span class="pill" id="ex-level"></span>
+    </div>
     <span class="spacer"></span>
     <span class="py-status" id="py-status">Loading Python…</span>
     <span class="timer" id="timer" title="Time spent on this exercise">0:00</span>
+    <span id="theme"></span>
     <button class="btn small ghost" id="restart">Restart</button>
-    <button class="btn small" id="finish">Finish</button>
+    <button class="btn small primary" id="finish">Finish</button>
   </header>
 
-  <div class="layout">
-    <aside class="pane stages" id="stages"></aside>
+  <div class="layout" id="layout">
+    <aside class="pane side" id="side">
+      <div class="seg" role="tablist">
+        <button role="tab" data-side="task" id="tab-task"></button>
+        <button role="tab" data-side="steps" id="tab-steps"></button>
+      </div>
+      <div class="side-body" id="side-body"></div>
+    </aside>
+    <div class="resizer" data-resize="left" title="Drag to resize"></div>
     <nav class="pane files" id="files" aria-label="Project files"></nav>
-    <section class="main">
+    <div class="resizer files-r" data-resize="files" title="Drag to resize"></div>
+    <section class="main" id="main">
+      <div class="file-strip" id="file-strip"></div>
       <div class="editor-bar">
         <span class="path" id="path"></span>
         <span class="ro hidden" id="readonly"></span>
         <span class="spacer"></span>
         <button class="btn small ghost hidden" id="reset-file">Reset file</button>
+        <button class="btn small go" id="run" disabled></button>
       </div>
       <div class="editor" id="editor">
         <div class="editor-inner">
@@ -37,18 +52,28 @@
           </div>
         </div>
       </div>
-      <div class="output">
-        <div class="output-bar">
-          <button class="btn small green" id="run" disabled>▶ Run tests</button>
-          <span class="kbd">Ctrl/⌘ + Enter</span>
+      <div class="resizer row" data-resize="panel" title="Drag to resize"></div>
+      <div class="panel" id="panel">
+        <div class="panel-tabs">
+          <button class="tab on" data-panel="terminal">Terminal</button>
+          <button class="tab" data-panel="tests">Tests <span class="count" id="tests-count"></span></button>
+          <span class="spacer"></span>
           <span class="summary" id="summary"></span>
         </div>
-        <div class="output-body" id="results">
-          <div class="empty-out">Run the tests to see which ones fail. Reproducing the failure is always step one.</div>
-        </div>
+        <div class="panel-body" id="panel-body"></div>
       </div>
     </section>
   </div>
+
+  <footer class="statusbar">
+    <span>Python 3.12 (in browser)</span>
+    <span id="status-tests">Tests not run</span>
+    <span class="spacer"></span>
+    <span id="cursor">Ln 1, Col 1</span>
+    <span>Spaces: 4</span>
+    <span>UTF-8</span>
+    <span>Python</span>
+  </footer>
 
   <div class="modal-bg hidden" id="modal"></div>
 

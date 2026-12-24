@@ -9,19 +9,34 @@
   "quiz": [
     {
       "q": "How does `invoice` decide where one line item ends and the next begins?",
-      "options": ["A new line every week", "A new line whenever the plan or the price changes from the previous billed day, or there's a gap", "One line per plan change only", "It always makes exactly one line"],
+      "options": [
+        "A new line every week",
+        "A new line whenever the plan or the price changes from the previous billed day, or there's a gap",
+        "One line per plan change only",
+        "It always makes exactly one line"
+      ],
       "answer": 1,
       "explain": "Consecutive days with the same plan and price extend the last line; anything else starts a new one."
     },
     {
       "q": "What does `a * b // c` do with the fractional part of the result?",
-      "options": ["Rounds to the nearest whole number", "Rounds half up", "Throws it away (rounds down)", "Keeps it as a float"],
+      "options": [
+        "Rounds to the nearest whole number",
+        "Rounds half up",
+        "Throws it away (rounds down)",
+        "Keeps it as a float"
+      ],
       "answer": 2,
       "explain": "`//` is floor division, so 66.67 becomes 66. Rounding to the nearest needs something like `(2 * a * b + c) // (2 * c)`."
     },
     {
       "q": "`PriceBook.price_on` filters the prices that are already in effect. What must it then pick?",
-      "options": ["The last one added", "The one with the latest effective date", "The cheapest", "The first one added"],
+      "options": [
+        "The last one added",
+        "The one with the latest effective date",
+        "The cheapest",
+        "The first one added"
+      ],
       "answer": 1,
       "explain": "The docstring says the latest price whose effective date is on or before the day. The class comment warns that entries can arrive in any order."
     }
@@ -38,8 +53,12 @@
       ],
       "explain": "`plan_on` treated the cancellation day itself as cancelled. The service runs through that day, so return `None` only when `day > self.cancelled_on`.",
       "fix": [
-        {"find": "        if self.cancelled_on is not None and day >= self.cancelled_on:", "replace": "        if self.cancelled_on is not None and day > self.cancelled_on:"}
-      ]
+        {
+          "find": "        if self.cancelled_on is not None and day >= self.cancelled_on:",
+          "replace": "        if self.cancelled_on is not None and day > self.cancelled_on:"
+        }
+      ],
+      "pattern": "inclusive boundary"
     },
     {
       "title": "Back-filled prices",
@@ -52,8 +71,12 @@
       ],
       "explain": "`valid[-1]` assumed prices were entered in date order. The history can be back-filled in any order, so pick the latest effective date: `max(valid)[1]` (tuples compare by date first).",
       "fix": [
-        {"find": "        return valid[-1][1]", "replace": "        return max(valid)[1]"}
-      ]
+        {
+          "find": "        return valid[-1][1]",
+          "replace": "        return max(valid)[1]"
+        }
+      ],
+      "pattern": "order assumption"
     },
     {
       "title": "Rounding partial months",
@@ -66,8 +89,32 @@
       ],
       "explain": "Floor division always rounds down, so the customer was under-billed on most partial months. Round half up and stay in integers: `(2 * price * days + days_in_month) // (2 * days_in_month)`. Python's `round()` would round half to *even* instead, which doesn't match the rule.",
       "fix": [
-        {"find": "        line[\"amount\"] = line[\"price\"] * line[\"days\"] // days_in_month", "replace": "        line[\"amount\"] = (2 * line[\"price\"] * line[\"days\"] + days_in_month) // (2 * days_in_month)"}
-      ]
+        {
+          "find": "        line[\"amount\"] = line[\"price\"] * line[\"days\"] // days_in_month",
+          "replace": "        line[\"amount\"] = (2 * line[\"price\"] * line[\"days\"] + days_in_month) // (2 * days_in_month)"
+        }
+      ],
+      "pattern": "rounding"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Produce a monthly invoice for one subscription, prorating plan changes, cancellations and price updates by day.",
+    "rules": [
+      "A plan change takes effect on its day. Service continues through the cancellation day itself.",
+      "The price on a day is the latest price whose effective date is on or before that day. Price history may be entered in any order.",
+      "Consecutive days on the same plan at the same price form one line item.",
+      "A line costs `price * days / days_in_month`, rounded to the nearest cent, half a cent rounded up.",
+      "All money is integer cents."
+    ],
+    "example": {
+      "call": "invoice(Subscription(\"basic\", 2026-04-29), basic=$10.00, 2026, 4)",
+      "result": "one line, 2 days, amount 67   # 66.67 cents"
+    },
+    "files": {
+      "pricing.py": "Plan price history",
+      "subscription.py": "Plan changes, cancellation, plan on a day",
+      "invoice.py": "Day-by-day invoice and proration",
+      "main.py": "Prints a sample invoice (not tested)"
+    }
+  }
 }

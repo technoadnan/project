@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "What unit is `e[\"amount\"]` in, and what unit are the numbers in `policy.py` in?",
-      "options": ["Both dollars", "Both cents", "Amounts are cents; policy limits are dollars", "Amounts are dollars; policy limits are cents"],
+      "options": [
+        "Both dollars",
+        "Both cents",
+        "Amounts are cents; policy limits are dollars",
+        "Amounts are dollars; policy limits are cents"
+      ],
       "answer": 2,
       "explain": "`money.py` stores whole cents, and `policy.py` says its limits are dollars \"as in the handbook\". Every comparison has to convert, as `over_limit` does with `limit * 100`."
     },
     {
       "q": "Why does this code store money as integer cents instead of floats?",
-      "options": ["Integers use less memory", "Binary floats can't hold most decimal fractions exactly, so sums and conversions drift", "JSON can't store floats", "Python floats are limited to 2 decimal places"],
+      "options": [
+        "Integers use less memory",
+        "Binary floats can't hold most decimal fractions exactly, so sums and conversions drift",
+        "JSON can't store floats",
+        "Python floats are limited to 2 decimal places"
+      ],
       "answer": 1,
       "explain": "0.29 in binary floating point is 0.28999..., so cents must be counted exactly as integers or with `Decimal`."
     }
@@ -32,9 +42,16 @@
       ],
       "explain": "`float(\"19.99\") * 100` is 1998.9999999999998 and `int()` truncates it to 1998. Parse with `Decimal`, which is exact for decimal text: `int(Decimal(cleaned) * 100)`.",
       "fix": [
-        {"find": "    return int(float(cleaned) * 100)", "replace": "    return int(Decimal(cleaned) * 100)"},
-        {"find": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n", "replace": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n\nfrom decimal import Decimal\n"}
-      ]
+        {
+          "find": "    return int(float(cleaned) * 100)",
+          "replace": "    return int(Decimal(cleaned) * 100)"
+        },
+        {
+          "find": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n",
+          "replace": "\"\"\"All amounts are kept as whole cents (int) so they add up exactly.\"\"\"\n\nfrom decimal import Decimal\n"
+        }
+      ],
+      "pattern": "float money"
     },
     {
       "title": "Two meals, one day",
@@ -47,8 +64,12 @@
       ],
       "explain": "`totals[key] = e[\"amount\"]` replaced the running total, so only the last expense of the day counted. Add to it instead: `totals[key] = totals.get(key, 0) + e[\"amount\"]`.",
       "fix": [
-        {"find": "        totals[key] = e[\"amount\"]", "replace": "        totals[key] = totals.get(key, 0) + e[\"amount\"]"}
-      ]
+        {
+          "find": "        totals[key] = e[\"amount\"]",
+          "replace": "        totals[key] = totals.get(key, 0) + e[\"amount\"]"
+        }
+      ],
+      "pattern": "overwrite vs accumulate"
     },
     {
       "title": "Routed too high",
@@ -61,8 +82,33 @@
       ],
       "explain": "`approver` compared a total in cents (6000) with limits in dollars (500, 5000), so almost every report went straight past the manager. Convert as the other checks do: `if total_cents <= limit * 100`.",
       "fix": [
-        {"find": "        if total_cents <= limit:", "replace": "        if total_cents <= limit * 100:"}
-      ]
+        {
+          "find": "        if total_cents <= limit:",
+          "replace": "        if total_cents <= limit * 100:"
+        }
+      ],
+      "pattern": "unit mismatch"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Check an expense report against the travel policy, then send it back to the employee or on to the right approver.",
+    "rules": [
+      "Amounts are typed like `19.99`, `$1,200` and stored as whole cents: every cent must survive.",
+      "Policy numbers in `policy.py` are in dollars; stored amounts are in cents.",
+      "Daily limits apply to the total per category per calendar day (meals $75, lodging $250, supplies $100, travel unlimited).",
+      "Any single expense over $25 needs a receipt.",
+      "A report with any problem goes back to the `employee`. Otherwise: total up to $500 goes to a `manager`, up to $5,000 to a `director`, more to the `vp`."
+    ],
+    "example": {
+      "call": "review([(\"2026-03-02\", \"supplies\", \"$60.00\", True)])",
+      "result": "{\"total\": 6000, \"problems\": [], \"route_to\": \"manager\"}"
+    },
+    "files": {
+      "money.py": "Parses and formats amounts",
+      "policy.py": "The handbook limits, in dollars",
+      "checks.py": "Daily limits, receipts and approver",
+      "report.py": "Puts the checks together into a review",
+      "main.py": "Prints a sample review (not tested)"
+    }
+  }
 }

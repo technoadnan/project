@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "Where does a raw guess typed by the player get lower-cased and trimmed?",
-      "options": ["In `main.py` before calling `guess`", "In `Game.guess`, through `normalize` from `rules.py`", "In `load_words`", "Nowhere: guesses must already be clean"],
+      "options": [
+        "In `main.py` before calling `guess`",
+        "In `Game.guess`, through `normalize` from `rules.py`",
+        "In `load_words`",
+        "Nowhere: guesses must already be clean"
+      ],
       "answer": 1,
       "explain": "`Game.guess` calls `normalize(text)` before checking the word list, so `\" CRANE \"` is accepted."
     },
     {
       "q": "In `score_guess`, why are greens worked out in a separate first pass?",
-      "options": ["For speed", "So a letter that is green can't also be counted as yellow somewhere else", "Because `zip` can't be used twice", "To sort the result"],
+      "options": [
+        "For speed",
+        "So a letter that is green can't also be counted as yellow somewhere else",
+        "Because `zip` can't be used twice",
+        "To sort the result"
+      ],
       "answer": 1,
       "explain": "Only letters of the secret that were not matched exactly may be used for yellows, so the exact matches must be known first."
     }
@@ -32,8 +42,12 @@
       ],
       "explain": "The yellow pass checked only whether the letter was in `unmatched`, so every copy of a repeated guess letter turned yellow. The count has to be used up: `if unmatched.get(g, 0) > 0: ... unmatched[g] -= 1`.",
       "fix": [
-        {"find": "        if g in unmatched:\n            result[i] = \"yellow\"\n", "replace": "        if unmatched.get(g, 0) > 0:\n            result[i] = \"yellow\"\n            unmatched[g] -= 1\n"}
-      ]
+        {
+          "find": "        if g in unmatched:\n            result[i] = \"yellow\"\n",
+          "replace": "        if unmatched.get(g, 0) > 0:\n            result[i] = \"yellow\"\n            unmatched[g] -= 1\n"
+        }
+      ],
+      "pattern": "counting"
     },
     {
       "title": "One guess too many",
@@ -46,8 +60,32 @@
       ],
       "explain": "`len(self.guesses) > self.max_guesses` only becomes true after seven guesses. Use `>=`.",
       "fix": [
-        {"find": "len(self.guesses) > self.max_guesses", "replace": "len(self.guesses) >= self.max_guesses"}
-      ]
+        {
+          "find": "len(self.guesses) > self.max_guesses",
+          "replace": "len(self.guesses) >= self.max_guesses"
+        }
+      ],
+      "pattern": "boundary"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Score guesses in a five-letter word game. `score_guess(secret, guess)` colours every letter of a guess, and `Game` gives the player six tries to find the secret word.",
+    "rules": [
+      "A word is exactly 5 ASCII letters. Input is trimmed and lower-cased first.",
+      "`green`: right letter in the right spot. `yellow`: the letter is in the secret, but somewhere else. `gray`: not in the secret.",
+      "Greens are found first. A letter can be yellow only as many times as it is still unmatched in the secret; the rest are gray, left to right.",
+      "A guess must be in the word list, or `guess()` raises `ValueError` and nothing is recorded.",
+      "The game is over once the secret is guessed or after `max_guesses` (6) guesses. Guessing after that raises `ValueError`."
+    ],
+    "example": {
+      "call": "score_guess(\"steal\", \"sells\")",
+      "result": "[\"green\", \"yellow\", \"yellow\", \"gray\", \"gray\"]"
+    },
+    "files": {
+      "rules.py": "Word checks and the colouring rules",
+      "words.py": "Builds the word list from a file",
+      "game.py": "One round: guesses, win, game over",
+      "main.py": "Command-line front end (not tested)"
+    }
+  }
 }

@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "`Party` is a `@dataclass`. When are two `Party` objects `==` to each other?",
-      "options": ["Only when they are the same object", "When all their fields (name, size, vip) are equal", "When their names are equal", "Never: dataclasses don't define `==`"],
+      "options": [
+        "Only when they are the same object",
+        "When all their fields (name, size, vip) are equal",
+        "When their names are equal",
+        "Never: dataclasses don't define `==`"
+      ],
       "answer": 1,
       "explain": "A dataclass generates `__eq__` that compares fields, so two separate Smith parties of 2 are `==` but not `is`. To tell them apart you need `is` (identity)."
     },
     {
       "q": "Why does `in_order` sort on `not p.vip`?",
-      "options": ["VIPs sort to the end", "`False` sorts before `True`, so VIPs (`not vip` is `False`) come first", "It removes non-VIPs", "It sorts parties by name"],
+      "options": [
+        "VIPs sort to the end",
+        "`False` sorts before `True`, so VIPs (`not vip` is `False`) come first",
+        "It removes non-VIPs",
+        "It sorts parties by name"
+      ],
       "answer": 1,
       "explain": "`False < True`, and `sorted` is stable, so VIPs come first and each group keeps its arrival order."
     }
@@ -32,8 +42,12 @@
       ],
       "explain": "`best_table` filtered the tables correctly but returned the first one by number. Choose the smallest instead, breaking ties by number: `min(fits, key=lambda t: (t.seats, t.number))`.",
       "fix": [
-        {"find": "        return fits[0] if fits else None", "replace": "        return min(fits, key=lambda t: (t.seats, t.number)) if fits else None"}
-      ]
+        {
+          "find": "        return fits[0] if fits else None",
+          "replace": "        return min(fits, key=lambda t: (t.seats, t.number)) if fits else None"
+        }
+      ],
+      "pattern": "first-fit vs best-fit"
     },
     {
       "title": "Stuck behind a big party",
@@ -46,8 +60,12 @@
       ],
       "explain": "`return None` inside the loop gave up as soon as the party at the front didn't fit, so the loop never got past the first party. Use `continue`; the `return None` after the loop handles the case where nobody fits.",
       "fix": [
-        {"find": "            if table is None:\n                return None\n", "replace": "            if table is None:\n                continue\n"}
-      ]
+        {
+          "find": "            if table is None:\n                return None\n",
+          "replace": "            if table is None:\n                continue\n"
+        }
+      ],
+      "pattern": "early return"
     },
     {
       "title": "Two Smiths",
@@ -60,8 +78,32 @@
       ],
       "explain": "`remove` dropped every party with a matching name. Even `list.remove(party)` would be wrong, because it compares with `==` and two Smiths of the same size are equal dataclasses. Keep everyone who isn't this exact object: `[p for p in self._parties if p is not party]`.",
       "fix": [
-        {"find": "        self._parties = [p for p in self._parties if p.name != party.name]", "replace": "        self._parties = [p for p in self._parties if p is not party]"}
-      ]
+        {
+          "find": "        self._parties = [p for p in self._parties if p.name != party.name]",
+          "replace": "        self._parties = [p for p in self._parties if p is not party]"
+        }
+      ],
+      "pattern": "identity vs equality"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Run a restaurant's host stand: keep a waitlist and seat parties as tables free up.",
+    "rules": [
+      "VIP parties wait ahead of everyone else; within each group, earlier arrivals come first.",
+      "Seat the first party in line that fits a free table. If the front party doesn't fit yet, they keep their place and a later party that fits is seated.",
+      "A party gets the free table with the fewest seats that still fits; on a tie, the lowest table number.",
+      "Two parties may share a name and size and are still different parties.",
+      "`leave(n)` frees table `n`; freeing a table that is already free raises `ValueError`."
+    ],
+    "example": {
+      "call": "tables 8-top #1, 4-top #2, 4-top #3; party of 3 arrives",
+      "result": "seated at table 2"
+    },
+    "files": {
+      "models.py": "Party and Table dataclasses",
+      "waitlist.py": "The ordered waitlist",
+      "host.py": "Choosing tables and seating parties",
+      "main.py": "A short demo evening (not tested)"
+    }
+  }
 }
