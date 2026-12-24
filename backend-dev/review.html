@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review · Backend Dev</title>
+<meta name="description" content="Flashcards from the end-of-lesson questions of every Backend Dev lesson. Reveal, grade yourself, and missed cards come back first.">
+<script>try{var t=localStorage.getItem("bd-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234a42d0'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3EBE%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body data-page="review">
+<a class="skip" href="#main">Skip to content</a>
+<div class="bd-app">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="bd-scrim" data-close-nav></div>
+<div class="bd-page">
+<header class="topbar">
+  <button class="icon-btn menu-btn" type="button" data-open-nav aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <nav class="crumbs" aria-label="Breadcrumb"></nav>
+  <span class="spacer"></span>
+  <button class="finder" type="button" data-open-search aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd>⌘K</kbd></button>
+  <div class="tb-actions"></div>
+  <span class="progress-mini"><i></i></span>
+</header>
+<main class="wrap" id="main">
+  <div class="review">
+    <div class="eyebrow"><span class="pill">Review</span><span>120 questions · self-graded</span></div>
+    <h1>Test what stuck.</h1>
+    <p class="lead">Questions from the end of every lesson. Answer in your head, reveal, then grade yourself honestly. Cards you missed come back first.</p>
+    <div class="rv-tools">
+      <select id="rv-mode" aria-label="Order"><option value="smart">Smart: missed and new first</option><option value="shuffle">Shuffle</option><option value="order">Course order</option></select>
+      <select id="rv-lesson" aria-label="Lesson"><option value="">All lessons</option></select>
+      <select id="rv-size" aria-label="Round size"><option value="10">10 cards</option><option value="20">20 cards</option><option value="0">All cards</option></select>
+    </div>
+    <div class="rv-stats" id="rv-stats"></div>
+    <section class="flash" id="deck" aria-live="polite"></section>
+  </div>
+</main>
+</div>
+</div>
+<script src="assets/lessons.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/content.js"></script>
+<script src="assets/ui.js"></script>
+</body>
+</html>
