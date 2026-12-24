@@ -14,7 +14,7 @@ const indent = l => l.match(/^ */)[0].length;
 function owners(lines) {
   const open = [];
   return lines.map((l, i) => {
-    if (!l.trim()) return [];
+    if (!l.trim()) return open.slice(0, Math.floor(l.length / 4));
     const d = Math.min(open.length, Math.floor(indent(l) / 4)); open.length = d;
     const mine = open.slice(); if (/:\s*$/.test(l)) open[d] = i; return mine;
   });
@@ -239,16 +239,27 @@ export class Player {
   write() {
     this.frames = null; this.ro.disconnect(); this.key = null;
     const id = this.item.id, saved = store.get(id).code, body = $(".p-body", this.root); body.onclick = null;
-    body.innerHTML = `<div class="wr"><div class="ed"><label class="sr" for="code-${id}">Your code</label><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea>
+    body.innerHTML = `<div class="wr"><div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
       <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see>Watch my code</button><button class="btn quiet" data-reset>Start over</button></p></div>
       <aside><p class="msg" role="status">Python. ${esc(this.item.run)} should give ${esc(show(this.item.out))}.</p><ol class="tests"></ol></aside></div>`;
     const ta = $("textarea", body), msg = $(".msg", body), list = $(".tests", body);
     ta.value = saved || this.starter();
-    const size = () => { ta.style.height = "auto"; ta.style.height = Math.max(300, ta.scrollHeight + 4) + "px"; };
+    // The same painted code as in Watch, with an invisible text field exactly on top of it.
+    const ink = $(".type .code", body); let own = [];
+    const mark = () => {
+      const before = ta.value.slice(0, ta.selectionDirection === "backward" ? ta.selectionStart : ta.selectionEnd).split("\n"), n = before.length - 1, chain = new Set(own[n]);
+      if (before[n].length < 8) $(".type", body).scrollLeft = 0;                                           // back at the start of a line: show the numbers again
+      $$("li", ink).forEach((x, k) => x.classList.toggle("on", k === n)); $$("b", ink).forEach(b => b.classList.toggle("on", chain.has(+b.dataset.h)));
+    };
+    const draw = () => { const L = ta.value.split("\n"); own = owners(L); ink.innerHTML = codeHTML(L); mark(); };
     const put = (t, a, b = a) => { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, "end"); if (a !== undefined) ta.setSelectionRange(a, b); ta.dispatchEvent(new Event("input")); };
-    size(); let esced = false;
-    ta.oninput = () => { size(); store.set(id, { code: ta.value }, true); };
+    draw(); let esced = false; ["keyup", "click", "select", "focus"].forEach(t => ta.addEventListener(t, mark));
+    ta.oninput = () => {
+      if (ta.value.includes("\t")) { const s = ta.selectionStart, n = ta.value.slice(0, s).split("\t").length - 1; ta.value = ta.value.replace(/\t/g, "    "); ta.setSelectionRange(s + n * 3, s + n * 3); }          // pasted tabs
+      draw(); store.set(id, { code: ta.value }, true);
+    };
     ta.onkeydown = e => {
+      requestAnimationFrame(mark);
       const s = ta.selectionStart, v = ta.value, from = v.lastIndexOf("\n", s - 1) + 1, line = v.slice(from, s);
       if (e.key === "Escape") { esced = true; return; }
       if (e.key === "Tab" && !esced) { e.preventDefault(); if (e.shiftKey) { if (v.slice(from, from + 4) === "    ") { ta.setSelectionRange(from, from + 4); put("", Math.max(from, s - 4)); } } else put("    "); }

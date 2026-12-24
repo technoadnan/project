@@ -125,18 +125,31 @@ const SIZES = [["n ≤ 20", "2ⁿ", "Try everything", ["backtracking", "bit-mani
 export function patterns(el) {
   const all = D.items.filter(i => i.kind === "problem"), G = guesses();
   el.innerHTML = `<section class="wrap"><header class="head"><h1>Patterns</h1><p>${all.filter(solved).length} of ${all.length} problems solved. The grey lines are what the question will say.</p></header>
-    ${Object.entries(FAMILY).map(([k, f]) => `<section class="fam"><h2>${f.name}</h2><ul class="cards" style="--n:${{ 7: 4, 5: 3 }[D.patterns().filter(p => p.family === k).length] || D.patterns().filter(p => p.family === k).length}">${D.patterns().filter(p => p.family === k).map(p => { const m = D.of(p.id, "problem"), n = m.filter(solved).length, s = G[p.id];
-      return `<li><a href="${D.href(p)}" style="--c:${f.c}"><b>${esc(p.name)}</b><span class="sig">${p.when.slice(0, 3).map(w => `<span>${rich(w)}</span>`).join("")}</span><span class="tally"><span class="bar" style="--p:${n / m.length * 100}%"></span>${n}/${m.length}${s ? `<span class="ok">${svg("check", 13)}${s[0]}</span><span class="no">${svg("close", 13)}${s[1]}</span>` : ""}</span></a></li>`; }).join("")}</ul></section>`).join("")}
+    ${Object.entries(FAMILY).map(([k, f]) => `<section class="fam"><h2>${f.name}</h2><ul class="cards" style="--n:${{ 7: 4, 5: 3 }[D.patterns().filter(p => p.family === k).length] || D.patterns().filter(p => p.family === k).length}">${D.patterns().filter(p => p.family === k).map((p, n0, a) => { const m = D.of(p.id, "problem"), n = m.filter(solved).length, s = G[p.id];
+      return `<li><a href="${D.href(p)}" style="--c:${f.c};--i:${a.length > 1 ? n0 / (a.length - 1) : 0}"><b>${esc(p.name)}</b><span class="sig">${p.when.slice(0, 3).map(w => `<span>${rich(w)}</span>`).join("")}</span><span class="tally"><span class="bar" style="--p:${n / m.length * 100}%"></span>${n}/${m.length}${s ? `<span class="ok">${svg("check", 13)}${s[0]}</span><span class="no">${svg("close", 13)}${s[1]}</span>` : ""}</span></a></li>`; }).join("")}</ul></section>`).join("")}
     <section class="fam"><h2>What the size of n tells you</h2><p class="lead">The limits in the question give away how fast you must be. About 100 million simple steps fit into a second.</p><div class="sizes">${SIZES.map(([n, t, w, p]) => `<div><b>${n}</b><span class="t">${t}</span><span>${w}</span><span class="tags">${p.map(x => A(D.by.get(x))).join("")}</span></div>`).join("")}</div></section></section>`;
 }
 
 /* ---------- shared bits ---------- */
-/** The explorer on the left: every pattern as a folder, the open one unfolded. */
+/** The explorer on the left: every pattern is a folder. The one you are in opens by itself; the arrow folds any of them, and the whole list can be put away. */
+const LIST = "pattern-map:list", byHand = new Set(); let folded = null, wasIn = null;
 function shell(el, i, html) {
+  if (wasIn !== i.pat) { wasIn = i.pat; folded = null; }
+  const isOpen = p => byHand.has(p) || (p === i.pat && folded !== p);
+  const flip = p => { if (isOpen(p)) { byHand.delete(p); if (p === i.pat) folded = p; } else if (p === i.pat) folded = null; else byHand.add(p); };
   const file = o => `<a href="${D.href(o)}" class="f${o === i ? " on" : ""}">${svg(o.kind === "drill" ? "star" : "file", 16)}<span>${esc(o.name)}</span>${solved(o) ? `<i class="ok">${svg("check", 13)}</i>` : ""}</a>`;
-  const tree = () => Object.entries(FAMILY).map(([k, f]) => `<p>${f.name}</p>` + D.patterns().filter(p => p.family === k).map(p => { const open = p.id === i.pat; return `<a href="${D.href(p)}" class="d${open ? " open" : ""}${p === i ? " on" : ""}">${svg("next", 14)}${svg("folder", 16)}<span>${esc(p.name)}</span></a>${open ? `<div>${D.of(p.id, "problem").map(file).join("")}${D.of(p.id, "drill").map(file).join("")}</div>` : ""}`; }).join("")).join("");
-  el.innerHTML = `<div class="study"><nav class="explorer" aria-label="All patterns"></nav><article class="wrap">${html}</article></div>`;
-  const ex = $(".explorer", el), draw = () => (ex.innerHTML = tree()); draw(); const on = $(".on", ex); if (on) ex.scrollTop = Math.max(0, on.offsetTop - ex.clientHeight / 3);
+  const tree = () => Object.entries(FAMILY).map(([k, f]) => `<p>${f.name}</p>` + D.patterns().filter(p => p.family === k).map(p => { const open = isOpen(p.id); return `<div class="d${open ? " open" : ""}${p === i ? " on" : ""}"><button data-fold="${p.id}" aria-expanded="${open}" aria-label="Problems in ${esc(p.name)}">${svg("next", 14)}</button><a href="${D.href(p)}">${svg("folder", 16)}<span>${esc(p.name)}</span></a></div><div class="in"><div>${D.of(p.id, "problem").map(file).join("")}${D.of(p.id, "drill").map(file).join("")}</div></div>`; }).join("")).join("");
+  el.innerHTML = `<div class="study"><nav class="explorer" aria-label="All patterns"><div class="ex-top"><b>All patterns</b><button class="ib" data-all aria-label="Fold all" title="Fold all">${svg("fold", 17)}</button><button class="ib" data-side>${svg("side", 18)}</button></div><div class="tree"></div></nav><article class="wrap">${html}</article></div>`;
+  const nav = $(".explorer", el), ex = $(".tree", nav), draw = () => (ex.innerHTML = tree()); draw(); const on = $(".on", ex); if (on) ex.scrollTop = Math.max(0, on.offsetTop - ex.clientHeight / 3);
+  const show = () => $$(".d", ex).forEach(d => { const b = $("button", d), o = isOpen(b.dataset.fold); d.classList.toggle("open", o); b.setAttribute("aria-expanded", o); });
+  const side = $("[data-side]", nav), away = hide => { $(".study", el).classList.toggle("slim", hide); const t = hide ? "Show the list" : "Hide the list"; side.title = t; side.setAttribute("aria-label", t); side.setAttribute("aria-expanded", !hide); };
+  let hide = false; try { hide = localStorage.getItem(LIST) === "off"; } catch { /* private mode */ } away(hide);
+  nav.onclick = e => {
+    const b = e.target.closest("[data-fold]"), here = e.target.closest(".d.on a");
+    if (b || here) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); flip(b ? b.dataset.fold : i.pat); show(); }                // on its own page, the name folds too
+    if (e.target.closest("[data-all]")) { byHand.clear(); folded = i.pat; show(); }
+    if (e.target.closest("[data-side]")) { away(hide = !hide); try { localStorage.setItem(LIST, hide ? "off" : "on"); } catch { /* private mode */ } }
+  };
   return store.on(() => { const y = ex.scrollTop; draw(); ex.scrollTop = y; });
 }
 const crumbs = i => { const p = D.by.get(i.pat); return `<p class="crumbs"><a href="#patterns">${fam(i).name}</a>${svg("next", 14)}${i === p ? esc(p.name) : A(p) + svg("next", 14) + (i.kind === "drill" ? "Original problem" : esc(i.name))}</p>`; };
@@ -211,7 +224,7 @@ export function pattern(el, i, part) {
 
 /* ---------- one problem ---------- */
 const table = v => v.replace(/\], (?=\[|\d+:)/g, "],\n ");           // a grid or a map reads better with one row per line
-const asked = i => { const f = i.full, out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; }; return `<section class="card asked"><div><h2>The question</h2>${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3>Return</h3><p>${rich(f.give)}</p><h3>Limits</h3><ul>${f.limits.map(t => `<li>${rich(t)}</li>`).join("")}</ul></div>
+const asked = i => { const f = i.full, out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; }; return `<section class="card glow asked"><div><h2>The question</h2>${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3>Return</h3><p>${rich(f.give)}</p><h3>Limits</h3><ul>${f.limits.map(t => `<li>${rich(t)}</li>`).join("")}</ul></div>
   <div class="exs">${f.ex.map((e, n) => `<div class="exa"><h3>Example ${n + 1}</h3><dl>${e.in.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${paintCode(k === "grid" || v[0] === "{" ? table(v) : v)}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out(e))}</dd></dl><p>${rich(e.why)}</p></div>`).join("")}</div></section>`; };
 export function problem(el, i) {
   const n = i.lc?.split(" ")[0], u = D.url(i), sib = D.of(i.pat, "problem"), at = sib.indexOf(i), nx = sib[at + 1];
