@@ -10,10 +10,18 @@
     return;
   }
 
+  const PY_ICON = '<svg class="py" viewBox="0 0 16 16" aria-hidden="true"><path d="M7.9 1C4.4 1 4.6 2.5 4.6 2.5v1.6h3.4v.5H3.3S1 4.3 1 7.9s2 3.4 2 3.4h1.2V9.6s-.1-2 2-2h3.4s1.9 0 1.9-1.9V3S11.8 1 7.9 1Zm-1.9 1.1a.6.6 0 1 1 0 1.2.6.6 0 0 1 0-1.2Z" fill="#4b8bbe"/><path d="M8.1 15c3.5 0 3.3-1.5 3.3-1.5v-1.6H8v-.5h4.7S15 11.7 15 8.1s-2-3.4-2-3.4h-1.2v1.7s.1 2-2 2H6.4s-1.9 0-1.9 1.9V13S4.2 15 8.1 15Zm1.9-1.1a.6.6 0 1 1 0-1.2.6.6 0 0 1 0 1.2Z" fill="#ffd43b"/></svg>';
+  const FOLDER_ICON = '<svg class="fo" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.2l1.5 1.6H13a1.5 1.5 0 0 1 1.5 1.5v6.9A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12Z" fill="currentColor"/></svg>';
+  const ACT = {
+    side: { label: "Question", icon: ICONS.book },
+    files: { label: "Explorer (Ctrl+B)", icon: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7Z"/><path d="M15 3v4h4"/><path d="M4 7v13a1 1 0 0 0 1 1h10"/></svg>' },
+    panel: { label: "Test results (Ctrl+J)", icon: '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></svg>' },
+  };
+
   const BUG_TESTS = new Map(ex.bugs.map((b, i) => [b.test, i]));
   const TEST_FILES = Object.keys(ex.files).filter((p) => p.startsWith("tests/")).sort();
-  /* Every test in the suite, found by reading the test files, so the Tests
-   * tab can list them before the first run. */
+  /* Every test in the suite, read from the test files, so they can be
+   * listed before the first run. */
   const ALL_TESTS = TEST_FILES.flatMap((file) =>
     ex.files[file].split("\n").map((l, i) => {
       const m = l.match(/^def (test_\w+)\(/);
@@ -23,9 +31,15 @@
   /* ------------------------------------------------------------------ state */
   function freshState() {
     return { edits: {}, quiz: {}, stage1Done: false, hints: {}, passing: {}, elapsedMs: 0, runs: 0,
-      activeBug: 0, openFile: ex.entry, openStage: 1, celebrated: false, side: "task", panel: "terminal" };
+      activeBug: 0, openFile: ex.entry, tabs: [ex.entry], openStage: 1, celebrated: false,
+      side: "task", panel: "results", folded: {}, open: { side: true, files: true, panel: true }, collapsedTests: {} };
   }
   let state = Object.assign(freshState(), load("state:" + slug, {}));
+  if (!state.tabs || !state.tabs.length) state.tabs = state.openFile ? [state.openFile] : [];
+  state.tabs = state.tabs.filter((p) => p in ex.files);
+  if (state.openFile && !(state.openFile in ex.files)) state.openFile = state.tabs[0] || null;
+  if (state.panel === "tests") state.panel = "results";
+  state.open = Object.assign({ side: true, files: true, panel: true }, state.open);
   let lastResults = null;
   let lastSecs = null;
   let termNote = null;   // message shown in the terminal instead of results
@@ -46,6 +60,8 @@
   $("theme").innerHTML = themeToggleHtml();
   applyTheme(document.documentElement.dataset.theme);
   $("run").innerHTML = `${ICONS.play}Run tests`;
+  $("side-title").innerHTML = `${FOLDER_ICON}Question`;
+  $("files-title").innerHTML = `Explorer`;
 
   /* ----------------------------------------------------------------- runner */
   const runner = {
@@ -64,6 +80,7 @@
         } else if (msg.type === "fatal") {
           setPyStatus("Python failed to load", "error");
           termNote = `<span class="bad">Couldn't load Pyodide: ${escapeHtml(msg.message)}</span>\nCheck your connection and reload the page.`;
+          state.panel = "terminal";
           renderPanel();
         } else if (msg.type === "result" && this.pending && msg.id === this.pending.id) {
           const { resolve, timer } = this.pending;
@@ -95,6 +112,120 @@
     el.className = "py-status " + cls;
   }
 
+  /* ---------------------------------------------------------- pane layout */
+  const ide = $("ide");
+  const mainEl = $("main");
+  const DEFAULTS = { left: 380, files: 230, panel: 0 };
+  const sizes = Object.assign({}, DEFAULTS, load("layout", {}));
+  // Below these widths a pane opens as a drawer over the editor instead of
+  // taking a column, so the code always keeps its room.
+  const filesDrawer = () => window.innerWidth < 1000;
+  const sideDrawer = () => window.innerWidth < 760;
+  let drawer = null;   // "side" | "files" | null, only used on narrow screens
+
+  function shown(which) {
+    if (which === "side" && sideDrawer()) return drawer === "side";
+    if (which === "files" && filesDrawer()) return drawer === "files";
+    return state.open[which];
+  }
+
+  function layout() {
+    const cols = ["48px"];
+    for (const [which, key] of [["side", "left"], ["files", "files"]]) {
+      const isDrawer = which === "side" ? sideDrawer() : filesDrawer();
+      const vis = shown(which);
+      $(which).classList.toggle("hidden", !vis);
+      $(which).classList.toggle("overlay", vis && isDrawer);
+      const handle = document.querySelector(`[data-resize="${key}"]`);
+      handle.classList.toggle("hidden", !vis || isDrawer);
+      if (vis && !isDrawer) cols.push(`${sizes[key]}px`, "4px");
+    }
+    cols.push("minmax(0, 1fr)");
+    // Hidden grid items still need a column each, so drop them from the flow.
+    ide.style.gridTemplateColumns = cols.join(" ");
+    $("panel").classList.toggle("hidden", !state.open.panel);
+    document.querySelector('[data-resize="panel"]').classList.toggle("hidden", !state.open.panel);
+    if (sizes.panel) mainEl.style.setProperty("--panel-h", sizes.panel + "px");
+    else mainEl.style.removeProperty("--panel-h");
+
+    $("activity").innerHTML = ["side", "files", "panel"].map((k) => {
+      const on = shown(k);
+      return `<button class="act ${on ? "on" : ""}" data-toggle="${k}" title="${ACT[k].label}" aria-label="${ACT[k].label}" aria-pressed="${on}">
+        ${ACT[k].icon}${k === "panel" && lastResults ? failBadge() : ""}</button>`;
+    }).join("");
+  }
+
+  function failBadge() {
+    const failed = lastResults.filter((r) => r.status !== "passed").length;
+    return failed ? `<span class="act-badge">${failed}</span>` : "";
+  }
+
+  function toggle(which, force) {
+    if ((which === "side" && sideDrawer()) || (which === "files" && filesDrawer())) {
+      const open = force === undefined ? drawer !== which : force;
+      drawer = open ? which : drawer === which ? null : drawer;
+    } else {
+      state.open[which] = force === undefined ? !state.open[which] : force;
+      persist();
+    }
+    layout();
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-toggle]");
+    if (t) toggle(t.dataset.toggle);
+  });
+  window.addEventListener("resize", layout);
+
+  document.querySelectorAll("[data-resize]").forEach((handle) => {
+    handle.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("drag");
+      document.body.classList.add("resizing");
+      const which = handle.dataset.resize;
+      const startX = e.clientX, startY = e.clientY;
+      const start = which === "panel" ? $("panel").getBoundingClientRect().height : sizes[which];
+      let collapse = false;
+      const move = (ev) => {
+        if (which === "panel") {
+          const want = start - (ev.clientY - startY);
+          collapse = want < 60;
+          const max = mainEl.getBoundingClientRect().height - 120;
+          sizes.panel = Math.round(Math.min(max, Math.max(80, want)));
+        } else {
+          const want = start + ev.clientX - startX;
+          collapse = want < 110;
+          const max = which === "left" ? window.innerWidth * 0.55 : 420;
+          sizes[which] = Math.round(Math.min(max, Math.max(which === "left" ? 240 : 150, want)));
+        }
+        handle.classList.toggle("collapse", collapse);
+        layout();
+      };
+      const up = () => {
+        handle.classList.remove("drag", "collapse");
+        document.body.classList.remove("resizing");
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", up);
+        if (collapse) {
+          // Dragged past the edge: close the pane, VS Code style.
+          sizes[which] = DEFAULTS[which];
+          toggle(which === "left" ? "side" : which, false);
+        }
+        save("layout", sizes);
+        layout();
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", up);
+    });
+    handle.addEventListener("dblclick", () => {
+      const which = handle.dataset.resize;
+      sizes[which] = DEFAULTS[which];
+      save("layout", sizes);
+      layout();
+    });
+  });
+
   /* ----------------------------------------------------------------- editor */
   const textarea = $("source");
   const highlight = $("highlight");
@@ -103,11 +234,22 @@
 
   function renderEditor() {
     const path = state.openFile;
+    const empty = !path;
+    editorBox.classList.toggle("hidden", empty);
+    $("breadcrumbs").classList.toggle("hidden", empty);
+    $("editor-empty").classList.toggle("hidden", !empty);
+    renderTabs();
+    if (empty) {
+      $("editor-empty").innerHTML = `<div><div class="big-logo">${ICONS.bug}</div>
+        <p>No file open.</p><p class="muted">Pick a file in the Explorer${state.open.files ? "" : ` (<a href="#" data-toggle="files">open it</a>)`}, or open a failing test from the Test results.</p></div>`;
+      return;
+    }
     const text = currentFiles()[path];
     if (textarea.value !== text) textarea.value = text;
     textarea.readOnly = isReadOnly(path);
     paintCode();
-    $("path").textContent = path;
+    $("path").innerHTML = path.split("/").map((seg, i, all) =>
+      i === all.length - 1 ? `<b>${PY_ICON}${escapeHtml(seg)}</b>` : `${escapeHtml(seg)}<span class="bc-sep">›</span>`).join("");
     const ro = $("readonly");
     if (isLocked(path)) {
       ro.innerHTML = ICONS.lock + " Tests are read-only";
@@ -120,6 +262,39 @@
     }
     $("reset-file").classList.toggle("hidden", !(path in state.edits));
     updateCursor();
+  }
+
+  function renderTabs() {
+    $("ed-tabs").innerHTML = state.tabs.map((p) => `
+      <div class="ed-tab ${p === state.openFile ? "on" : ""} ${isLocked(p) ? "locked" : ""}" role="tab" data-tab="${escapeHtml(p)}" title="${escapeHtml(p)}">
+        ${PY_ICON}<span class="nm">${escapeHtml(p.split("/").pop())}</span>
+        ${p in state.edits ? '<span class="mod" title="Edited">●</span>' : ""}
+        <button class="x" data-close="${escapeHtml(p)}" aria-label="Close ${escapeHtml(p)}">×</button>
+      </div>`).join("");
+  }
+
+  $("ed-tabs").addEventListener("click", (e) => {
+    const x = e.target.closest("[data-close]");
+    if (x) {
+      e.stopPropagation();
+      return closeTab(x.dataset.close);
+    }
+    const t = e.target.closest("[data-tab]");
+    if (t) openFile(t.dataset.tab);
+  });
+  $("ed-tabs").addEventListener("auxclick", (e) => {
+    const t = e.target.closest("[data-tab]");
+    if (t && e.button === 1) closeTab(t.dataset.tab);
+  });
+
+  function closeTab(path) {
+    const i = state.tabs.indexOf(path);
+    if (i < 0) return;
+    state.tabs.splice(i, 1);
+    if (state.openFile === path) state.openFile = state.tabs[Math.min(i, state.tabs.length - 1)] || null;
+    persist();
+    renderEditor();
+    renderFiles();
   }
 
   function paintCode() {
@@ -146,17 +321,13 @@
     paintCode();
     persist();
     renderFiles();
+    renderTabs();
     $("reset-file").classList.toggle("hidden", !(path in state.edits));
   }
 
   textarea.addEventListener("input", onEdit);
   ["keyup", "click", "select", "focus"].forEach((ev) => textarea.addEventListener(ev, updateCursor));
   textarea.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      runTests();
-      return;
-    }
     if (textarea.readOnly) return;
     const { selectionStart: s, selectionEnd: end, value } = textarea;
     if (e.key === "Tab") {
@@ -172,7 +343,7 @@
       } else {
         document.execCommand("insertText", false, "    ");
       }
-    } else if (e.key === "Enter" && !e.shiftKey && s === end) {
+    } else if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && s === end) {
       e.preventDefault();
       const lineStart = value.lastIndexOf("\n", s - 1) + 1;
       const line = value.slice(lineStart, s);
@@ -182,7 +353,15 @@
     }
   });
 
+  mainEl.addEventListener("pointerdown", () => {
+    if (drawer) {
+      drawer = null;
+      layout();
+    }
+  });
+
   function openFile(path, line) {
+    if (!state.tabs.includes(path)) state.tabs.push(path);
     state.openFile = path;
     persist();
     renderEditor();
@@ -200,6 +379,8 @@
     } else {
       editorBox.scrollTop = 0;
     }
+    const tab = document.querySelector(`.ed-tab.on`);
+    if (tab) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   $("reset-file").addEventListener("click", () => {
@@ -210,7 +391,7 @@
     renderFiles();
   });
 
-  /* -------------------------------------------------------------- file tree */
+  /* --------------------------------------------------------------- explorer */
   function renderFiles() {
     const paths = Object.keys(ex.files);
     const folders = {};
@@ -221,32 +402,40 @@
       else top.push(p);
     }
     const badge = (p) => isLocked(p) ? `<span class="lock" title="Read-only">${ICONS.lock}</span>`
-      : p in state.edits ? '<span class="dot" title="Edited"></span>' : "";
-    const fileBtn = (p, nested) => `
-      <button class="file${nested ? " nested" : ""}${p === state.openFile ? " active" : ""}" data-path="${escapeHtml(p)}" title="${escapeHtml(p)}">
-        ${ICONS.file}<span class="name">${escapeHtml(p.split("/").pop())}</span>${badge(p)}
+      : p in state.edits ? '<span class="mod" title="Edited">M</span>' : "";
+    const fileRow = (p, depth) => `
+      <button class="row file${p === state.openFile ? " active" : ""}${p in state.edits ? " edited" : ""}" style="--d:${depth}" data-path="${escapeHtml(p)}" title="${escapeHtml(p)}">
+        ${PY_ICON}<span class="name">${escapeHtml(p.split("/").pop())}</span>${badge(p)}
       </button>`;
-    let html = "";
-    for (const name of Object.keys(folders).sort()) {
-      html += `<div class="folder">${ICONS.folder}${escapeHtml(name)}</div>`;
-      html += folders[name].sort().map((p) => fileBtn(p, true)).join("");
+    const root = ex.slug.replace(/-/g, "_");
+    const rootFolded = state.folded["/"];
+    let html = `<button class="row folder" style="--d:0" data-fold="/"><span class="chev ${rootFolded ? "" : "open"}">›</span>${escapeHtml(root)}</button>`;
+    if (!rootFolded) {
+      for (const name of Object.keys(folders).sort()) {
+        const folded = state.folded[name];
+        html += `<button class="row folder" style="--d:1" data-fold="${escapeHtml(name)}"><span class="chev ${folded ? "" : "open"}">›</span>${FOLDER_ICON}${escapeHtml(name)}</button>`;
+        if (!folded) html += folders[name].sort().map((p) => fileRow(p, 2)).join("");
+      }
+      html += top.sort().map((p) => fileRow(p, 1)).join("");
     }
-    html += top.sort().map((p) => fileBtn(p, false)).join("");
-    $("files").innerHTML = html;
-
-    // Narrow screens show the files as a strip above the editor instead.
-    $("file-strip").innerHTML = [...top.sort(), ...Object.values(folders).flat().sort()].map((p) =>
-      `<button class="${p === state.openFile ? "on" : ""}" data-path="${escapeHtml(p)}">${escapeHtml(p.split("/").pop())}${p in state.edits ? " •" : ""}</button>`).join("");
+    $("tree").innerHTML = html;
   }
 
-  for (const id of ["files", "file-strip"]) {
-    $(id).addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-path]");
-      if (btn) openFile(btn.dataset.path);
-    });
-  }
+  $("tree").addEventListener("click", (e) => {
+    const f = e.target.closest("[data-fold]");
+    if (f) {
+      state.folded[f.dataset.fold] = !state.folded[f.dataset.fold];
+      persist();
+      return renderFiles();
+    }
+    const btn = e.target.closest("[data-path]");
+    if (btn) {
+      openFile(btn.dataset.path);
+      if (drawer === "files") toggle("files", false);
+    }
+  });
 
-  /* -------------------------------------------------------- left: tabs */
+  /* ----------------------------------------------------- question panel */
   function renderSide() {
     $("tab-task").innerHTML = `${ICONS.task}Task`;
     $("tab-steps").innerHTML = `${ICONS.steps}Steps <span class="badge">${state.stage1Done ? `${fixedCount()}/${ex.bugs.length} fixed` : "1 of 2"}</span>`;
@@ -259,7 +448,6 @@
     const s = ex.spec;
     const files = Object.keys(ex.files).filter((p) => !isLocked(p)).sort();
     return `<div class="spec">
-      <h2>Task</h2>
       <p>${inlineMd(s.task)}</p>
       <h2>Rules the code must follow</h2>
       <ol>${s.rules.map((r) => `<li>${inlineMd(r)}</li>`).join("")}</ol>
@@ -429,12 +617,47 @@
     const results = lastResults || [];
     const passed = results.filter((r) => r.status === "passed").length;
     const failed = results.length - passed;
+    const broke = results.filter((r) => r.status !== "passed" && !BUG_TESTS.has(r.name)).length;
     $("tests-count").textContent = lastResults ? `${passed}/${results.length}` : ALL_TESTS.length;
     $("summary").innerHTML = lastResults
       ? `${failed ? `<span class="f">${failed} failed</span>, ` : ""}<span class="p">${passed} passed</span> <span class="muted">in ${lastSecs}s</span>`
       : "";
     $("status-tests").textContent = lastResults ? `${passed} passed, ${failed} failed` : "Tests not run";
-    $("panel-body").innerHTML = state.panel === "tests" ? testsView() : terminalView();
+    $("sb-problems").innerHTML = `<span class="sb-err">ⓧ</span> ${lastResults ? failed : 0}&nbsp;&nbsp;<span class="sb-warn">⚠</span> ${broke}`;
+    $("panel-body").innerHTML = state.panel === "terminal" ? terminalView() : resultsView();
+    layout();
+  }
+
+  function frameText(r) {
+    let out = "Traceback (most recent call last):\n";
+    for (const f of r.frames || []) {
+      out += `  File "<a class="frame" data-file="${escapeHtml(f.file)}" data-line="${f.line}">${escapeHtml(f.file)}</a>", line ${f.line}, in ${escapeHtml(f.func)}\n    <span class="src">${escapeHtml(f.code)}</span>\n`;
+    }
+    out += `<span class="msg">${escapeHtml(r.message || "")}</span>`;
+    if (r.stdout) out += `\n<span class="dim">--- captured output ---\n${escapeHtml(r.stdout)}</span>`;
+    return out;
+  }
+
+  function resultsView() {
+    if (!lastResults) {
+      return `<ul class="results">${ALL_TESTS.map((t) => `
+        <li class="res not"><div class="res-head" data-test="${t.name}"><span class="ic">○</span><span class="nm">${t.name}</span>
+          ${BUG_TESTS.has(t.name) ? `<span class="tag bug">Bug ${BUG_TESTS.get(t.name) + 1}</span>` : ""}<span class="tm">not run</span></div></li>`).join("")}</ul>`;
+    }
+    const order = (r) => (r.status === "passed" ? 1 : 0);
+    const rows = [...lastResults].sort((a, b) => order(a) - order(b)).map((r) => {
+      const ok = r.status === "passed";
+      const bugIdx = BUG_TESTS.get(r.name);
+      const tag = bugIdx !== undefined ? `<span class="tag bug">Bug ${bugIdx + 1}</span>`
+        : ok ? "" : '<span class="tag regress">was passing</span>';
+      const folded = state.collapsedTests[r.name];
+      return `<li class="res ${ok ? "pass" : "fail"}">
+        <div class="res-head" data-test="${r.name}"><span class="ic">${ok ? "✓" : "ⓧ"}</span><span class="nm">${r.name}</span>${tag}
+          <span class="tm">${r.seconds !== undefined ? r.seconds.toFixed(3) + "s" : ""}</span></div>
+        ${ok ? "" : `<div class="tb ${folded ? "folded" : ""}"><pre>${frameText(r)}</pre><button class="tb-fold" data-fold-test="${r.name}" aria-label="Expand or collapse">${ICONS.chev}</button></div>`}
+      </li>`;
+    });
+    return `<ul class="results">${rows.join("")}</ul>`;
   }
 
   function terminalView() {
@@ -450,32 +673,12 @@
     if (failures.length) {
       out += `\n<span class="bad">${"=".repeat(24)} FAILURES ${"=".repeat(24)}</span>`;
       for (const r of failures) {
-        const bugIdx = BUG_TESTS.get(r.name);
-        const label = bugIdx !== undefined ? ` <span class="dim">(Bug ${bugIdx + 1})</span>` : ' <span class="warn">(was passing before your change)</span>';
-        out += `\n\n<span class="sec">___ ${escapeHtml(r.name)} ___</span>${label}\n`;
-        for (const f of r.frames || []) {
-          out += `<a class="frame" data-file="${escapeHtml(f.file)}" data-line="${f.line}">${escapeHtml(f.file)}:${f.line}</a> <span class="dim">in ${escapeHtml(f.func)}</span>\n    ${escapeHtml(f.code)}\n`;
-        }
-        out += `<span class="msg">${escapeHtml(r.message || "")}</span>\n`;
-        if (r.stdout) out += `<span class="dim">--- captured output ---\n${escapeHtml(r.stdout)}</span>`;
+        out += `\n\n<span class="sec">___ ${escapeHtml(r.name)} ___</span>\n${frameText(r)}`;
       }
     }
     const tail = `${failures.length ? `${failures.length} failed, ` : ""}${lastResults.length - failures.length} passed in ${lastSecs}s`;
-    out += `\n<span class="${failures.length ? "bad" : "ok"}">${"=".repeat(10)} ${tail} ${"=".repeat(10)}</span>`;
+    out += `\n\n<span class="${failures.length ? "bad" : "ok"}">${"=".repeat(10)} ${tail} ${"=".repeat(10)}</span>`;
     return `<pre class="term">${out}</pre>`;
-  }
-
-  function testsView() {
-    const byName = new Map((lastResults || []).map((r) => [r.name, r]));
-    return `<ul class="tests-list">${ALL_TESTS.map((t) => {
-      const r = byName.get(t.name);
-      const st = !r ? '<span class="st not">○</span>' : r.status === "passed" ? '<span class="st pass">✓</span>' : '<span class="st fail">✗</span>';
-      const bugIdx = BUG_TESTS.get(t.name);
-      let tag = !r ? '<span class="state">not run</span>' : "";
-      if (bugIdx !== undefined) tag = `<span class="tag bug">Bug ${bugIdx + 1}</span>`;
-      else if (r && r.status !== "passed") tag = '<span class="tag regress">was passing</span>';
-      return `<li data-test="${t.name}" title="Open ${escapeHtml(t.file)}:${t.line}">${st}<span class="name">${t.name}</span>${tag}</li>`;
-    }).join("")}</ul>`;
   }
 
   $("panel").addEventListener("click", (e) => {
@@ -485,10 +688,23 @@
       persist();
       return renderPanel();
     }
+    const fold = e.target.closest("[data-fold-test]");
+    if (fold) {
+      const n = fold.dataset.foldTest;
+      state.collapsedTests[n] = !state.collapsedTests[n];
+      persist();
+      return renderPanel();
+    }
     const link = e.target.closest("a.frame");
     if (link) return openFile(link.dataset.file, +link.dataset.line);
     const row = e.target.closest("[data-test]");
     if (row) openTest(row.dataset.test);
+  });
+
+  $("sb-problems").addEventListener("click", () => {
+    state.panel = "results";
+    toggle("panel", true);
+    renderPanel();
   });
 
   /* ------------------------------------------------------------- running */
@@ -504,15 +720,12 @@
     btn.disabled = !runner.ready;
     state.runs += 1;
     markActive();
+    if (!state.open.panel) state.open.panel = true;
 
-    if (msg.timeout) {
-      termNote = '<span class="bad">Timed out.</span> The tests ran for more than 12 seconds and were stopped.\nIs there an infinite loop? Python is restarting…';
-      state.panel = "terminal";
-      persist();
-      return renderPanel();
-    }
-    if (msg.error) {
-      termNote = `<span class="bad">${escapeHtml(msg.error)}</span>`;
+    if (msg.timeout || msg.error) {
+      termNote = msg.timeout
+        ? '<span class="bad">Timed out.</span> The tests ran for more than 12 seconds and were stopped.\nIs there an infinite loop? Python is restarting…'
+        : `<span class="bad">${escapeHtml(msg.error)}</span>`;
       state.panel = "terminal";
       persist();
       return renderPanel();
@@ -533,56 +746,17 @@
 
   $("run").addEventListener("click", runTests);
   document.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && e.target !== textarea) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key === "Enter") {
       e.preventDefault();
       runTests();
-    }
-  });
-
-  /* ------------------------------------------------------------ resizing */
-  const layoutEl = $("layout");
-  const mainEl = $("main");
-  const sizes = Object.assign({ left: 380, files: 220, panel: 0 }, load("layout", {}));
-  function applySizes() {
-    layoutEl.style.setProperty("--left", sizes.left + "px");
-    layoutEl.style.setProperty("--files", sizes.files + "px");
-    if (sizes.panel) mainEl.style.setProperty("--panel-h", sizes.panel + "px");
-  }
-  applySizes();
-
-  document.querySelectorAll("[data-resize]").forEach((handle) => {
-    handle.addEventListener("pointerdown", (e) => {
+    } else if (mod && (e.key === "b" || e.key === "B") && !e.shiftKey) {
       e.preventDefault();
-      handle.setPointerCapture(e.pointerId);
-      handle.classList.add("drag");
-      const which = handle.dataset.resize;
-      const startX = e.clientX, startY = e.clientY;
-      const start = which === "panel" ? $("panel").getBoundingClientRect().height : sizes[which];
-      const move = (ev) => {
-        if (which === "panel") {
-          const max = mainEl.getBoundingClientRect().height - 140;
-          sizes.panel = Math.round(Math.min(max, Math.max(90, start - (ev.clientY - startY))));
-        } else {
-          const max = which === "left" ? window.innerWidth * 0.5 : 360;
-          sizes[which] = Math.round(Math.min(max, Math.max(which === "left" ? 280 : 150, start + ev.clientX - startX)));
-        }
-        applySizes();
-      };
-      const up = () => {
-        handle.classList.remove("drag");
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", up);
-        save("layout", sizes);
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", up);
-    });
-    handle.addEventListener("dblclick", () => {
-      Object.assign(sizes, { left: 380, files: 220, panel: 0 });
-      mainEl.style.removeProperty("--panel-h");
-      applySizes();
-      save("layout", sizes);
-    });
+      toggle("files");
+    } else if (mod && (e.key === "j" || e.key === "J")) {
+      e.preventDefault();
+      toggle("panel");
+    }
   });
 
   /* ------------------------------------------------------------------ timer */
@@ -652,7 +826,7 @@
   $("restart").addEventListener("click", () => restart(false));
 
   /* ------------------------------------------------------------------- boot */
-  if (!(state.openFile in ex.files)) state.openFile = ex.entry;
+  layout();
   renderFiles();
   renderEditor();
   renderSide();
