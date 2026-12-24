@@ -6,22 +6,29 @@
 <title>Object storage, part 2 · Backend Dev</title>
 <meta name="description" content="Multipart and resumable uploads, CDNs and presigned downloads, range requests, video streaming and costs.">
 <script>try{var t=localStorage.getItem("bd-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234a42d0'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3EBE%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/style.css">
 </head>
 <body data-lesson="25">
+<a class="skip" href="#main">Skip to content</a>
+<div class="bd-app">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="bd-scrim" data-close-nav></div>
+<div class="bd-page">
 <header class="topbar">
-  <a class="brand" href="../index.html"><span class="logo">BE</span><span>Backend Dev</span></a>
-  <span class="crumb"></span>
+  <button class="icon-btn menu-btn" type="button" data-open-nav aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <nav class="crumbs" aria-label="Breadcrumb"></nav>
   <span class="spacer"></span>
-  <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme"></button>
-  <span class="progress-mini"></span>
+  <button class="finder" type="button" data-open-search aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Search</span><kbd>⌘K</kbd></button>
+  <div class="tb-actions"></div>
+  <span class="progress-mini"><i></i></span>
 </header>
 <div class="wrap">
 <div class="lesson-layout">
-<main>
+<main id="main">
 <div class="lesson-hero">
   <div class="eyebrow"><span class="pill">Lesson 24</span><span>Video · 49:37</span></div>
   <h1>Object storage, part 2</h1>
@@ -164,8 +171,11 @@
 <aside class="toc" aria-label="On this page"></aside>
 </div>
 </div>
+</div>
+</div>
 <script src="../assets/lessons.js"></script>
 <script src="../assets/app.js"></script>
+<script src="../assets/ui.js"></script>
 <script>
 BD.seq("#fig-mpu", {
   actors: ["Client", "S3"],

@@ -1,4 +1,4 @@
-/* Backend Dev — theme, progress, lesson chrome and animation components. */
+/* Backend Dev — shared helpers and animation components (the app shell lives in ui.js). */
 (function () {
   "use strict";
   var BD = (window.BD = window.BD || {});
@@ -36,152 +36,7 @@
   function slug(s) { return s.toLowerCase().replace(/<[^>]+>/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
   function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
   function plain(html) { var d = h("div", null, html || ""); return d.textContent || ""; }
-  BD.h = h; BD.svg = svg; BD.text = text; BD.reduce = reduce;
-
-  /* ---------- theme ---------- */
-  function effectiveTheme() {
-    if (root.dataset.theme) return root.dataset.theme;
-    return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  var SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
-  var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
-  function paintThemeBtn(btn) {
-    var dark = effectiveTheme() === "dark";
-    btn.innerHTML = dark ? SUN : MOON;
-    btn.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
-    btn.title = btn.getAttribute("aria-label");
-  }
-  function initTheme() {
-    var btn = $("#theme-toggle");
-    if (!btn) return;
-    paintThemeBtn(btn);
-    btn.addEventListener("click", function () {
-      var next = effectiveTheme() === "dark" ? "light" : "dark";
-      root.dataset.theme = next;
-      store.set("bd-theme", next);
-      paintThemeBtn(btn);
-    });
-  }
-
-  /* ---------- progress ---------- */
-  BD.progress = {
-    all: function () { try { return JSON.parse(store.get("bd-done") || "[]"); } catch (e) { return []; } },
-    has: function (id) { return this.all().indexOf(id) !== -1; },
-    set: function (id, on) {
-      var s = this.all().filter(function (x) { return x !== id; });
-      if (on) s.push(id);
-      store.set("bd-done", JSON.stringify(s));
-    }
-  };
-
-  /* ---------- lesson page chrome ---------- */
-  function initLesson() {
-    var id = doc.body.dataset.lesson;
-    if (!id || !window.BD_LESSONS) return;
-    var list = window.BD_LESSONS;
-    var idx = list.findIndex(function (l) { return l.id === id; });
-    var L = list[idx];
-    var main = $("main");
-
-    var crumb = $(".topbar .crumb");
-    if (crumb && L) crumb.textContent = "Lesson " + L.no + " of " + list.length;
-
-    // table of contents
-    var heads = $$("h2", main);
-    var links = [];
-    heads.forEach(function (hd) {
-      if (!hd.id) hd.id = slug(hd.textContent);
-      links.push('<a href="#' + hd.id + '">' + hd.textContent + "</a>");
-    });
-    var toc = $(".toc");
-    if (toc && heads.length) toc.innerHTML = "<h4>On this page</h4>" + links.join("");
-    var hero = $(".lesson-hero", main);
-    if (hero && heads.length) {
-      var det = h("details", "toc-mobile", "<summary>On this page</summary><nav>" + links.join("") + "</nav>");
-      hero.appendChild(det);
-      det.addEventListener("click", function (e) { if (e.target.tagName === "A") det.open = false; });
-    }
-    if (toc && "IntersectionObserver" in window) {
-      var active = null;
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          if (en.isIntersecting) {
-            if (active) active.classList.remove("active");
-            active = $('a[href="#' + en.target.id + '"]', toc);
-            if (active) active.classList.add("active");
-          }
-        });
-      }, { rootMargin: "-15% 0px -75% 0px" });
-      heads.forEach(function (hd) { io.observe(hd); });
-    }
-
-    // reading progress
-    var bar = $(".topbar .progress-mini");
-    if (bar) {
-      var onScroll = function () {
-        var max = doc.documentElement.scrollHeight - innerHeight;
-        bar.style.width = (max > 0 ? Math.min(100, (scrollY / max) * 100) : 0) + "%";
-      };
-      addEventListener("scroll", onScroll, { passive: true });
-      onScroll();
-    }
-
-    // completion + pager
-    var end = h("div", "lesson-end");
-    var btn = h("button", "complete-btn", '<span class="box"></span><span class="lbl"></span>');
-    btn.type = "button";
-    var paint = function () {
-      var done = BD.progress.has(id);
-      btn.classList.toggle("done", done);
-      $(".lbl", btn).textContent = done ? "Completed: nice work" : "Mark this lesson as complete";
-    };
-    btn.addEventListener("click", function () { BD.progress.set(id, !BD.progress.has(id)); paint(); });
-    paint();
-    end.appendChild(btn);
-    var pager = h("nav", "pager");
-    pager.setAttribute("aria-label", "Lesson navigation");
-    var prev = list[idx - 1], next = list[idx + 1];
-    if (prev) pager.appendChild(h("a", "prev", "<small>← Previous</small><span>" + prev.no + ". " + prev.title + "</span>")).href = prev.file;
-    if (next) pager.appendChild(h("a", "next", "<small>Next →</small><span>" + next.no + ". " + next.title + "</span>")).href = next.file;
-    else pager.appendChild(h("a", "next", "<small>Finished</small><span>Back to the roadmap</span>")).href = "../index.html";
-    end.appendChild(pager);
-    main.appendChild(end);
-  }
-
-  /* ---------- roadmap (index) ---------- */
-  function initRoadmap() {
-    var host = $("#roadmap");
-    if (!host || !window.BD_LESSONS) return;
-    var done = BD.progress.all();
-    window.BD_PHASES.forEach(function (p, pi) {
-      var items = window.BD_LESSONS.filter(function (l) { return l.phase === p.id; });
-      var sec = h("section", "phase");
-      sec.id = p.id;
-      sec.innerHTML = '<div class="phase-head"><span class="num">Part ' + (pi + 1) + "</span><h2>" + p.title + "</h2><p>" + p.blurb + "</p></div>";
-      var grid = h("div", "lesson-grid");
-      items.forEach(function (l) {
-        var a = h("a", "lesson-card" + (done.indexOf(l.id) !== -1 ? " done" : ""),
-          '<div class="top"><span class="no">' + l.no + '</span><span>·</span><span>' + l.dur + '</span><span class="tick" aria-hidden="true"></span></div>' +
-          "<h3>" + l.title + "</h3><p>" + l.blurb + "</p>");
-        a.href = "lessons/" + l.file;
-        grid.appendChild(a);
-      });
-      sec.appendChild(grid);
-      host.appendChild(sec);
-    });
-    var n = done.filter(function (id) { return window.BD_LESSONS.some(function (l) { return l.id === id; }); }).length;
-    var total = window.BD_LESSONS.length;
-    var track = $(".overall .track i"), label = $(".overall .label"), cta = $("#continue");
-    if (track) setTimeout(function () { track.style.width = (n / total) * 100 + "%"; }, 120);
-    if (label) label.textContent = n + " of " + total + " lessons complete";
-    if (cta) {
-      var nextL = window.BD_LESSONS.find(function (l) { return done.indexOf(l.id) === -1; });
-      if (nextL) {
-        cta.href = "lessons/" + nextL.file;
-        if (n > 0) cta.innerHTML = "Continue with lesson " + nextL.no + " →";
-      } else cta.innerHTML = "All done. Start a review →";
-    }
-  }
+  BD.h = h; BD.svg = svg; BD.text = text; BD.reduce = reduce; BD.slug = slug; BD.store = store;
 
   /* ---------- player: shared controls for every animation ---------- */
   function Player(fig, n, opts) {
@@ -588,9 +443,6 @@
   }
 
   function init() {
-    initTheme();
-    initLesson();
-    initRoadmap();
     initFrames();
     initTabs();
   }
