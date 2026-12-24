@@ -1,0 +1,348 @@
+"""Verify every Bug Bash project, then bundle it for the browser.
+
+For each projects/<slug>/ this renders the starter, the solution and one
+version per rule with only that rule missing, and checks that:
+
+  * the starter fails some public and some hidden tests;
+  * the solution passes everything and gets full marks for code quality;
+  * every version with one rule missing fails at least one hidden test
+    (this also tells the report which tests belong to which rule);
+  * server.py and test_client.py run on the solution.
+
+Then writes assets/projects/<slug>.json, index.js and lib.json.
+
+Usage: python3 bug-bash/tools/build_projects.py [slug ...] [-v]
+Naming slugs verifies and rebuilds only those.
+"""
+
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from projectkit import names, parse, render  # noqa: E402
+
+PROJECTS = os.path.join(HERE, "..", "projects")
+OUT = os.path.join(HERE, "..", "assets", "projects")
+REQUIREMENTS = "# Python standard library only.\n# server.py uses microweb, a tiny web layer that comes with this site.\n"
+
+
+class BuildError(Exception):
+    pass
+
+
+# ------------------------------------------------------- the spec.py language
+def unit(id, about, match, file=None):
+    """A function the learner writes or repairs."""
+    return dict(id=id, about=about, match=match, file=file)
+
+
+def rule(id, unit, text, say, naive, match, ask, bait=None, test=None):
+    """One requirement from the README, and how the agent talks about it."""
+    return dict(id=id, unit=unit, text=text, say=say, naive=naive, match=match, ask=ask, bait=bait, test=test)
+
+
+def question(text, points, model, avoid=()):
+    return dict(text=text, points=list(points), model=model, avoid=[list(a) for a in avoid])
+
+
+def point(label, match, weight, missing):
+    return dict(label=label, match=match, weight=weight, missing=missing)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def load(slug):
+    folder = os.path.join(PROJECTS, slug)
+    scope = dict(unit=unit, rule=rule, question=question, point=point)
+    exec(compile(read(os.path.join(folder, "spec.py")), f"{slug}/spec.py", "exec"), scope)
+    p = scope["PROJECT"]
+    p["slug"] = slug
+    p.setdefault("requirements", REQUIREMENTS)
+    p.setdefault("followups", [])
+    p["templates"], p["files"], p["hidden"], p["checks"] = {}, {}, {}, ""
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        for name in sorted(files):
+            rel = os.path.relpath(os.path.join(root, name), folder).replace(os.sep, "/")
+            text = read(os.path.join(root, name))
+            if rel == "spec.py":
+                continue
+            if rel == "quality.py":
+                p["checks"] = text
+            elif rel.startswith("hidden/"):
+                p["hidden"][rel[len("hidden/"):]] = text
+            elif rel.endswith(".tmpl"):
+                p["templates"][rel[:-5]] = parse(text, f"{slug}/{rel}")
+            else:
+                p["files"][rel] = text
+    p["modules"] = sorted(m for m in p["templates"] if m.endswith(".py"))
+    check_spec(p)
+    p["files"]["OVERVIEW.md"] = overview(p)
+    p["files"]["requirements.txt"] = p["requirements"]
+    p["files"]["REFLECTION.essay"] = json.dumps(
+        {"questions": [{"id": f"q{i + 1}", "question": q["text"], "answer": ""} for i, q in enumerate(p["questions"])]},
+        indent=2, ensure_ascii=False) + "\n"
+    return p
+
+
+def overview(p):
+    lines = [f"# {p['title']}", "", "## Background", "", p["background"], ""]
+    if p.get("incident"):
+        lines += ["## Incident", "", p["incident"], ""]
+    lines += ["## Task", "", p["task"], "", "## What This Problem Tests", ""] + [f"- {t}" for t in p["tests"]]
+    return "\n".join(lines) + "\n"
+
+
+def told(rule_, text):
+    for alt in rule_["match"]:
+        parts = [alt] if isinstance(alt, str) else alt
+        if all(re.search(part, text, re.I) for part in parts):
+            return True
+    return False
+
+
+def check_spec(p):
+    units, flags, baits = set(), set(), set()
+    for nodes in p["templates"].values():
+        u, f, b = names(nodes)
+        units |= u
+        flags |= f
+        baits |= b
+    known_units = {u["id"] for u in p["units"]}
+    known_rules = {r["id"] for r in p["rules"]}
+    problems = []
+    if p["kind"] == "build" and units != known_units:
+        problems.append(f"units in templates {sorted(units)} != units in spec {sorted(known_units)}")
+    if flags != known_rules:
+        problems.append(f"flags in templates but not in spec: {sorted(flags - known_rules)}; only in spec: {sorted(known_rules - flags)}")
+    for r in p["rules"]:
+        if r["unit"] not in known_units:
+            problems.append(f"rule {r['id']} names unknown unit {r['unit']}")
+        if not told(r, r["text"]):
+            problems.append(f"rule {r['id']}: the agent wouldn't recognise its own README text")
+        if bool(r["bait"]) != (r["id"] in baits):
+            problems.append(f"rule {r['id']}: bait text and #@bait block must come together")
+        for alt in r["match"]:
+            for part in [alt] if isinstance(alt, str) else alt:
+                re.compile(part)
+    for q in p["questions"]:
+        if sum(pt["weight"] for pt in q["points"]) != 100:
+            problems.append(f"question weights must add up to 100: {q['text'][:50]}")
+        for pt in q["points"]:
+            if not re.search(pt["match"], q["model"], re.I | re.S):
+                problems.append(f"the model answer misses its own point {pt['label']!r}")
+    if problems:
+        raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
+
+
+# ------------------------------------------------------------- the versions
+def version(p, units, flags):
+    files = dict(p["files"])
+    for path, nodes in p["templates"].items():
+        files[path] = render(nodes, units, flags)
+    return files
+
+
+def public_names(p):
+    return sorted(f[:-3].replace("/", ".") for f in p["files"]
+                  if re.search(r"(^|/)test_\w+\.py$", f) and not f.endswith("test_client.py"))
+
+
+def variants(p):
+    all_units = [u["id"] for u in p["units"]]
+    all_on = {r["id"]: "on" for r in p["rules"]}
+    first = [] if p["kind"] == "build" else all_units
+    found = {"starter": version(p, first, {}), "solution": version(p, all_units, all_on)}
+    if p["kind"] == "build":
+        found["naive"] = version(p, all_units, {})
+    for r in p["rules"]:
+        found[f"no:{r['id']}"] = version(p, all_units, {**all_on, r["id"]: "off"})
+        if r["bait"]:
+            found[f"bait:{r['id']}"] = version(p, all_units, {**all_on, r["id"]: "bait"})
+    return found
+
+
+def run(p, found, real_threads=False, python=sys.executable):
+    scripts = {}
+    if not real_threads:
+        scripts = {name: [name] for name in ("server.py", "test_client.py") if name in p["files"]}
+    job = {"slug": p["slug"], "public": public_names(p), "hidden": p["hidden"], "real_threads": real_threads,
+           "variants": [{"id": k, "files": v} for k, v in found.items()], "scripts": scripts,
+           "solution": found.get("solution"),
+           "quality": {"files": found["solution"], "starter": found["starter"], "modules": p["modules"], "checks": p["checks"]}
+           if "starter" in found else None}
+    proc = subprocess.run([python, "-I", os.path.join(HERE, "run_variants.py")], input=json.dumps(job),
+                          capture_output=True, text=True, timeout=600)
+    if proc.returncode or not proc.stdout.startswith("{"):
+        raise BuildError(f"[{p['slug']}] the test process crashed:\n{proc.stdout[-1500:]}\n{proc.stderr[-3000:]}")
+    return json.loads(proc.stdout)
+
+
+def failures(entry, which):
+    if entry.get("timeout"):
+        return ["(timed out)"]
+    return [t["id"] for t in entry[which]["tests"] if t["status"] not in ("passed", "skipped")]
+
+
+def verify(p, verbose=False):
+    found = variants(p)
+    for name, files in found.items():
+        for path in p["modules"]:
+            try:
+                compile(files[path], path, "exec")
+            except SyntaxError as exc:
+                raise BuildError(f"[{p['slug']}] {name}: {path} line {exc.lineno}: {exc.msg}\n{files[path]}")
+    result = run(p, found)
+    ran = result["variants"]
+    problems = []
+
+    solution = ran["solution"]
+    for which in ("public", "hidden"):
+        bad = failures(solution, which)
+        if bad:
+            text = "" if solution.get("timeout") else solution[which]["text"][-3500:]
+            problems.append(f"the solution fails {which} tests {bad}\n{text}")
+    if problems:
+        raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
+
+    hidden = solution["hidden"]["tests"]
+    order = {t["id"]: i for i, t in enumerate(hidden)}
+    total_public = len(solution["public"]["tests"])
+    starter_public = failures(ran["starter"], "public")
+    if not starter_public:
+        problems.append("the starter already passes every public test")
+    if not failures(ran["starter"], "hidden"):
+        problems.append("the starter already passes every hidden test")
+    caught = {}
+    for r in p["rules"]:
+        for kind in ("no", "bait"):
+            entry = ran.get(f"{kind}:{r['id']}")
+            if entry is None:
+                continue
+            bad = failures(entry, "hidden")
+            if not bad:
+                problems.append(f"no hidden test notices rule {r['id']!r} {'with its bait fix' if kind == 'bait' else 'missing'}")
+            caught.setdefault(r["id"], set()).update(b for b in bad if b in order)
+    for name, script in result["scripts"].items():
+        if script["code"]:
+            problems.append(f"{name} fails on the solution:\n{script['output'][-1500:]}")
+    quality = result["quality"]
+    lost = [n for n in quality["notes"] if n["kind"] == "bad"]
+    if lost:
+        problems.append(f"the solution loses quality points: {[n['text'] for n in lost]}")
+    if problems:
+        raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
+
+    by_test = {t["id"]: [] for t in hidden}
+    # A rule "owns" the tests that fail when only that rule is missing.
+    for rule_id, bad in caught.items():
+        for test in bad:
+            by_test[test].append(rule_id)
+    p["hidden_tests"] = [{"id": t["id"], "title": t["title"], "group": t["group"], "rules": by_test[t["id"]]} for t in hidden]
+    p["rule_tests"] = {k: sorted(v, key=order.get) for k, v in caught.items()}
+    p["public_total"] = total_public
+    slow = max(e["seconds"] for e in ran.values())
+    line = (f"ok  {p['slug']:30} {p['kind']:5} {len(p['rules']):2} rules {len(hidden):3} hidden tests  "
+            f"starter {total_public - len(starter_public)}/{total_public} public, "
+            f"{len(hidden) - len(failures(ran['starter'], 'hidden'))}/{len(hidden)} hidden")
+    if "naive" in ran:
+        line += (f"  naive {total_public - len(failures(ran['naive'], 'public'))}/{total_public} public, "
+                 f"{len(hidden) - len(failures(ran['naive'], 'hidden'))}/{len(hidden)} hidden")
+    line += f"  slowest {slow}s"
+    if verbose:
+        for k, v in p["rule_tests"].items():
+            line += f"\n      {k}: {', '.join(t.split('.')[-1] for t in v)}"
+        chatter = []
+        for r in p["rules"]:
+            for other in p["rules"]:
+                if other is not r and told(r, other["text"]):
+                    chatter.append(f"{r['id']} also matches the text of {other['id']}")
+        if chatter:
+            line += "\n      note: " + "; ".join(chatter)
+    return line
+
+
+# ----------------------------------------------------------------- bundling
+def bundle(p):
+    first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
+    starter = version(p, first, {})
+    editable = set(p["templates"]) | {"test_client.py", "REFLECTION.essay"} | set(p.get("editable", ()))
+    files = [{"path": path, "locked": path not in editable, "text": starter[path]}
+             for path in sorted(starter, key=lambda f: (f.count("/") == 0, f.lower()))]
+    secret = {"templates": p["templates"], "hidden": p["hidden"], "hiddenTests": p["hidden_tests"],
+              "ruleTests": p["rule_tests"], "rules": p["rules"], "questions": p["questions"],
+              "followups": p["followups"], "checks": p["checks"]}
+    packed = base64.b64encode(json.dumps(secret, ensure_ascii=False, separators=(",", ":")).encode()).decode()
+    data = {**card(p), "modules": p["modules"], "publicTests": public_names(p), "publicTotal": p["public_total"],
+            "units": p["units"], "files": files, "secret": packed}
+    with open(os.path.join(OUT, p["slug"] + ".json"), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+        f.write("\n")
+
+
+def card(p):
+    return {"slug": p["slug"], "order": p["order"], "title": p["title"], "difficulty": p["difficulty"],
+            "minutes": p["minutes"], "kind": p["kind"], "warmup": bool(p.get("warmup")), "topics": p["topics"],
+            "summary": p["summary"], "rules": len(p["rules"]), "questions": len(p["questions"])}
+
+
+def write_shared(all_projects):
+    cards = sorted((card(p) for p in all_projects), key=lambda c: c["order"])
+    with open(os.path.join(OUT, "index.js"), "w", encoding="utf-8") as f:
+        f.write("// Generated by tools/build_projects.py. Edit the projects/ folders, then rebuild.\n")
+        f.write("window.BUGBASH_PROJECTS = " + json.dumps(cards, ensure_ascii=False, indent=1) + ";\n")
+    lib = {name: read(os.path.join(PROJECTS, "_lib", name)) for name in sorted(os.listdir(os.path.join(PROJECTS, "_lib")))
+           if name.endswith(".py")}
+    with open(os.path.join(OUT, "lib.json"), "w", encoding="utf-8") as f:
+        json.dump(lib, f, ensure_ascii=False)
+        f.write("\n")
+
+
+def main(argv):
+    verbose = "-v" in argv
+    wanted = [a.strip("/").split("/")[-1] for a in argv if not a.startswith("-")]
+    slugs = sorted(s for s in os.listdir(PROJECTS) if os.path.isfile(os.path.join(PROJECTS, s, "spec.py")))
+    unknown = set(wanted) - set(slugs)
+    if unknown:
+        sys.exit(f"no such project: {', '.join(sorted(unknown))}")
+    os.makedirs(OUT, exist_ok=True)
+    errors, projects = [], []
+    for slug in slugs:
+        try:
+            projects.append(load(slug))
+        except Exception as exc:
+            errors.append(str(exc) if isinstance(exc, BuildError) else f"[{slug}] {type(exc).__name__}: {exc}")
+    todo = [p for p in projects if not wanted or p["slug"] in wanted]
+
+    def work(p):
+        try:
+            line = verify(p, verbose)
+            bundle(p)
+            return line, None
+        except BuildError as exc:
+            return None, str(exc)
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+        for line, error in pool.map(work, todo):
+            if line:
+                print(line)
+            else:
+                errors.append(error)
+    write_shared(projects)
+    for error in errors:
+        print("\nFAILED " + error)
+    print(f"\n{len(todo) - len(errors)} of {len(todo)} projects verified")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
