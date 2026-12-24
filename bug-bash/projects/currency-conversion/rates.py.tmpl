@@ -1,0 +1,183 @@
+"""Exchange rates, and routes from one currency to another."""
+
+#@hide parse_rate
+#@if plain_number
+import re
+#@else
+#@if codes
+import re
+#@end
+#@end
+#@end
+
+
+class RateError(Exception):
+    status, error = 400, "invalid_rate"
+
+
+class InvalidRate(RateError):
+    pass
+
+
+class UnknownCurrency(RateError):
+    status, error = 404, "unknown_currency"
+
+
+class NoRoute(RateError):
+    status, error = 404, "no_route"
+
+
+def parse_rate(line):
+    """(source, target, rate) from a line such as "EUR/USD 1.0842"."""
+    #@todo parse_rate
+    pair, _, number = line.partition(" ")
+    source, _, target = pair.partition("/")
+    #@if codes
+    if not re.fullmatch("[A-Z]{3}/[A-Z]{3}", pair) or source == target:
+        raise InvalidRate(f"{pair!r} is no pair of currencies")
+    #@else
+    if not source or not target:
+        raise InvalidRate(f"{pair!r} is no pair of currencies")
+    #@end
+    #@if plain_number
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)?", number) or float(number) == 0:
+        raise InvalidRate(f"{number!r} is no rate")
+    return source, target, float(number)
+    #@else
+    try:
+        return source, target, float(number)
+    except ValueError:
+        raise InvalidRate(f"{number!r} is no rate") from None
+    #@end
+    #@end
+
+
+class RateBook:
+    def __init__(self):
+        self._rates = {}  # source -> {target: rate}
+        #@hide RateBook.short_routes
+        #@if own_result
+        #@else
+        self._routes = {}  # (source, target) -> the short routes, until rates change
+        #@end
+        #@end
+
+    def load(self, lines):
+        """Register a batch of lines. Returns how many rates it has."""
+        #@todo RateBook.load
+        #@if whole_batch
+        batch = {}
+        for line in lines:
+            source, target, rate = parse_rate(line)
+            #@if once_per_batch
+            if (source, target) in batch:
+                raise InvalidRate(f"{source}/{target} is in the batch twice")
+            #@end
+            batch[source, target] = rate
+        for (source, target), rate in batch.items():
+            self._rates.setdefault(source, {})[target] = rate
+        #@else
+        batch = set()
+        for line in lines:
+            source, target, rate = parse_rate(line)
+            #@if once_per_batch
+            if (source, target) in batch:
+                raise InvalidRate(f"{source}/{target} is in the batch twice")
+            #@end
+            batch.add((source, target))
+            self._rates.setdefault(source, {})[target] = rate
+        #@end
+        return len(batch)
+        #@end
+
+    #@hide RateBook.direct,RateBook.short_routes,RateBook.best
+    #@if error_order
+    def _check(self, *currencies):
+        """Raises UnknownCurrency for the first one that never appeared."""
+        for currency in currencies:
+            if currency not in self._rates and not any(currency in targets for targets in self._rates.values()):
+                raise UnknownCurrency(f"{currency!r} never appeared in a rate")
+
+    #@end
+    #@end
+    def direct(self, source, target):
+        """The rate of a pair."""
+        #@todo RateBook.direct
+        #@if error_order
+        self._check(source, target)
+        #@end
+        rate = self._rates.get(source, {}).get(target)
+        #@if one_way
+        #@else
+        if rate is None and source in self._rates.get(target, {}):
+            rate = 1 / self._rates[target][source]
+        #@end
+        if rate is None:
+            raise NoRoute(f"there is no rate for {source}/{target}")
+        return rate
+        #@end
+
+    def short_routes(self, source, target):
+        """All routes over at most one other currency, the lowest rate first."""
+        #@todo RateBook.short_routes
+        #@if error_order
+        self._check(source, target)
+        #@end
+        #@if own_result
+        #@else
+        if (source, target) in self._routes:
+            return self._routes[source, target]
+        #@end
+        first = self._rates.get(source, {})
+        routes = [{"path": [source, middle, target], "rate": rate * self._rates[middle][target]}
+                  for middle, rate in first.items() if target in self._rates.get(middle, {}) and source != target]
+        #@if with_direct
+        if target in first:
+            routes.append({"path": [source, target], "rate": first[target]})
+        #@end
+        if not routes:
+            raise NoRoute(f"there is no short route from {source} to {target}")
+        #@if sorted_routes
+        routes.sort(key=lambda route: (route["rate"], route["path"]))
+        #@end
+        #@if own_result
+        #@else
+        self._routes[source, target] = routes
+        #@end
+        return routes
+        #@end
+
+    #@hide RateBook.best
+    #@if any_length
+    def _walk(self, path, rate, target):
+        """Every route that continues this path to the target."""
+        if path[-1] == target:
+            yield {"path": path, "rate": rate}
+            return
+        for currency, step in self._rates.get(path[-1], {}).items():
+            if currency not in path:
+                yield from self._walk([*path, currency], rate * step, target)
+
+    #@end
+    #@end
+    def best(self, source, target):
+        """The route with the highest rate."""
+        #@todo RateBook.best
+        #@if error_order
+        self._check(source, target)
+        #@end
+        #@if any_length
+        routes = [route for route in self._walk([source], 1.0, target) if len(route["path"]) > 1]
+        if not routes:
+            raise NoRoute(f"there is no route from {source} to {target}")
+        #@else
+        routes = self.short_routes(source, target)
+        #@end
+        #@if tolerance
+        highest = max(route["rate"] for route in routes)
+        good = [route for route in routes if route["rate"] >= highest * (1 - 1e-9)]
+        return min(good, key=lambda route: (len(route["path"]), route["path"]))
+        #@else
+        return max(routes, key=lambda route: route["rate"])
+        #@end
+        #@end

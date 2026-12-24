@@ -468,5 +468,44 @@ window.BUGBASH_PROJECTS = [
   "summary": "Campaigns are built from tiny rules such as \"near you\" and \"this weekend\". Since a rewrite, none of them is quite right.",
   "rules": 13,
   "questions": 2
+ },
+ {
+  "slug": "shopping-cart",
+  "order": 24,
+  "title": "Apparel Shopping Cart",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "State Management",
+   "Data Modeling",
+   "Data Isolation",
+   "Integer Overflow",
+   "Boundary Conditions"
+  ],
+  "summary": "The cart behind a clothes shop: lines that keep their place, exact totals, and snapshots nobody can spoil.",
+  "rules": 11,
+  "questions": 2
+ },
+ {
+  "slug": "currency-conversion",
+  "order": 25,
+  "title": "Currency Conversion",
+  "difficulty": "easy",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Graph Algorithms",
+   "Floating-Point Arithmetic",
+   "Parsing",
+   "Input Validation",
+   "Transactions",
+   "Data Isolation"
+  ],
+  "summary": "Exchange rates form a graph. Find the direct rate, the short routes, and the best route of all.",
+  "rules": 11,
+  "questions": 2
  }
 ];
