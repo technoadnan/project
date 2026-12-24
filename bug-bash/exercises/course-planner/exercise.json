@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "In `check_catalog`, why does `visit` use two states, `active` and `done`, instead of one `seen` set?",
-      "options": ["To use less memory", "A course reached again while still `active` is a cycle; a `done` course reached again is just a shared prerequisite", "So courses are visited alphabetically", "Python sets can't hold strings"],
+      "options": [
+        "To use less memory",
+        "A course reached again while still `active` is a cycle; a `done` course reached again is just a shared prerequisite",
+        "So courses are visited alphabetically",
+        "Python sets can't hold strings"
+      ],
       "answer": 1,
       "explain": "This is the standard three-colour depth-first search. Only an edge back to a course still on the current path means a cycle."
     },
     {
       "q": "In `plan`, when should a course count as *passed* for later prerequisite checks?",
-      "options": ["As soon as it is added to the current term", "Only once its term is finished", "When the whole plan is finished", "Never: prerequisites are checked up front"],
+      "options": [
+        "As soon as it is added to the current term",
+        "Only once its term is finished",
+        "When the whole plan is finished",
+        "Never: prerequisites are checked up front"
+      ],
       "answer": 1,
       "explain": "The rules say prerequisites must be passed in an *earlier* term, so courses join `passed` only when the term closes."
     }
@@ -32,9 +42,16 @@
       ],
       "explain": "`passed.add(code)` ran as soon as a course joined the term, so a later course in the same loop saw its prerequisite as passed. Record the term only once it is complete with `passed.update(term)`.",
       "fix": [
-        {"find": "            credits += course[\"credits\"]\n            passed.add(code)\n", "replace": "            credits += course[\"credits\"]\n"},
-        {"find": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n", "replace": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n        passed.update(term)\n"}
-      ]
+        {
+          "find": "            credits += course[\"credits\"]\n            passed.add(code)\n",
+          "replace": "            credits += course[\"credits\"]\n"
+        },
+        {
+          "find": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n",
+          "replace": "            raise ValueError(\"can't schedule: \" + \", \".join(remaining))\n        passed.update(term)\n"
+        }
+      ],
+      "pattern": "premature state update"
     },
     {
       "title": "Credit limit",
@@ -47,8 +64,12 @@
       ],
       "explain": "`credits + course[\"credits\"] >= max_credits` refused to reach the limit exactly. The limit is inclusive, so skip only when the total would be `> max_credits`.",
       "fix": [
-        {"find": "            if credits + course[\"credits\"] >= max_credits:", "replace": "            if credits + course[\"credits\"] > max_credits:"}
-      ]
+        {
+          "find": "            if credits + course[\"credits\"] >= max_credits:",
+          "replace": "            if credits + course[\"credits\"] > max_credits:"
+        }
+      ],
+      "pattern": "boundary"
     },
     {
       "title": "Several prerequisites",
@@ -61,8 +82,31 @@
       ],
       "explain": "Splitting on `,` left a leading space in `\" MATH101\"`, which isn't a course code. Strip each part: `[p.strip() for p in prereqs.split(\",\") if p.strip()]`.",
       "fix": [
-        {"find": "            \"prereqs\": [p for p in prereqs.split(\",\") if p],", "replace": "            \"prereqs\": [p.strip() for p in prereqs.split(\",\") if p.strip()],"}
-      ]
+        {
+          "find": "            \"prereqs\": [p for p in prereqs.split(\",\") if p],",
+          "replace": "            \"prereqs\": [p.strip() for p in prereqs.split(\",\") if p.strip()],"
+        }
+      ],
+      "pattern": "string parsing"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Plan a degree term by term. `plan(catalog, max_credits)` returns a list of terms, each a list of course codes.",
+    "rules": [
+      "Catalog file lines are `CODE | CREDITS | PREREQ, PREREQ`; the prerequisite field may be empty. Spaces around names don't matter.",
+      "Unknown prerequisites and prerequisite cycles raise `ValueError`. Two courses sharing a prerequisite is fine.",
+      "A course can be taken once all its prerequisites were passed in an earlier term, never the same term.",
+      "A term's credits add up to at most `max_credits` (reaching it exactly is allowed).",
+      "Each term greedily takes every ready course that fits, in alphabetical order. If nothing fits, raise `ValueError`."
+    ],
+    "example": {
+      "call": "plan({\"CS101\": 3 credits, \"CS201\": 3 credits after CS101}, 12)",
+      "result": "[[\"CS101\"], [\"CS201\"]]"
+    },
+    "files": {
+      "catalog.py": "Reads the catalog file and checks it",
+      "planner.py": "Builds the term-by-term plan",
+      "main.py": "Prints a sample plan (not tested)"
+    }
+  }
 }

@@ -57,7 +57,8 @@
           "find": "        pos, keys, steps = queue.pop()",
           "replace": "        pos, keys, steps = queue.popleft()"
         }
-      ]
+      ],
+      "pattern": "BFS vs DFS"
     },
     {
       "title": "Walking back with a key",
@@ -78,7 +79,8 @@
           "find": "            if (nr, nc) in seen:\n                continue\n            seen.add((nr, nc))\n",
           "replace": "            state = ((nr, nc), new_keys)\n            if state in seen:\n                continue\n            seen.add(state)\n"
         }
-      ]
+      ],
+      "pattern": "visited state"
     },
     {
       "title": "Ragged floor plans",
@@ -95,7 +97,27 @@
           "find": "0 <= nc < len(grid[0])",
           "replace": "0 <= nc < len(grid[nr])"
         }
-      ]
+      ],
+      "pattern": "bounds check"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Find the fewest steps for a warehouse robot from its dock `@` to the pick-up point `*`, moving up, down, left or right.",
+    "rules": [
+      "`#` is a wall. Lowercase letters are key cards; an uppercase letter is a door opened by the matching key.",
+      "Walking onto a key picks it up. Keys picked up on one route must not appear on any other route.",
+      "The robot may walk back through cells it already visited once it holds a new key.",
+      "Floor plans are not padded: rows can be different lengths.",
+      "Return the number of steps on the shortest route, or `None` if the goal can't be reached."
+    ],
+    "example": {
+      "call": "shortest_route(\"a.@A.*\")",
+      "result": "7   # fetch the key (2), walk back past the dock to the goal (5)"
+    },
+    "files": {
+      "maze.py": "Reads floor plans and lists open neighbours",
+      "solver.py": "Breadth-first search over position and keys",
+      "main.py": "Solves a sample floor (not tested)"
+    }
+  }
 }

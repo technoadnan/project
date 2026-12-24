@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "Who can appear in `candidates(graph, user)`?",
-      "options": ["Anyone in the graph", "Friends of the user's friends, minus the user, existing friends and blocked users", "Only the user's existing friends", "Users with at least two mutual friends"],
+      "options": [
+        "Anyone in the graph",
+        "Friends of the user's friends, minus the user, existing friends and blocked users",
+        "Only the user's existing friends",
+        "Users with at least two mutual friends"
+      ],
       "answer": 1,
       "explain": "It unions the friends of each friend, then removes existing friends, the user, and anyone `is_blocked` reports."
     },
     {
       "q": "What does `sorted(..., reverse=True)` do to the second part of a `(count, name)` key?",
-      "options": ["Nothing: `reverse` only applies to the first element", "It reverses it too, so names sort Z to A", "It sorts names case-insensitively", "It removes duplicate names"],
+      "options": [
+        "Nothing: `reverse` only applies to the first element",
+        "It reverses it too, so names sort Z to A",
+        "It sorts names case-insensitively",
+        "It removes duplicate names"
+      ],
       "answer": 1,
       "explain": "`reverse=True` reverses the comparison of the whole tuple, so ties on `count` are broken in descending name order."
     }
@@ -32,8 +42,12 @@
       ],
       "explain": "`reverse=True` flipped the name order along with the count order. Negate only the count: `key=lambda c: (-len(mutual_friends(graph, user, c)), c)` without `reverse`.",
       "fix": [
-        {"find": "        key=lambda c: (len(mutual_friends(graph, user, c)), c),\n        reverse=True,\n", "replace": "        key=lambda c: (-len(mutual_friends(graph, user, c)), c),\n"}
-      ]
+        {
+          "find": "        key=lambda c: (len(mutual_friends(graph, user, c)), c),\n        reverse=True,\n",
+          "replace": "        key=lambda c: (-len(mutual_friends(graph, user, c)), c),\n"
+        }
+      ],
+      "pattern": "sort tie-break"
     },
     {
       "title": "Blocked the other way",
@@ -46,8 +60,31 @@
       ],
       "explain": "`is_blocked` only looked at the first user's block list. The docstring says either direction counts, so add `or a in self.blocked.get(b, ())`.",
       "fix": [
-        {"find": "        return b in self.blocked.get(a, ())", "replace": "        return b in self.blocked.get(a, ()) or a in self.blocked.get(b, ())"}
-      ]
+        {
+          "find": "        return b in self.blocked.get(a, ())",
+          "replace": "        return b in self.blocked.get(a, ()) or a in self.blocked.get(b, ())"
+        }
+      ],
+      "pattern": "one-way check"
     }
-  ]
+  ],
+  "spec": {
+    "task": "\"People you may know\": suggest friends of friends, ranked by how many mutual friends they share with the user.",
+    "rules": [
+      "Candidates are friends of the user's friends, minus the user and anyone already a friend.",
+      "Anyone blocked in either direction (the user blocked them, or they blocked the user) is never suggested.",
+      "Rank by number of mutual friends, most first. Ties are broken alphabetically by name.",
+      "Return at most `limit` names (default 3).",
+      "Friendship is two-way; blocking someone also removes the friendship."
+    ],
+    "example": {
+      "call": "recommend(graph, \"ana\")  # bo knows cy, max, zed",
+      "result": "[\"cy\", \"max\", \"zed\"]"
+    },
+    "files": {
+      "graph.py": "Users, friendships and blocks",
+      "recommend.py": "Finding and ranking suggestions",
+      "main.py": "Prints a demo (not tested)"
+    }
+  }
 }

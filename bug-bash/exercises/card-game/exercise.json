@@ -9,19 +9,34 @@
   "quiz": [
     {
       "q": "What does `combinations(table, size)` produce inside `captures`?",
-      "options": ["Every ordering of `size` table cards", "Every group of `size` table cards, ignoring order", "Only neighbouring cards", "Random groups of cards"],
+      "options": [
+        "Every ordering of `size` table cards",
+        "Every group of `size` table cards, ignoring order",
+        "Only neighbouring cards",
+        "Random groups of cards"
+      ],
       "answer": 1,
       "explain": "`itertools.combinations` yields each unordered group of that size once, keeping table order inside each tuple."
     },
     {
       "q": "In `best_move`, why is the key `(points, -value(card))` rather than `(points, value(card))`?",
-      "options": ["Negative numbers sort faster", "So that among equal points the *lower* card wins the `>` comparison", "Because values can be negative", "It makes no difference"],
+      "options": [
+        "Negative numbers sort faster",
+        "So that among equal points the *lower* card wins the `>` comparison",
+        "Because values can be negative",
+        "It makes no difference"
+      ],
       "answer": 1,
       "explain": "A bigger key wins. Negating the value makes a low card's key larger, so ties keep the high cards in hand."
     },
     {
       "q": "When is a Python default argument like `table=[]` evaluated?",
-      "options": ["Each time the function is called", "Once, when the `def` statement runs", "Only when the argument is missing", "When the class is instantiated"],
+      "options": [
+        "Each time the function is called",
+        "Once, when the `def` statement runs",
+        "Only when the argument is missing",
+        "When the class is instantiated"
+      ],
       "answer": 1,
       "explain": "Defaults are evaluated once at definition time, so a mutable default is shared by every call that doesn't pass its own."
     }
@@ -38,8 +53,12 @@
       ],
       "explain": "`rank` returned `card[0]`, so \"10H\" had rank \"1\" and value 1. Ranks can be two characters long; the suit is always last, so use `card[:-1]`.",
       "fix": [
-        {"find": "    return card[0]", "replace": "    return card[:-1]"}
-      ]
+        {
+          "find": "    return card[0]",
+          "replace": "    return card[:-1]"
+        }
+      ],
+      "pattern": "string parsing"
     },
     {
       "title": "Sweeping the table",
@@ -52,8 +71,12 @@
       ],
       "explain": "`range(1, len(table))` never tried a group as big as the table, so sweeps were impossible. Use `range(1, len(table) + 1)`.",
       "fix": [
-        {"find": "    for size in range(1, len(table)):", "replace": "    for size in range(1, len(table) + 1):"}
-      ]
+        {
+          "find": "    for size in range(1, len(table)):",
+          "replace": "    for size in range(1, len(table) + 1):"
+        }
+      ],
+      "pattern": "off-by-one"
     },
     {
       "title": "Leftover table",
@@ -66,8 +89,32 @@
       ],
       "explain": "`table=[]` is evaluated once, so every game created without a table shares one list, and `self.table.append(card)` changed it for all of them. Use `table=None` and `self.table = list(table) if table else []`. Copying also stops the game from changing a list the caller passed in.",
       "fix": [
-        {"find": "    def __init__(self, hands, table=[]):\n        self.hands = hands\n        self.table = table\n", "replace": "    def __init__(self, hands, table=None):\n        self.hands = hands\n        self.table = list(table) if table else []\n"}
-      ]
+        {
+          "find": "    def __init__(self, hands, table=[]):\n        self.hands = hands\n        self.table = table\n",
+          "replace": "    def __init__(self, hands, table=None):\n        self.hands = hands\n        self.table = list(table) if table else []\n"
+        }
+      ],
+      "pattern": "mutable default"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Rules and a simple bot for the fishing card game Fifteen. Cards are strings: rank then suit, such as `\"AS\"`, `\"7H\"`, `\"10D\"`.",
+    "rules": [
+      "Ace counts 1, number cards their number, J/Q/K count 10.",
+      "A played card captures any group of table cards that adds up to exactly 15 with it. A group can be one card or the whole table.",
+      "A capture scores 1 point per card taken, including the played card. Taking the whole table (a sweep) adds 1 bonus point.",
+      "`best_move` picks the capture worth most points; on a tie it plays the lower card. With no capture it plays its lowest card.",
+      "Without a capture the played card stays on the table. Every new `Game` starts with its own table."
+    ],
+    "example": {
+      "call": "best_move([\"5C\"], [\"7H\", \"3D\"])",
+      "result": "(\"5C\", (\"7H\", \"3D\"))   # a sweep"
+    },
+    "files": {
+      "cards.py": "Card ranks and values",
+      "moves.py": "Finding captures, scoring and choosing a move",
+      "game.py": "Table, hands and scores for one deal",
+      "main.py": "Simulates a few turns (not tested)"
+    }
+  }
 }

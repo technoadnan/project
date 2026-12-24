@@ -9,19 +9,34 @@
   "quiz": [
     {
       "q": "Why does `is_winning_move` only look at lines through the piece that was just placed?",
-      "options": ["To save memory", "Any new line of four must include the new piece; all older positions were already checked", "Because the grid is upside down", "It looks at the whole board"],
+      "options": [
+        "To save memory",
+        "Any new line of four must include the new piece; all older positions were already checked",
+        "Because the grid is upside down",
+        "It looks at the whole board"
+      ],
       "answer": 1,
       "explain": "If there had been a line without the new piece, the game would already have ended when that line was made."
     },
     {
       "q": "In Python, what does `grid[-1]` refer to?",
-      "options": ["An `IndexError`", "`None`", "The last row of the grid", "The first row of the grid"],
+      "options": [
+        "An `IndexError`",
+        "`None`",
+        "The last row of the grid",
+        "The first row of the grid"
+      ],
       "answer": 2,
       "explain": "Negative indexes count from the end. An index that walks below zero doesn't fail, it wraps around to the far side, so bounds checks have to rule out `r < 0` and `c < 0` explicitly."
     },
     {
       "q": "With four `DIRECTIONS` each checked both ways, how many of the eight compass directions around a piece get covered?",
-      "options": ["Four", "Six", "All eight", "It depends on the board size"],
+      "options": [
+        "Four",
+        "Six",
+        "All eight",
+        "It depends on the board size"
+      ],
       "answer": 2,
       "explain": "Each direction is walked forwards and backwards, so four directions cover all eight neighbours. Three would leave one diagonal unchecked."
     }
@@ -38,8 +53,12 @@
       ],
       "explain": "`DIRECTIONS` listed only three directions. Walking `(1, 1)` both ways covers one diagonal; the anti-diagonal needs `(1, -1)` as well.",
       "fix": [
-        {"find": "DIRECTIONS = [(0, 1), (1, 0), (1, 1)]", "replace": "DIRECTIONS = [(0, 1), (1, 0), (1, 1), (1, -1)]"}
-      ]
+        {
+          "find": "DIRECTIONS = [(0, 1), (1, 0), (1, 1)]",
+          "replace": "DIRECTIONS = [(0, 1), (1, 0), (1, 1), (1, -1)]"
+        }
+      ],
+      "pattern": "missing case"
     },
     {
       "title": "Wrap-around wins",
@@ -52,8 +71,12 @@
       ],
       "explain": "`run_length` stopped at the top and right edges but not at the bottom and left ones. A negative index wraps to the far side in Python, so walking left from column 0 continued into column 6. Check `0 <= r < len(grid) and 0 <= c < len(grid[0])`.",
       "fix": [
-        {"find": "    while r < len(grid) and c < len(grid[0]) and grid[r][c] == player:", "replace": "    while 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] == player:"}
-      ]
+        {
+          "find": "    while r < len(grid) and c < len(grid[0]) and grid[r][c] == player:",
+          "replace": "    while 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] == player:"
+        }
+      ],
+      "pattern": "negative index"
     },
     {
       "title": "Taking back a win",
@@ -66,8 +89,32 @@
       ],
       "explain": "`drop` changes three things: the grid, the history and possibly the winner. `undo` restored only the first two. Before the last move nobody had won (otherwise the move would have been refused), so `undo` can safely set `self.winner = None`.",
       "fix": [
-        {"find": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n", "replace": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n        self.winner = None\n"}
-      ]
+        {
+          "find": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n",
+          "replace": "        row, col = self.history.pop()\n        self.grid[row][col] = None\n        self.winner = None\n"
+        }
+      ],
+      "pattern": "undo state"
     }
-  ]
+  ],
+  "spec": {
+    "task": "A Connect Four engine for any board size and any winning line length. Row 0 is the bottom row; pieces drop to the lowest empty row.",
+    "rules": [
+      "A move wins if it completes `connect` pieces in a row: across, up, or along either diagonal.",
+      "Lines never wrap around the edges of the board.",
+      "Dropping into a full or missing column, or after the game is won, raises `ValueError`.",
+      "`take_back()` undoes the last move completely: the cell, the turn and any win it caused.",
+      "It's a draw when the board is full and nobody has won."
+    ],
+    "example": {
+      "call": "Game().play(...) for columns [0, 0, 1, 1, 2, 2, 3]",
+      "result": "game.winner == \"X\""
+    },
+    "files": {
+      "board.py": "Dropping pieces, history, undo and winner",
+      "lines.py": "Detects a line through the newest piece",
+      "game.py": "Turns and take-backs",
+      "main.py": "Two-player text front end (not tested)"
+    }
+  }
 }

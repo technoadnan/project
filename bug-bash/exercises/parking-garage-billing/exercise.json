@@ -9,13 +9,23 @@
   "quiz": [
     {
       "q": "A car stays 61 minutes. What does `fee` charge, and why?",
-      "options": ["$3: hours are rounded to the nearest", "$6: `math.ceil` charges every started hour", "$3.05: billed per minute", "$0: under the grace period"],
+      "options": [
+        "$3: hours are rounded to the nearest",
+        "$6: `math.ceil` charges every started hour",
+        "$3.05: billed per minute",
+        "$0: under the grace period"
+      ],
       "answer": 1,
       "explain": "`math.ceil(61 / 60)` is 2, so it's 2 x $3."
     },
     {
       "q": "How can `stay_minutes` tell that a car stayed overnight?",
-      "options": ["The ticket has a date on it", "The exit time of day is earlier than the entry time", "`main.py` asks the driver", "It can't"],
+      "options": [
+        "The ticket has a date on it",
+        "The exit time of day is earlier than the entry time",
+        "`main.py` asks the driver",
+        "It can't"
+      ],
       "answer": 1,
       "explain": "The docstring says an exit earlier than the entry means the next day, because stays are always under 24 hours."
     }
@@ -32,8 +42,12 @@
       ],
       "explain": "\"Up to 15 minutes\" includes 15, but `minutes < FREE_MINUTES` charged it. Use `<=`.",
       "fix": [
-        {"find": "    if minutes < FREE_MINUTES:", "replace": "    if minutes <= FREE_MINUTES:"}
-      ]
+        {
+          "find": "    if minutes < FREE_MINUTES:",
+          "replace": "    if minutes <= FREE_MINUTES:"
+        }
+      ],
+      "pattern": "boundary"
     },
     {
       "title": "Overnight stays",
@@ -46,8 +60,31 @@
       ],
       "explain": "`abs(end - start)` gave 22.5 hours, the time from 01:00 *forward* to 23:30. The stay crosses midnight, so the exit is on the next day: `if end < start: end += MINUTES_PER_DAY`, then `return end - start`.",
       "fix": [
-        {"find": "    return abs(end - start)", "replace": "    if end < start:\n        end += MINUTES_PER_DAY\n    return end - start"}
-      ]
+        {
+          "find": "    return abs(end - start)",
+          "replace": "    if end < start:\n        end += MINUTES_PER_DAY\n    return end - start"
+        }
+      ],
+      "pattern": "midnight wrap"
     }
-  ]
+  ],
+  "spec": {
+    "task": "Work out the fee at a garage's exit gate. A ticket shows only the entry time of day (`HH:MM`); the gate knows the exit time.",
+    "rules": [
+      "An exit time earlier than the entry time means the car stayed overnight and left the next day. Stays are always under 24 hours.",
+      "Stays of up to and including 15 minutes are free.",
+      "Otherwise every started hour costs $3: 16 minutes is $3, 61 minutes is $6.",
+      "No single stay costs more than the $20 cap.",
+      "Times outside 00:00-23:59 raise `ValueError`."
+    ],
+    "example": {
+      "call": "fee(\"23:30\", \"01:00\")",
+      "result": "6   # 90 minutes overnight = 2 started hours"
+    },
+    "files": {
+      "clock.py": "Parses gate times and measures the stay",
+      "billing.py": "The price rules",
+      "main.py": "The gate prompt (not tested)"
+    }
+  }
 }
