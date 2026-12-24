@@ -23,25 +23,43 @@
     <button class="btn small primary" id="finish">Finish</button>
   </header>
 
-  <div class="layout" id="layout">
-    <aside class="pane side" id="side">
+  <div class="ide" id="ide">
+    <nav class="activity" id="activity" aria-label="Views"></nav>
+
+    <aside class="pane side" id="side" aria-label="Question">
+      <div class="pane-head">
+        <span class="pane-title" id="side-title"></span>
+        <span class="spacer"></span>
+        <button class="pane-x" data-toggle="side" title="Close (click the icon on the left to reopen)" aria-label="Close question panel">×</button>
+      </div>
       <div class="seg" role="tablist">
         <button role="tab" data-side="task" id="tab-task"></button>
         <button role="tab" data-side="steps" id="tab-steps"></button>
       </div>
       <div class="side-body" id="side-body"></div>
     </aside>
-    <div class="resizer" data-resize="left" title="Drag to resize"></div>
-    <nav class="pane files" id="files" aria-label="Project files"></nav>
-    <div class="resizer files-r" data-resize="files" title="Drag to resize"></div>
+    <div class="resizer" data-resize="left" title="Drag to resize · drag far left to close · double-click to reset"></div>
+
+    <nav class="pane files" id="files" aria-label="Explorer">
+      <div class="pane-head">
+        <span class="pane-title" id="files-title"></span>
+        <span class="spacer"></span>
+        <button class="pane-x" data-toggle="files" title="Close explorer (Ctrl+B)" aria-label="Close explorer">×</button>
+      </div>
+      <div class="tree" id="tree"></div>
+    </nav>
+    <div class="resizer" data-resize="files" title="Drag to resize · drag far left to close · double-click to reset"></div>
+
     <section class="main" id="main">
-      <div class="file-strip" id="file-strip"></div>
-      <div class="editor-bar">
-        <span class="path" id="path"></span>
+      <div class="tabs-row">
+        <div class="ed-tabs" id="ed-tabs" role="tablist"></div>
+        <button class="btn small go" id="run" disabled></button>
+      </div>
+      <div class="breadcrumbs" id="breadcrumbs">
+        <span id="path"></span>
         <span class="ro hidden" id="readonly"></span>
         <span class="spacer"></span>
-        <button class="btn small ghost hidden" id="reset-file">Reset file</button>
-        <button class="btn small go" id="run" disabled></button>
+        <button class="link-btn hidden" id="reset-file">Reset file</button>
       </div>
       <div class="editor" id="editor">
         <div class="editor-inner">
@@ -52,13 +70,15 @@
           </div>
         </div>
       </div>
-      <div class="resizer row" data-resize="panel" title="Drag to resize"></div>
+      <div class="editor-empty hidden" id="editor-empty"></div>
+      <div class="resizer row" data-resize="panel" title="Drag to resize · drag down to close · double-click to reset"></div>
       <div class="panel" id="panel">
         <div class="panel-tabs">
-          <button class="tab on" data-panel="terminal">Terminal</button>
-          <button class="tab" data-panel="tests">Tests <span class="count" id="tests-count"></span></button>
+          <button class="tab" data-panel="results">Test results <span class="count" id="tests-count"></span></button>
+          <button class="tab" data-panel="terminal">Terminal</button>
           <span class="spacer"></span>
           <span class="summary" id="summary"></span>
+          <button class="pane-x" data-toggle="panel" title="Close panel (Ctrl+J)" aria-label="Close panel">×</button>
         </div>
         <div class="panel-body" id="panel-body"></div>
       </div>
@@ -66,13 +86,16 @@
   </div>
 
   <footer class="statusbar">
-    <span>Python 3.12 (in browser)</span>
-    <span id="status-tests">Tests not run</span>
+    <button class="sb-item" id="sb-problems" title="Failing tests · tests you broke"></button>
+    <span class="sb-item" id="status-tests">Tests not run</span>
     <span class="spacer"></span>
-    <span id="cursor">Ln 1, Col 1</span>
-    <span>Spaces: 4</span>
-    <span>UTF-8</span>
-    <span>Python</span>
+    <span class="sb-item" id="cursor">Ln 1, Col 1</span>
+    <span class="sb-item">Spaces: 4</span>
+    <span class="sb-item">UTF-8</span>
+    <span class="sb-item">LF</span>
+    <span class="sb-item">{ } Python</span>
+    <span class="sb-item">3.12 (pyodide)</span>
+    <span class="sb-item">Layout: U.S.</span>
   </footer>
 
   <div class="modal-bg hidden" id="modal"></div>

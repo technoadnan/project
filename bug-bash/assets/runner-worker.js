@@ -12,7 +12,7 @@
 const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
 
 const RUNNER = String.raw`
-import ast, contextlib, io, json, linecache, os, re, shutil, sys, traceback, types
+import ast, contextlib, io, json, linecache, os, re, shutil, sys, time, traceback, types
 
 ROOT = "/bugbash"
 
@@ -186,6 +186,7 @@ def run_suite(files_json):
                 continue
             out = io.StringIO()
             entry = {"file": rel, "name": name, "line": fn.__code__.co_firstlineno}
+            started = time.perf_counter()
             try:
                 with contextlib.redirect_stdout(out):
                     fn()
@@ -194,6 +195,7 @@ def run_suite(files_json):
                 entry["status"] = "failed"
                 entry["message"] = _describe(exc)
                 entry["frames"] = _frames(exc)
+            entry["seconds"] = round(time.perf_counter() - started, 4)
             entry["stdout"] = out.getvalue()[-4000:]
             results.append(entry)
     return json.dumps(results)

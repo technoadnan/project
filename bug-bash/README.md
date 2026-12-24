@@ -5,7 +5,7 @@ project, one failing test at a time. Runs entirely in the browser (Pyodide in
 a Web Worker), so it works on GitHub Pages with no backend.
 
 * `index.html`: the exercise catalog (easy / medium / hard).
-* `play.html?ex=<slug>`: the workspace. A Task tab holds the spec (rules, example, files); Steps holds code comprehension and the bug fixes. Panes can be resized by dragging (double-click a divider to reset).
+* `play.html?ex=<slug>`: the workspace, laid out like a code editor. The activity bar on the left opens and closes the Question pane (Task spec and Steps), the Explorer (Ctrl/Cmd+B) and the Test results panel (Ctrl/Cmd+J). Drag a divider to resize a pane, drag it to the edge to close it, double-click it to reset. Below 1000px the Explorer, and below 760px the Question pane, open as drawers over the editor.
 * `exercises/<slug>/`: each exercise is a real Python project (with the bugs in it) plus `exercise.json` (spec, brief, quiz, bugs with pattern tags, hints, fixes).
 * `tools/build.py`: verifies every exercise with real pytest and writes `assets/exercises.js`.
 
