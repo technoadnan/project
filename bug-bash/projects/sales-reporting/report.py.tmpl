@@ -1,0 +1,152 @@
+"""A report about the sales of some days."""
+
+from datetime import date
+
+FIELDS = ("from", "to", "top", "status", "region", "item")
+STATUSES = ("open", "paid", "shipped", "cancelled")
+MAX_TOP = 100
+
+TABLES = "sales JOIN customers ON customers.id = customer_id JOIN items ON items.id = item_id"
+COLUMNS = {"status": "status", "region": "region", "item": "items.name"}  # filter -> column
+VALUES = {"quantity": "SUM(quantity)", "cents": "SUM(quantity * unit_cents)"}
+
+
+class Invalid(ValueError):
+    pass
+
+
+def clean_date(text):
+    """A day like 2027-03-31. Raises Invalid."""
+    #@todo clean_date
+    try:
+        day = date.fromisoformat(text)
+    except (TypeError, ValueError):
+        raise Invalid(f"{text!r} is not a day") from None
+    #@if one_format
+    if day.isoformat() != text:
+        raise Invalid(f"write {text!r} as {day.isoformat()}")
+    return text
+    #@else
+    return text if day else None
+    #@end
+    #@end
+
+
+def clean_request(request):
+    """The request with all six fields. Raises Invalid."""
+    #@todo clean_request
+    #@if known_fields
+    unknown = [name for name in request if name not in FIELDS]
+    if unknown:
+        raise Invalid(f"there is no field {unknown[0]!r}")
+    #@end
+    query = {name: request.get(name) for name in FIELDS}
+    query["from"], query["to"] = clean_date(query["from"]), clean_date(query["to"])
+    #@if right_way_round
+    if query["from"] > query["to"]:
+        raise Invalid("the range ends before it starts")
+    #@end
+    query["top"] = request.get("top", 10)
+    #@if top_range
+    if type(query["top"]) is not int or not 1 <= query["top"] <= MAX_TOP:
+        raise Invalid(f"top must be a whole number from 1 to {MAX_TOP}")
+    #@end
+    #@if known_status
+    if query["status"] is not None and query["status"] not in STATUSES:
+        raise Invalid(f"there is no status {query['status']!r}")
+    #@end
+    for name in ("region", "item"):
+        #@if empty_filter
+        if query[name] is not None and not (isinstance(query[name], str) and query[name].strip()):
+            raise Invalid(f"{name} must be a text")
+        #@else
+        query[name] = query[name] or None
+        #@end
+    return query
+    #@end
+
+
+def conditions(query):
+    """The WHERE part for a clean request, and the values for its placeholders."""
+    #@todo conditions
+    parts = ["sold_at >= ?", "sold_at <= ?"]
+    #@if whole_last_day
+    values = [query["from"], query["to"] + " 23:59:59"]
+    #@else
+    values = [query["from"], query["to"]]
+    #@end
+    for name, column in COLUMNS.items():
+        if query[name] is not None:
+            #@if placeholders
+            parts.append(f"{column} = ?")
+            values.append(query[name])
+            #@else
+            parts.append(f"{column} = '{query[name]}'")
+            #@end
+    return " AND ".join(parts), values
+    #@end
+
+
+def totals(db, query):
+    """How many customers bought something, how many pieces, and for how much."""
+    #@todo totals
+    where, values = conditions(query)
+    #@if counts_once
+    columns = f"COUNT(DISTINCT customer_id), {VALUES['quantity']}, {VALUES['cents']}"
+    #@else
+    columns = f"COUNT(customer_id), {VALUES['quantity']}, {VALUES['cents']}"
+    #@end
+    row = db.execute(f"SELECT {columns} FROM {TABLES} WHERE {where}", values).fetchone()
+    #@if zero_not_none
+    return {"customers": row[0], "quantity": row[1] or 0, "cents": row[2] or 0}
+    #@else
+    return {"customers": row[0], "quantity": row[1], "cents": row[2]}
+    #@end
+    #@end
+
+
+def ranking(db, query, who, value):
+    """The best `customers` or `items` by `quantity` or `cents`."""
+    #@todo ranking
+    where, values = conditions(query)
+    #@if by_id
+    group = f"{who}.id"
+    #@else
+    group = f"{who}.name"
+    #@end
+    #@if ties
+    order = f"{VALUES[value]} DESC, {who}.name, {who}.id"
+    #@else
+    order = f"{VALUES[value]} DESC"
+    #@end
+    sql = f"SELECT {who}.id, {who}.name, {VALUES[value]} FROM {TABLES} WHERE {where} GROUP BY {group} ORDER BY {order}"
+    #@if row_budget
+    rows = db.execute(sql + " LIMIT ?", [*values, query["top"]])
+    #@else
+    rows = db.execute(sql, values).fetchall()[:query["top"]]
+    #@end
+    return [{"id": row[0], "name": row[1], value: row[2]} for row in rows]
+    #@end
+
+
+def sales_report(db, request):
+    """The totals and the three rankings for a request."""
+    #@todo sales_report
+    query = clean_request(request)
+    #@if one_moment
+    db.execute("BEGIN")
+    #@end
+    #@wrap one_moment
+    try:
+        report = {
+            "totals": totals(db, query),
+            "customers_by_quantity": ranking(db, query, "customers", "quantity"),
+            "customers_by_spend": ranking(db, query, "customers", "cents"),
+            "items_by_quantity": ranking(db, query, "items", "quantity"),
+        }
+    #@if one_moment
+    finally:
+        db.rollback()
+    #@end
+    return report
+    #@end

@@ -580,5 +580,42 @@ window.BUGBASH_PROJECTS = [
   "summary": "Tariffs with tiers arrive as text. Read them strictly, keep them without gaps, and calculate to the cent.",
   "rules": 15,
   "questions": 2
+ },
+ {
+  "slug": "sales-reporting",
+  "order": 30,
+  "title": "Sales Reporting",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Parameterized Queries",
+   "SQL",
+   "Database",
+   "Data Aggregation",
+   "Input Validation"
+  ],
+  "summary": "Totals and three rankings for a range of days. The database does the work, and Python fetches only the answer.",
+  "rules": 14,
+  "questions": 2
+ },
+ {
+  "slug": "aggregate-transactions",
+  "order": 31,
+  "title": "Aggregate Transactions",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Data Aggregation",
+   "Business Rules",
+   "Integer Arithmetic",
+   "Boundary Conditions"
+  ],
+  "summary": "Many small card payments become one payout, and lenders get their share first. Not a single cent may get lost.",
+  "rules": 12,
+  "questions": 2
  }
 ];

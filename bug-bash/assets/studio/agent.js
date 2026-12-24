@@ -144,8 +144,11 @@ export class Agent {
     if (/^(explain|describe|tell me|walk me|summari[sz]e|teach|show me|what'?s|help me understand|review|audit|look over|verify)\b/i.test(core)) return true;
     const asks = /^(what|why|how|where|which|who|is|are|was|were|does|do(?!\s+(not|the|it|this|that|all|everything|n't)\b)|did|should|has|have|am)\b/i.test(core);
     if (/^do the\b.*\?\s*$/i.test(core) && core.split(/\s+/).length > 7) return true;
-    if (/\?\s*$/.test(msg)) return asks || !new RegExp(`^(${VERB}|replace|rename|remove|delete|run|use|undo)\\b`, "i").test(core);
-    return asks && !/[.;,]\s+(so\s+)?(please\s+)?(make|change|implement|fix|add|use|do)\b/i.test(core);
+    const order = new RegExp(`^(${VERB}|replace|rename|remove|delete|run|use|undo)\\b`, "i").test(core);
+    if (/\?\s*$/.test(msg)) return asks || !order;
+    // "May it use floats? The amounts are large." is a question, "Is it sorted? If not, sort it." isn't.
+    const starts = asks || (!order && /^[^.!?\n]*\?/.test(core));
+    return starts && !/[.;,?]\s+(so\s+|then\s+|if not,?\s+)?(please\s+)?(make|change|implement|fix|add|use|do|write|sort)\b|\?\s+if (not|it (isn't|doesn't))\b/i.test(core);
   }
 
   core(msg) {

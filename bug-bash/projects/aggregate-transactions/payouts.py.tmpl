@@ -1,0 +1,121 @@
+"""Turns card payments into payouts for merchants and their lenders."""
+
+from models import Receivable, Row
+
+
+def aggregate(transactions):
+    """The receivables that the transactions add up to."""
+    #@todo aggregate
+    sums = {}
+    for transaction in transactions:
+        #@if three_things
+        key = (transaction.merchant, transaction.card, transaction.date)
+        sums[key] = sums.get(key, 0) + transaction.amount
+        #@else
+        key = (transaction.merchant, transaction.date)
+        card, amount = sums.get(key, (transaction.card, 0))
+        sums[key] = (card, amount + transaction.amount)
+        #@end
+    #@if three_things
+    receivables = [Receivable(*key, amount) for key, amount in sums.items()]
+    #@else
+    receivables = [Receivable(merchant, card, date, amount) for (merchant, date), (card, amount) in sums.items()]
+    #@end
+    #@if first_seen
+    #@else
+    receivables.sort()
+    #@end
+    #@if zero_stays
+    return receivables
+    #@else
+    return [receivable for receivable in receivables if receivable.amount]
+    #@end
+    #@end
+
+
+def requested(contract, amount):
+    """What a contract asks for when the receivable has this amount."""
+    #@todo requested
+    if contract.kind == "fixed":
+        return contract.value
+    #@if exact
+    #@if rounded_down
+    return amount * contract.value // 10_000
+    #@else
+    return (amount * contract.value + 5_000) // 10_000
+    #@end
+    #@else
+    #@if rounded_down
+    return int(amount * (contract.value / 10_000))
+    #@else
+    return round(amount * (contract.value / 10_000))
+    #@end
+    #@end
+    #@end
+
+
+def divide(receivable, contracts):
+    """The rows of one receivable: its contracts, and then the merchant."""
+    #@todo divide
+    merchant, card, date, left = receivable
+    rows = []
+    for contract in contracts:
+        #@if of_the_original
+        amount = requested(contract, receivable.amount)
+        #@else
+        amount = requested(contract, left)
+        #@end
+        #@if at_most_left
+        amount = min(amount, left)
+        #@end
+        #@if below_zero
+        if receivable.amount < 0:
+            amount = 0
+        #@end
+        #@if no_empty_rows
+        if amount:
+            rows.append(Row(contract.id, merchant, card, date, amount))
+        #@else
+        rows.append(Row(contract.id, merchant, card, date, amount))
+        #@end
+        left -= amount
+    #@if always_a_rest
+    rows.append(Row(merchant, merchant, card, date, left))
+    #@else
+    if left:
+        rows.append(Row(merchant, merchant, card, date, left))
+    #@end
+    return rows
+    #@end
+
+
+def payout_rows(transactions, contracts):
+    """The rows of all receivables."""
+    #@todo payout_rows
+    #@if read_once
+    waiting = {}
+    for contract in contracts:
+        #@if right_receivable
+        waiting.setdefault((contract.merchant, contract.card, contract.date), []).append(contract)
+        #@else
+        waiting.setdefault((contract.merchant, contract.date), []).append(contract)
+        #@end
+    #@end
+    rows = []
+    for receivable in aggregate(transactions):
+        #@if read_once
+        #@if right_receivable
+        mine = waiting.get((receivable.merchant, receivable.card, receivable.date), [])
+        #@else
+        mine = waiting.get((receivable.merchant, receivable.date), [])
+        #@end
+        #@else
+        #@if right_receivable
+        mine = [c for c in contracts if (c.merchant, c.card, c.date) == receivable[:3]]
+        #@else
+        mine = [c for c in contracts if (c.merchant, c.date) == (receivable.merchant, receivable.date)]
+        #@end
+        #@end
+        rows.extend(divide(receivable, mine))
+    return rows
+    #@end
