@@ -1,0 +1,130 @@
+"""Comments and replies for a discussion board, kept in memory."""
+
+#@hide CommentService.add_comment,CommentService.add_reply,CommentService.get_thread
+#@if snapshot
+import copy
+#@end
+#@if atomic
+import threading
+#@end
+#@end
+import time
+
+
+class NotFound(Exception):
+    """There is no comment with that id."""
+
+
+def clean(value, field, limit):
+    """Return `value` ready to store, or raise ValueError."""
+    #@todo clean
+    #@if only_strings
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    #@else
+    value = str(value)
+    #@end
+    #@if trimmed
+    value = value.strip()
+    #@end
+    if not value:
+        raise ValueError(f"{field} must not be blank")
+    if len(value) > limit:
+        raise ValueError(f"{field} must have at most {limit} characters")
+    return value
+    #@end
+
+
+class CommentService:
+    """Two levels: a post has comments, a comment has replies."""
+
+    MAX_AUTHOR = 50
+    MAX_TEXT = 500
+
+    def __init__(self, clock=time.time):
+        self._clock = clock
+        #@hide CommentService.add_comment,CommentService.add_reply,CommentService.get_thread
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        self._comments = {}  # comment id -> comment
+        self._by_post = {}  # post id -> its comments, oldest first
+        self._next_comment = 1
+        #@if own_counter
+        self._next_reply = 1
+        #@end
+        #@end
+
+    def add_comment(self, post_id, author, text):
+        """Store a comment on a post and return it."""
+        #@todo CommentService.add_comment
+        author = clean(author, "author", self.MAX_AUTHOR)
+        text = clean(text, "text", self.MAX_TEXT)
+        #@wrap atomic
+        with self._lock:
+            #@if global_ids
+            comment_id = self._next_comment
+            self._next_comment += 1
+            #@else
+            comment_id = len(self._by_post.get(post_id, [])) + 1
+            #@end
+            comment = {"id": comment_id, "post_id": post_id, "author": author, "text": text,
+                       "created_at": self._clock(), "replies": []}
+            self._comments[comment_id] = comment
+            self._by_post.setdefault(post_id, []).append(comment)
+            #@if snapshot
+            return copy.deepcopy(comment)
+            #@else
+            return comment
+            #@end
+        #@end
+
+    def add_reply(self, comment_id, author, text):
+        """Store a reply to a comment and return it."""
+        #@todo CommentService.add_reply
+        author = clean(author, "author", self.MAX_AUTHOR)
+        text = clean(text, "text", self.MAX_TEXT)
+        #@wrap atomic
+        with self._lock:
+            #@if parent_first
+            comment = self._comments.get(comment_id)
+            if comment is None:
+                raise NotFound(f"no comment with id {comment_id}")
+            #@end
+            #@if own_counter
+            reply_id = self._next_reply
+            self._next_reply += 1
+            #@else
+            reply_id = self._next_comment
+            self._next_comment += 1
+            #@end
+            #@if parent_first
+            #@else
+            comment = self._comments[comment_id]
+            #@end
+            reply = {"id": reply_id, "comment_id": comment_id, "author": author, "text": text,
+                     "created_at": self._clock()}
+            comment["replies"].append(reply)
+            #@if snapshot
+            return dict(reply)
+            #@else
+            return reply
+            #@end
+        #@end
+
+    def get_thread(self, post_id):
+        """Return the comments on a post, each with its replies."""
+        #@todo CommentService.get_thread
+        #@wrap atomic
+        with self._lock:
+            #@if creation_order
+            thread = self._by_post.get(post_id, [])
+            #@else
+            thread = sorted(self._by_post.get(post_id, []), key=lambda comment: comment["created_at"])
+            #@end
+            #@if snapshot
+            return copy.deepcopy(thread)
+            #@else
+            return thread
+            #@end
+        #@end

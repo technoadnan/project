@@ -66,6 +66,8 @@ class Quality:
             for node in body:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     found[prefix + node.name] = (module, node)
+                    visit(module, [n for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))],
+                          prefix + node.name + ".")
                 elif isinstance(node, ast.ClassDef):
                     visit(module, node.body, prefix + node.name + ".")
         for module, tree in (self.trees if trees is None else trees).items():

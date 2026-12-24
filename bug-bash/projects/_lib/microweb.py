@@ -93,8 +93,7 @@ class App:
         self._handlers = {}
 
     def route(self, path, methods=("GET",)):
-        pattern = re.sub(r"<int:(\w+)>", r"(?P<\1>\\d+)", path)
-        pattern = re.compile("^" + re.sub(r"<(\w+)>", r"(?P<\1>[^/]+)", pattern) + "$")
+        pattern = re.compile("^" + re.sub(r"<(int:)?(\w+)>", lambda m: f"(?P<{m[2]}>{'[0-9]+' if m[1] else '[^/]+'})", path) + "$")
         ints = set(re.findall(r"<int:(\w+)>", path))
 
         def register(fn):

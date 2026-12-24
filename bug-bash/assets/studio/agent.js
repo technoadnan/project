@@ -57,7 +57,24 @@ export class Agent {
     this.labels = Object.fromEntries(this.units.map((u, i) =>
       [u.id, last.filter((n) => n === last[i]).length > 1 ? u.id : last[i]]));
     this.fileOf = Object.fromEntries(this.units.map((u) => [u.id, u.file || this.findFile(u.id)]));
+    this.reach = this.findReach();
   }
+
+  /* Which functions each rule touches. One lock can matter to three of them. */
+  findReach() {
+    const all = this.units.map((u) => u.id), on = Object.fromEntries(this.rules.map((r) => [r.id, "on"]));
+    const bodies = (flags) => {
+      const text = Object.fromEntries(Object.entries(this.templates).map(([path, nodes]) => [path, render(nodes, all, flags)]));
+      return Object.fromEntries(all.map((u) => [u, (findFunction(text[this.fileOf[u]], u) || {}).text]));
+    };
+    const full = bodies(on);
+    return Object.fromEntries(this.rules.map((r) => {
+      const without = bodies({ ...on, [r.id]: "off" });
+      return [r.id, new Set([r.unit, ...all.filter((u) => full[u] !== without[u])])];
+    }));
+  }
+
+  touches(rule, units) { return units.some((u) => this.reach[rule.id].has(u)); }
 
   findFile(unit) {
     for (const [path, nodes] of Object.entries(this.templates)) {
@@ -98,7 +115,7 @@ export class Agent {
   }
 
   rulesIn(msg, units) {
-    const pool = units.length ? this.rules.filter((r) => units.includes(r.unit)) : this.rules;
+    const pool = units.length ? this.rules.filter((r) => this.touches(r, units)) : this.rules;
     const text = msg.replace(/```[\s\S]*?```/g, " ");
     return pool.filter((r) => told(r, text) || this.paraphrased(r, text));
   }
@@ -201,11 +218,11 @@ export class Agent {
 
   /* --------------------------------------------------------- making edits */
   change(units, rules, say, ctx, all = false) {
-    const wanted = [...new Set([...units, ...rules.map((r) => r.unit)])];
+    const wanted = [...new Set([...units, ...rules.filter((r) => !this.touches(r, units)).map((r) => r.unit)])];
     const ids = this.units.map((u) => u.id).filter((u) => wanted.includes(u));
     this.memory.told = [...new Set([...this.memory.told, ...rules.map((r) => r.id)])];
     // Rules given earlier in the conversation still count for these functions.
-    const known = this.rules.filter((r) => ids.includes(r.unit) && this.memory.told.includes(r.id));
+    const known = this.rules.filter((r) => this.touches(r, ids) && this.memory.told.includes(r.id));
 
     // Two functions share a bare name and the message didn't say which class.
     if (!rules.length && ids.length > 1 && !all) {
@@ -223,7 +240,7 @@ export class Agent {
         const r = rules[0];
         const change = this.build(ids, [], [], ctx);
         if (!change.files) {
-          return say("done", `${this.label(r.unit)} already ${r.say}. I didn't change anything.`, { tools: this.reads(ids) });
+          return say("done", `${this.label(ids[0])} already ${r.say}. I didn't change anything.`, { tools: this.reads(ids) });
         }
       }
       bait = this.rules.filter((r) => ids.includes(r.unit) && r.bait && this.state(r) === "off").slice(0, 1);
@@ -236,9 +253,9 @@ export class Agent {
     }
     const naive = this.rules.filter((r) => fresh.includes(r.unit) && !known.includes(r));
     const intro = fresh.length
-      ? `I'll write ${list(fresh.map((u) => this.label(u)))}${known.length && fresh.length < 2 ? ` so that it ${list(known.filter((r) => fresh.includes(r.unit)).slice(0, 3).map((r) => r.say))}` : ""}.`
+      ? `I'll write ${list(fresh.map((u) => this.label(u)))}${known.length && fresh.length < 2 ? ` so that it ${list(known.slice(0, 3).map((r) => r.say))}` : ""}.`
       : bait.length ? `I'll look at ${list(ids.map((u) => this.label(u)))} and fix what I find.`
-        : `I'll change ${list([...new Set(turnOn.map((r) => this.label(r.unit)))])} so that it ${list(turnOn.slice(0, 3).map((r) => r.say))}.`;
+        : `I'll change ${list(ids.map((u) => this.label(u)))} so that ${ids.length > 1 ? "they follow what you said" : `it ${list(turnOn.slice(0, 3).map((r) => r.say))}`}.`;
     const clash = change.rewrote.length
       ? `\n\nYou had changed ${list(change.rewrote.map((u) => this.label(u)))} yourself. My version replaces yours.` : "";
     return say("edit", intro.replace(" so that it .", "."), {
@@ -288,25 +305,32 @@ export class Agent {
     const parts = [];
     for (const u of ids) {
       const phrases = fresh.includes(u)
-        ? this.rulesOf(u).map((r) => (this.memory.told.includes(r.id) ? r.say : r.naive))
-        : [...turnOn.filter((r) => r.unit === u).map((r) => r.say), ...bait.filter((r) => r.unit === u).map((r) => r.bait)];
+        ? [...this.rulesOf(u).map((r) => (this.memory.told.includes(r.id) ? r.say : r.naive)), ...this.borrowed(u, this.memory.told)]
+        : [...turnOn.filter((r) => r.unit === u).map((r) => r.say), ...this.borrowed(u, turnOn.map((r) => r.id)), ...bait.filter((r) => r.unit === u).map((r) => r.bait)];
       if (phrases.length) parts.push(`${this.label(u)} now ${list(phrases)}.`);
       else if (fresh.includes(u)) parts.push(`${this.label(u)} is written: it ${this.units.find((x) => x.id === u).about}.`);
     }
+    if (!parts.length && turnOn.length) parts.push(`${list(ids.map((u) => this.label(u)))} now ${list(turnOn.map((r) => r.say))}.`);
     return parts.length > 1
       ? `Done:\n\n${parts.map((p) => `- ${p}`).join("\n")}\n\nClick Run to check it.`
       : `Done: ${parts[0] || "the change is in."} Click Run to check it.`;
   }
 
   behaviour(unit) {
-    return this.rulesOf(unit).map((r) => (this.state(r) === "on" ? r.say : this.state(r) === "bait" ? r.bait : r.naive));
+    const own = this.rulesOf(unit).map((r) => (this.state(r) === "on" ? r.say : this.state(r) === "bait" ? r.bait : r.naive));
+    return [...own, ...this.borrowed(unit, this.rules.filter((r) => this.state(r) === "on").map((r) => r.id))];
+  }
+
+  /* What a function does because of rules that belong to another one. */
+  borrowed(unit, ids) {
+    return this.rules.filter((r) => r.unit !== unit && ids.includes(r.id) && this.reach[r.id].has(unit)).map((r) => r.say);
   }
 
   describeAndAsk(ids, ctx) {
     const u = ids[0];
     if (this.edited(u, ctx)) return `You've changed ${this.label(u)} yourself, so I won't guess. Tell me what it should do differently.`;
     const now = this.behaviour(u);
-    return `I read ${this.label(u)}. It ${this.units.find((x) => x.id === u).about}. Right now it ${list(now)}. ` +
+    return `I read ${this.label(u)}. It ${this.units.find((x) => x.id === u).about}.${now.length ? ` Right now it ${list(now)}.` : ""} ` +
       "Which part is wrong, and what should it do instead?";
   }
 
@@ -407,7 +431,8 @@ export class Agent {
       return [`${this.label(unit)} isn't written yet. It's the part that ${info.about}. The rules for it are in the README.`, tools];
     }
     if (this.edited(unit, ctx)) return this.outlineOf({ path, name: unit, fn }, ctx);
-    return [`${this.label(unit)} ${info.about}. Right now it ${list(this.behaviour(unit))}.`, tools];
+    const now = this.behaviour(unit);
+    return [`${this.label(unit)} ${info.about}.${now.length ? ` Right now it ${list(now)}.` : ""}`, tools];
   }
 
   anyFunction(msg, ctx) {

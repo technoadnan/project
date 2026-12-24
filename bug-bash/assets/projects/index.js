@@ -35,5 +35,43 @@ window.BUGBASH_PROJECTS = [
   "summary": "Sliding-window and token-bucket limits for an LLM gateway, exact at the edges and safe under concurrent calls.",
   "rules": 9,
   "questions": 2
+ },
+ {
+  "slug": "comments-replies",
+  "order": 2,
+  "title": "Comments & Replies",
+  "difficulty": "easy",
+  "minutes": 45,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Backend",
+   "Database",
+   "System Design",
+   "Full Stack",
+   "REST API"
+  ],
+  "summary": "An in-memory comment service with exactly two levels, its own ids, and threads nobody can change from outside.",
+  "rules": 8,
+  "questions": 2
+ },
+ {
+  "slug": "url-shortener",
+  "order": 3,
+  "title": "URL Shortener Service",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Backend",
+   "Database",
+   "System Design",
+   "Full Stack",
+   "REST API"
+  ],
+  "summary": "Short links on SQLite: custom codes, expiry, hit counting and ownership, with the right HTTP status for each case.",
+  "rules": 14,
+  "questions": 2
  }
 ];

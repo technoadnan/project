@@ -1,0 +1,54 @@
+"""The HTTP layer. It translates requests and errors, and decides nothing else."""
+
+from microweb import App, HTTPError
+
+from shortener import ShortenerError
+
+
+def user_of(req):
+    user = req.headers.get("X-User")
+    if not user:
+        raise HTTPError(401, "missing_user")
+    return user
+
+
+def create_app(shortener):
+    app = App("shortener")
+
+    @app.errorhandler(ShortenerError)
+    def on_error(exc):
+        return {"error": exc.error, "message": str(exc)}, exc.status
+
+    @app.route("/links", methods=["POST"])
+    def create_link(req):
+        body = req.json()
+        if not isinstance(body, dict):
+            raise HTTPError(400, "invalid", "send a JSON object")
+        link = shortener.create(user_of(req), body.get("url"), body.get("code"), body.get("ttl"))
+        return link, 201
+
+    @app.route("/links/<code>", methods=["GET"])
+    def link_info(req, code):
+        return shortener.info(code)
+
+    @app.route("/links/<code>", methods=["DELETE"])
+    def delete_link(req, code):
+        shortener.delete(code, user_of(req))
+        return None, 204
+
+    @app.route("/stats", methods=["GET"])
+    def stats(req):
+        return shortener.stats()
+
+    @app.route("/<code>", methods=["GET"])
+    def follow_link(req, code):
+        """Send the visitor to the long URL."""
+        #@todo follow_link
+        #@if temporary
+        return None, 302, {"Location": shortener.resolve(code)}
+        #@else
+        return None, 301, {"Location": shortener.resolve(code)}
+        #@end
+        #@end
+
+    return app
