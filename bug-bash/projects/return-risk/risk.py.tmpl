@@ -1,0 +1,143 @@
+"""Scores returns and decides which ones need a closer look."""
+
+#@if detached
+import copy
+#@end
+#@if finite
+import math
+#@end
+
+
+class InvalidReturn(ValueError):
+    pass
+
+
+#@if fresh_result
+#@bait
+TEMPLATE = {"score": 0, "decision": "approve", "scores": {}, "input": None}
+
+
+#@else
+RESULT = {"score": 0, "decision": "approve", "scores": {}, "input": None}
+
+
+#@end
+def validate(item):
+    """Raise InvalidReturn unless the three inputs make sense."""
+    for field, kinds in (("rating", (int,)), ("value", (int, float)), ("account_age", (int,))):
+        #@if missing
+        if field not in item:
+            raise InvalidReturn(f"{field} is missing")
+        #@end
+        #@if no_bools
+        if not isinstance(item[field], kinds) or isinstance(item[field], bool):
+            raise InvalidReturn(f"{field} must be a number")
+        #@else
+        if not isinstance(item[field], kinds):
+            raise InvalidReturn(f"{field} must be a number")
+        #@end
+    #@if full_range
+    if not 1 <= item["rating"] <= 5:
+        raise InvalidReturn("rating must be from 1 to 5")
+    #@else
+    if not 0 < item["rating"] < 5:
+        raise InvalidReturn("rating must be from 1 to 5")
+    #@end
+    #@if finite
+    if not math.isfinite(item["value"]) or item["value"] < 0:
+        raise InvalidReturn("value must be a finite number of at least 0")
+    #@else
+    if item["value"] < 0:
+        raise InvalidReturn("value must be at least 0")
+    #@end
+    if item["account_age"] < 0:
+        raise InvalidReturn("account_age must be at least 0")
+
+
+def rating_score(rating):
+    if rating <= 2:
+        return 40
+    return 20 if rating == 3 else 0
+
+
+def value_score(value):
+    #@if value_edges
+    if value >= 200:
+        return 30
+    return 15 if value >= 50 else 0
+    #@else
+    if value > 200:
+        return 30
+    return 15 if value > 50 else 0
+    #@end
+
+
+def age_score(days):
+    #@if age_edges
+    if days < 30:
+        return 30
+    return 10 if days < 365 else 0
+    #@else
+    if days <= 30:
+        return 30
+    return 10 if days <= 365 else 0
+    #@end
+
+
+def decide(score):
+    """approve, review or reject."""
+    #@if decision_edges
+    if score >= 60:
+        return "reject"
+    return "review" if score >= 30 else "approve"
+    #@else
+    if score > 60:
+        return "reject"
+    return "review" if score > 30 else "approve"
+    #@end
+
+
+def assess(item):
+    """Score one return."""
+    validate(item)
+    #@if fresh_result
+    result = {"scores": {}}
+    #@bait
+    result = dict(TEMPLATE)
+    #@else
+    result = dict(RESULT)
+    #@end
+    result["scores"]["rating"] = rating_score(item["rating"])
+    result["scores"]["value"] = value_score(item["value"])
+    result["scores"]["account_age"] = age_score(item["account_age"])
+    result["score"] = sum(result["scores"].values())
+    result["decision"] = decide(result["score"])
+    #@if detached
+    result["input"] = copy.deepcopy(item)
+    #@bait
+    result["input"] = dict(item)
+    #@else
+    result["input"] = item
+    #@end
+    return result
+
+
+def assess_batch(items):
+    """Assess many returns. One entry per item, in order."""
+    #@if one_pass
+    #@else
+    if not any(True for _ in items):
+        return []
+    #@end
+    answers = []
+    for item in items:
+        try:
+            answers.append({"ok": True, "result": assess(item)})
+        #@if isolated
+        except InvalidReturn as exc:
+            answers.append({"ok": False, "error": str(exc)})
+        #@else
+        except InvalidReturn:
+            continue
+        #@end
+    return answers

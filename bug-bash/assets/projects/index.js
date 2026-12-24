@@ -91,5 +91,100 @@ window.BUGBASH_PROJECTS = [
   "summary": "Places are oversold, pages disagree and cancelled bookings come back. Find the causes, then repair the live data.",
   "rules": 12,
   "questions": 3
+ },
+ {
+  "slug": "file-dedup",
+  "order": 5,
+  "title": "File Deduplication",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "File I/O",
+   "Hashing",
+   "Memory Management",
+   "Concurrency"
+  ],
+  "summary": "Find files with exactly the same content: size, samples, full hash, then a byte-by-byte check, on a small thread pool.",
+  "rules": 12,
+  "questions": 2
+ },
+ {
+  "slug": "feature-flags",
+  "order": 6,
+  "title": "Feature Flags",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Hashing",
+   "Locking",
+   "Deterministic Assignment",
+   "Concurrency",
+   "HTTP API"
+  ],
+  "summary": "Targeting rules, then a percentage rollout that always puts the same user in the same bucket, on every server.",
+  "rules": 13,
+  "questions": 2
+ },
+ {
+  "slug": "image-pipeline",
+  "order": 7,
+  "title": "Image Transform Pipeline",
+  "difficulty": "medium",
+  "minutes": 45,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "Concurrency",
+   "Task Scheduling",
+   "Memory Management",
+   "Lazy Iteration"
+  ],
+  "summary": "Run every image through the same steps on a thread pool, lazily, in order, and within a fixed memory budget.",
+  "rules": 9,
+  "questions": 2
+ },
+ {
+  "slug": "loan-lifecycle",
+  "order": 8,
+  "title": "Loan Lifecycle & Balance Management",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Concurrency",
+   "State Management",
+   "Data Modeling"
+  ],
+  "summary": "A loan service that loses and invents money. Fix the lifecycle, the balances and the races without touching the API.",
+  "rules": 12,
+  "questions": 2
+ },
+ {
+  "slug": "return-risk",
+  "order": 9,
+  "title": "Return Risk Assessment",
+  "difficulty": "easy",
+  "minutes": 45,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Input Validation",
+   "Boundary Conditions",
+   "Batch Processing",
+   "Stateless Design",
+   "Data Isolation"
+  ],
+  "summary": "A scoring pipeline that is wrong at every edge: booleans, exact limits, generators and results that change later.",
+  "rules": 11,
+  "questions": 2
  }
 ];

@@ -17,7 +17,7 @@ export default [
   [/late binding|closure/, "A closure looks variables up when it *runs*, not when it is made. Functions built in a loop all see the loop variable's last value. Bind it early with a default argument, `lambda x, i=i: ...`, or build each function in a helper."],
   [/default argument|mutable default/, "Default values are created once, when `def` runs. A list or dict default is shared by every call. Use `None` and create the object inside the function."],
   [/bool\w* .*int|isinstance|subclass of int/, "`bool` is a subclass of `int`, so `isinstance(True, int)` is true. To accept whole numbers only, check `isinstance(x, int) and not isinstance(x, bool)`."],
-  [/\bnan\b|infinity|\binf\b|isfinite/, "`float('nan')` and `float('inf')` pass a plain type check. NaN also fails every comparison, including with itself. `math.isfinite(x)` rejects all of them."],
+  [/\bnan\b|infinity|\binf\b|isfinite/, "`float('nan')` and `float('inf')` pass a plain type check. `nan` also fails every comparison, even with itself. `math.isfinite(x)` rejects all of them."],
   [/round|half[- ]up|banker/, "`round()` rounds halves to the nearest even digit: `round(2.5)` is 2 and `round(3.5)` is 4. For half-up on non-negative integers, add half the divisor before dividing: `(n + d // 2) // d`."],
   [/float|decimal|\bcents?\b|money/, "Floats can't hold most decimal fractions exactly: `0.1 + 0.2 != 0.3`. Keep money in whole cents (`int`), or use `Decimal` built from a string."],
   [/divmod|modulo|remainder|floor division/, "`divmod(a, b)` gives the quotient and the remainder together: `divmod(17, 5)` is `(3, 2)`. In Python `//` rounds towards minus infinity, so `-7 // 2` is `-4`."],

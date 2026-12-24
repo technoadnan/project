@@ -294,7 +294,10 @@ def verify(p, verbose=False):
     found = variants(p)
     for name, files in partial_versions(p):
         for path in p["modules"]:
-            loose = loose_ends(files[path])
+            try:
+                loose = loose_ends(files[path])
+            except SyntaxError as exc:
+                raise BuildError(f"[{p['slug']}] {name}: {path} line {exc.lineno}: {exc.msg}\n{files[path]}")
             extra = unused_imports(files[path]) if len(p["units"]) == 1 else []
             if extra:
                 raise BuildError(f"[{p['slug']}] {name}: {path} imports {', '.join(extra)} without using it")
@@ -457,6 +460,8 @@ def main(argv):
             return line, None
         except BuildError as exc:
             return None, str(exc)
+        except Exception as exc:
+            return None, f"[{p['slug']}] {type(exc).__name__}: {exc}"
 
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
         for line, error in pool.map(work, todo):

@@ -1,0 +1,296 @@
+"""Feature flags with targeting rules and a percentage rollout."""
+
+#@hide FlagStore.get,FlagStore.list,FlagStore.create,FlagStore.update,normalize
+#@if copies
+import copy
+#@end
+#@end
+#@hide bucket
+#@if same_everywhere
+import hashlib
+#@end
+#@end
+#@hide normalize,matches
+#@if percent_range
+import math
+#@else
+#@if safe_order
+import math
+#@end
+#@end
+#@end
+#@hide normalize
+#@if key_form
+import re
+#@end
+#@end
+#@hide FlagStore.create,FlagStore.get,FlagStore.list,FlagStore.update,FlagStore.delete,FlagStore.evaluate
+#@if atomic
+import threading
+#@end
+#@end
+
+OPERATORS = ("is", "is_not", "in", "not_in", "gt", "lt")
+
+
+class InvalidFlag(ValueError):
+    pass
+
+
+class FlagExists(Exception):
+    pass
+
+
+class FlagNotFound(Exception):
+    pass
+
+
+def need(ok, message):
+    if not ok:
+        raise InvalidFlag(message)
+
+
+#@hide normalize,matches
+#@if percent_range
+def is_number(value):
+    """A real number: no bool, no nan, no infinity."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+#@else
+#@if safe_order
+def is_number(value):
+    """A real number: no bool, no nan, no infinity."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+#@end
+#@end
+#@end
+#@hide normalize
+def check_condition(condition):
+    need(isinstance(condition, dict), "a condition must be an object")
+    need(isinstance(condition.get("attribute"), str), "a condition needs an attribute")
+    need(condition.get("op") in OPERATORS, f"op must be one of {', '.join(OPERATORS)}")
+    need("value" in condition, "a condition needs a value")
+    if condition["op"] in ("in", "not_in"):
+        need(isinstance(condition["value"], list), "in and not_in need a list")
+
+
+def check_rules(rules, variants):
+    need(isinstance(rules, list) and all(isinstance(rule, dict) for rule in rules), "rules must be a list of objects")
+    for rule in rules:
+        need(isinstance(rule.get("if"), list) and rule["if"], "a rule needs at least one condition")
+        for condition in rule["if"]:
+            check_condition(condition)
+        #@if known_variants
+        need(rule.get("variant") in variants, "a rule names an unknown variant")
+        #@end
+
+
+def check_rollout(rollout, variants):
+    need(isinstance(rollout, dict) and "percent" in rollout, "a rollout needs a variant and a percent")
+    #@if known_variants
+    need(rollout.get("variant") in variants, "the rollout names an unknown variant")
+    #@end
+    #@if percent_range
+    need(is_number(rollout["percent"]) and 0 <= rollout["percent"] <= 100, "percent must be a number from 0 to 100")
+    #@end
+
+
+#@end
+def normalize(config):
+    """A complete, checked copy of a configuration."""
+    #@todo normalize
+    need(isinstance(config, dict), "a flag must be an object")
+    #@if copies
+    config = copy.deepcopy(config)
+    #@end
+    key, variants = config.get("key"), config.get("variants")
+    need(isinstance(key, str), "key must be text")
+    #@if key_form
+    key = key.strip().lower()
+    need(re.fullmatch(r"[a-z0-9_-]{1,50}", key), "key must have 1 to 50 letters, digits, - or _")
+    #@else
+    need(key, "key must not be empty")
+    #@end
+    need(isinstance(variants, list) and all(isinstance(v, str) and v for v in variants), "variants must be names")
+    need(len(variants) >= 2 and len(set(variants)) == len(variants), "a flag needs at least two different variants")
+    #@if known_variants
+    need(config.get("default") in variants, "the default must be one of the variants")
+    #@else
+    need("default" in config, "a flag needs a default")
+    #@end
+    flag = {"key": key, "enabled": config.get("enabled", True), "variants": variants, "default": config["default"],
+            "rules": config.get("rules", []), "rollout": config.get("rollout")}
+    need(isinstance(flag["enabled"], bool), "enabled must be true or false")
+    check_rules(flag["rules"], variants)
+    if flag["rollout"] is not None:
+        check_rollout(flag["rollout"], variants)
+    return flag
+    #@end
+
+
+def matches(condition, user):
+    """True if the user fits one condition."""
+    #@todo matches
+    actual, op, value = user.get(condition["attribute"]), condition["op"], condition["value"]
+    #@if absent
+    if actual is None:
+        return False
+    #@end
+    #@if safe_order
+    if op in ("gt", "lt") and not (is_number(actual) and is_number(value)):
+        return False
+    #@end
+    if op == "gt":
+        return actual > value
+    if op == "lt":
+        return actual < value
+    if op == "in":
+        return actual in value
+    if op == "not_in":
+        return actual not in value
+    return (actual == value) == (op == "is")
+    #@end
+
+
+def bucket(key, user_id):
+    """The bucket of a user in a flag."""
+    #@todo bucket
+    #@if flag_in_hash
+    text = f"{key}:{user_id}"
+    #@else
+    text = str(user_id)
+    #@end
+    #@if same_everywhere
+    number = int(hashlib.sha256(text.encode()).hexdigest()[:8], 16)
+    #@else
+    number = hash(text)
+    #@end
+    #@if fine_buckets
+    return number % 10000
+    #@else
+    return number % 100
+    #@end
+    #@end
+
+
+class FlagStore:
+    def __init__(self):
+        #@hide FlagStore.create,FlagStore.get,FlagStore.list,FlagStore.update,FlagStore.delete,FlagStore.evaluate
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        #@end
+        self._flags = {}  # key -> flag
+
+    #@hide FlagStore.get,FlagStore.update,FlagStore.delete,FlagStore.evaluate
+    def _find(self, key):
+        """The stored flag. Keys are looked up in their normalized form."""
+        #@if key_form
+        key = key.strip().lower()
+        #@end
+        if key not in self._flags:
+            raise FlagNotFound(f"no flag {key!r}")
+        return self._flags[key]
+
+    #@end
+    def create(self, config):
+        """Store a new flag and return it."""
+        #@todo FlagStore.create
+        flag = normalize(config)
+        #@wrap atomic
+        with self._lock:
+            if flag["key"] in self._flags:
+                raise FlagExists(f"there is already a flag {flag['key']!r}")
+            self._flags[flag["key"]] = flag
+        #@if copies
+        return copy.deepcopy(flag)
+        #@else
+        return flag
+        #@end
+        #@end
+
+    def get(self, key):
+        """One flag."""
+        #@todo FlagStore.get
+        #@if copies
+        return copy.deepcopy(self._find(key))
+        #@else
+        return self._find(key)
+        #@end
+        #@end
+
+    def list(self):
+        """All flags, sorted by key."""
+        #@todo FlagStore.list
+        #@wrap atomic
+        with self._lock:
+            flags = [self._flags[key] for key in sorted(self._flags)]
+        #@if copies
+        return copy.deepcopy(flags)
+        #@else
+        return flags
+        #@end
+        #@end
+
+    def update(self, key, changes):
+        """Replace the fields in `changes` and return the flag."""
+        #@todo FlagStore.update
+        need(isinstance(changes, dict), "changes must be an object")
+        #@wrap atomic
+        with self._lock:
+            flag = self._find(key)
+            #@if whole_or_nothing
+            updated = normalize({**flag, **changes, "key": flag["key"]})
+            #@else
+            flag.update(changes, key=flag["key"])
+            updated = normalize(flag)
+            #@end
+            self._flags[flag["key"]] = updated
+        #@if copies
+        return copy.deepcopy(updated)
+        #@else
+        return updated
+        #@end
+        #@end
+
+    def delete(self, key):
+        """Remove a flag."""
+        #@todo FlagStore.delete
+        #@wrap atomic
+        with self._lock:
+            del self._flags[self._find(key)["key"]]
+        #@end
+
+    def evaluate(self, key, user):
+        """Pick the variant for a user."""
+        #@todo FlagStore.evaluate
+        flag = self._find(key)
+        if not flag["enabled"]:
+            return {"variant": flag["default"], "reason": "disabled", "rule": None}
+        for position, rule in enumerate(flag["rules"]):
+            #@if all_hold
+            if all(matches(condition, user) for condition in rule["if"]):
+            #@else
+            if any(matches(condition, user) for condition in rule["if"]):
+            #@end
+                return {"variant": rule["variant"], "reason": "rule", "rule": position}
+        rollout, user_id = flag["rollout"], user.get("id")
+        #@if fine_buckets
+        #@if anonymous
+        if rollout and user_id is not None and bucket(flag["key"], user_id) < round(rollout["percent"] * 100):
+        #@else
+        if rollout and bucket(flag["key"], user_id) < round(rollout["percent"] * 100):
+        #@end
+        #@else
+        #@if anonymous
+        if rollout and user_id is not None and bucket(flag["key"], user_id) < rollout["percent"]:
+        #@else
+        if rollout and bucket(flag["key"], user_id) < rollout["percent"]:
+        #@end
+        #@end
+            return {"variant": rollout["variant"], "reason": "rollout", "rule": None}
+        return {"variant": flag["default"], "reason": "default", "rule": None}
+        #@end
