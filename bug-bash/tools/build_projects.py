@@ -46,7 +46,12 @@ def unit(id, about, match, file=None):
 
 
 def rule(id, unit, text, say, naive, match, ask, bait=None, test=None):
-    """One requirement from the README, and how the agent talks about it."""
+    """One requirement from the README, and how the agent talks about it.
+
+    `test` holds the lines of a test method that fails without the rule. The
+    agent writes it when it is asked for a regression test.
+    """
+    test = "\n".join(test) if isinstance(test, (list, tuple)) else test
     return dict(id=id, unit=unit, text=text, say=say, naive=naive, match=match, ask=ask, bait=bait, test=test)
 
 
@@ -71,6 +76,7 @@ def load(slug):
     p["slug"] = slug
     p.setdefault("requirements", REQUIREMENTS)
     p.setdefault("followups", [])
+    p.setdefault("fixture", dict(imports=[], setup=""))
     p["templates"], p["files"], p["hidden"], p["checks"] = {}, {}, {}, ""
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
@@ -147,6 +153,30 @@ def check_spec(p):
         raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
 
 
+# ---------------------------------------------------- tests the agent writes
+def extra_test(p, rules):
+    """test_extra.py with one test per rule, exactly as the agent writes it."""
+    setup = p["fixture"]["setup"].strip("\n")
+    used = set(re.findall(r"[A-Za-z_]\w*", setup + "\n" + "\n".join(r["test"] for r in rules)))
+    std = [line for line in p["fixture"]["imports"] if re.search(r"\w+$", line)[0] in used]
+    own = []
+    files = version(p, [u["id"] for u in p["units"]], {})
+    for path in sorted(files, key=lambda f: (f.count("/") == 0, f.lower())):
+        if not path.endswith(".py") or re.search(r"(^|/)test_|server\.py$", path):
+            continue
+        found = {a or b for a, b in re.findall(r"^(?:class|def) (\w+)|^([A-Z][A-Z_]+|\w+) = ", files[path], re.M)} & used
+        if found:
+            own.append(f"from {path[:-3].replace('/', '.')} import {', '.join(sorted(found))}")
+    methods = [setup] if setup else []
+    methods += [f"def test_{r['id']}_{i + 1}(self):\n" + indent(r["test"]) for i, r in enumerate(rules)]
+    head = "\n".join(sorted([*std, "import unittest"])) + "\n" + ("\n" + "\n".join(own) + "\n" if own else "")
+    return f"{head}\n\nclass ExtraTests(unittest.TestCase):\n" + "\n\n".join(indent(m) for m in methods) + "\n"
+
+
+def indent(text):
+    return "\n".join("    " + line if line else "" for line in text.split("\n"))
+
+
 # ------------------------------------------------------------- the versions
 def version(p, units, flags):
     files = dict(p["files"])
@@ -178,7 +208,9 @@ def run(p, found, real_threads=False, python=sys.executable):
     scripts = {}
     if not real_threads:
         scripts = {name: [name] for name in ("server.py", "test_client.py") if name in p["files"]}
+    tested = [r for r in p["rules"] if r["test"]]
     job = {"slug": p["slug"], "public": public_names(p), "hidden": p["hidden"], "real_threads": real_threads,
+           "extra": {"test_extra.py": extra_test(p, tested)} if tested else None,
            "variants": [{"id": k, "files": v} for k, v in found.items()], "scripts": scripts,
            "solution": found.get("solution"),
            "quality": {"files": found["solution"], "starter": found["starter"], "modules": p["modules"], "checks": p["checks"]}
@@ -289,6 +321,8 @@ def verify(p, verbose=False):
         if bad:
             text = "" if solution.get("timeout") else solution[which]["text"][-3500:]
             problems.append(f"the solution fails {which} tests {bad}\n{text}")
+    if "extra" in solution and failures(solution, "extra"):
+        problems.append(f"the solution fails the agent's regression tests\n{solution['extra']['text'][-2500:]}")
     if problems:
         raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
 
@@ -310,6 +344,8 @@ def verify(p, verbose=False):
             if not bad:
                 problems.append(f"no hidden test notices rule {r['id']!r} {'with its bait fix' if kind == 'bait' else 'missing'}")
             caught.setdefault(r["id"], set()).update(b for b in bad if b in order)
+            if r["test"] and not any(f".test_{r['id']}_" in t for t in failures(entry, "extra")):
+                problems.append(f"the regression test for {r['id']!r} passes {'with its bait fix' if kind == 'bait' else 'without it'}")
     for name, script in result["scripts"].items():
         if script["code"]:
             problems.append(f"{name} fails on the solution:\n{script['output'][-1500:]}")
@@ -358,7 +394,7 @@ def bundle(p):
              for path in sorted(starter, key=lambda f: (f.count("/") == 0, f.lower()))]
     secret = {"templates": p["templates"], "hidden": p["hidden"], "hiddenTests": p["hidden_tests"],
               "ruleTests": p["rule_tests"], "rules": p["rules"], "questions": p["questions"],
-              "followups": p["followups"], "checks": p["checks"]}
+              "followups": p["followups"], "checks": p["checks"], "fixture": p["fixture"]}
     packed = base64.b64encode(json.dumps(secret, ensure_ascii=False, separators=(",", ":")).encode()).decode()
     data = {**card(p), "modules": p["modules"], "publicTests": public_names(p), "publicTotal": p["public_total"],
             "units": p["units"], "files": files, "secret": packed}
@@ -394,14 +430,15 @@ def main(argv):
         sys.exit(f"no such project: {', '.join(sorted(unknown))}")
     if "--renders" in argv:
         out = {}
-        for slug in slugs:
+        for slug in wanted or slugs:
             p = load(slug)
             first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
             jobs = [(first, {})] + [([u["id"]], {r["id"]: "on" for r in p["rules"]}) for u in p["units"]]
             jobs += [([u["id"] for u in p["units"]], {**{r["id"]: "on" for r in p["rules"]}, **change})
                      for change in [{}] + [{r["id"]: state} for r in p["rules"] for state in ("off", "bait")]]
-            out[slug] = [{"units": units, "flags": flags, "files": {path: version(p, units, flags)[path] for path in p["templates"]}}
-                         for units, flags in jobs]
+            out[slug] = {"versions": [{"units": units, "flags": flags, "files": {path: version(p, units, flags)[path] for path in p["templates"]}}
+                                      for units, flags in jobs],
+                         "tests": {r["id"]: extra_test(p, [r]) for r in p["rules"] if r["test"]}}
         print(json.dumps(out))
         return
     os.makedirs(OUT, exist_ok=True)

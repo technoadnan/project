@@ -46,7 +46,7 @@ check(!markdown("<img onerror=x>").includes("<img"), "Markdown escapes HTML");
 
 /* --------------------------------------------------------------- projects */
 const wanted = process.argv.slice(2);
-const renders = JSON.parse(execFileSync("python3", [join(here, "build_projects.py"), "--renders"], { maxBuffer: 1 << 28 }));
+const renders = JSON.parse(execFileSync("python3", [join(here, "build_projects.py"), "--renders", ...wanted], { maxBuffer: 1 << 28 }));
 const folder = join(here, "..", "assets", "projects");
 const slugs = readdirSync(folder).filter((f) => f.endsWith(".json") && f !== "lib.json").map((f) => f.slice(0, -5))
   .filter((s) => !wanted.length || wanted.includes(s));
@@ -54,7 +54,8 @@ for (const slug of slugs) {
   const p = JSON.parse(readFileSync(join(folder, slug + ".json"), "utf8"));
   const secret = JSON.parse(Buffer.from(p.secret, "base64").toString("utf8"));
   const say = (message) => `[${slug}] ${message}`;
-  for (const { units, flags, files } of renders[slug] || []) {
+  if (!renders[slug]) continue;
+  for (const { units, flags, files } of renders[slug].versions) {
     for (const [path, text] of Object.entries(files)) {
       same(render(secret.templates[path], units, flags), text, say(`${path} renders differently for ${JSON.stringify({ units: units.length, flags })}`));
     }
@@ -68,7 +69,7 @@ for (const slug of slugs) {
     const agent = new Agent(p, secret, freshMemory(p));
     const replies = messages.map((message) => {
       const r = agent.respond(message, { mode, files, editable, openFile: p.modules[0], lastRun: null, message });
-      check(!/undefined|NaN|\[object|``|  now  /.test(r.text + (r.done || "")), say(`odd reply to "${message}": ${r.text} ${r.done || ""}`));
+      check(!/undefined|NaN|\[object|``|  now  /.test((r.text + (r.done || "")).replace(/```[\s\S]*?```/g, "")), say(`odd reply to "${message}": ${r.text} ${r.done || ""}`));
       if (r.edit) { Object.assign(files, r.edit.files); agent.accept(r.edit); }
       return r;
     });
@@ -106,6 +107,7 @@ for (const slug of slugs) {
   for (const r of secret.rules.filter((x) => x.test)) {
     const reply = talk([`Write a regression test: ${r.text}`]).replies[0];
     check(reply.wroteTest, say(`asking for a test of ${r.id} got: ${reply.text}`));
+    if (reply.wroteTest) same(reply.edit.files["test_extra.py"], renders[slug].tests[r.id], say(`the test for ${r.id} differs from the one that was verified`));
   }
   talk(["fix it", "make the tests pass", "yes", "implement everything", "what is wrong?", "is it correct?", "undo", "thanks"]);
   talk([p.summary, "go", ...secret.rules.slice(0, 2).map((r) => r.text), "go"], "plan");

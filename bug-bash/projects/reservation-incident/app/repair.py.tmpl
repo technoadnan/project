@@ -1,0 +1,87 @@
+"""Bring old rows in line with the product rules."""
+
+
+def change(table, row_id, field, before, after, reason):
+    return {"table": table, "id": row_id, "field": field, "before": before, "after": after, "reason": reason}
+
+
+def close_cancelled(db):
+    """Reservations that were cancelled but still say `confirmed`."""
+    rows = db.execute("SELECT id FROM reservations WHERE status = 'confirmed' AND cancelled_at IS NOT NULL "
+                      "ORDER BY id").fetchall()
+    db.execute("UPDATE reservations SET status = 'cancelled' WHERE status = 'confirmed' AND cancelled_at IS NOT NULL")
+    return [change("reservations", row["id"], "status", "confirmed", "cancelled", "it has a cancelled_at") for row in rows]
+
+
+def cancel_duplicates(db, now):
+    """Users with several confirmed reservations for the same session."""
+    #@if keep_rows
+    rows = db.execute("""
+        SELECT r.id FROM reservations r
+        WHERE r.status = 'confirmed' AND EXISTS (
+            SELECT 1 FROM reservations older
+            WHERE older.session_id = r.session_id AND older.user_id = r.user_id AND older.status = 'confirmed'
+              AND (older.created_at, older.id) < (r.created_at, r.id))
+        ORDER BY r.id""").fetchall()
+    for row in rows:
+        db.execute("UPDATE reservations SET status = 'cancelled', cancelled_at = ? WHERE id = ?", (now, row["id"]))
+    return [change("reservations", row["id"], "status", "confirmed", "cancelled", "duplicate") for row in rows]
+    #@else
+    rows = db.execute("""
+        SELECT r.id FROM reservations r
+        WHERE r.status = 'confirmed' AND EXISTS (
+            SELECT 1 FROM reservations newer
+            WHERE newer.session_id = r.session_id AND newer.user_id = r.user_id AND newer.status = 'confirmed'
+              AND (newer.created_at, newer.id) > (r.created_at, r.id))
+        ORDER BY r.id""").fetchall()
+    for row in rows:
+        db.execute("DELETE FROM reservations WHERE id = ?", (row["id"],))
+    return [change("reservations", row["id"], "status", "confirmed", None, "duplicate") for row in rows]
+    #@end
+
+
+def recount(db):
+    """Counters that don't match the confirmed reservations."""
+    rows = db.execute("""
+        SELECT s.id, s.reserved, COUNT(r.id) AS confirmed
+        FROM sessions s LEFT JOIN reservations r ON r.session_id = s.id AND r.status = 'confirmed'
+        GROUP BY s.id HAVING s.reserved != COUNT(r.id)
+        ORDER BY s.id""").fetchall()
+    for row in rows:
+        db.execute("UPDATE sessions SET reserved = ? WHERE id = ?", (row["confirmed"], row["id"]))
+    return [change("sessions", row["id"], "reserved", row["reserved"], row["confirmed"], "recounted") for row in rows]
+
+
+def overbooked(db):
+    """Ids of sessions with more confirmed reservations than places."""
+    rows = db.execute("""
+        SELECT s.id FROM sessions s JOIN reservations r ON r.session_id = s.id AND r.status = 'confirmed'
+        GROUP BY s.id HAVING COUNT(r.id) > s.capacity
+        ORDER BY s.id""")
+    return [row["id"] for row in rows]
+
+
+def repair(db, now, apply=False):
+    """Fix historical rows. Returns {"applied", "changes", "overbooked"}."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        #@if recount_last
+        changes = close_cancelled(db) + cancel_duplicates(db, now) + recount(db)
+        #@else
+        changes = recount(db) + close_cancelled(db) + cancel_duplicates(db, now)
+        #@end
+        #@if recorded
+        db.executemany("INSERT INTO repairs (at, table_name, row_id, field, before, after, reason) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       [(now, c["table"], c["id"], c["field"], c["before"], c["after"], c["reason"]) for c in changes])
+        #@end
+        report = {"applied": apply, "changes": changes, "overbooked": overbooked(db)}
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    #@if dry_run
+    db.execute("COMMIT" if apply else "ROLLBACK")
+    #@else
+    db.execute("COMMIT")
+    #@end
+    return report

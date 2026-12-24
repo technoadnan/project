@@ -37,7 +37,8 @@ def _write(folder, files):
 def _forget_modules():
     """Drop modules loaded from a workspace so that edits are picked up."""
     for name, module in list(sys.modules.items()):
-        if (getattr(module, "__file__", None) or "").startswith(BASE + os.sep):
+        where = [getattr(module, "__file__", None) or "", *map(str, getattr(module, "__path__", None) or ())]
+        if any(path.startswith(BASE + os.sep) for path in where):
             del sys.modules[name]
     linecache.clearcache()
     importlib.invalidate_caches()

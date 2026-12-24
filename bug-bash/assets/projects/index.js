@@ -73,5 +73,23 @@ window.BUGBASH_PROJECTS = [
   "summary": "Short links on SQLite: custom codes, expiry, hit counting and ownership, with the right HTTP status for each case.",
   "rules": 14,
   "questions": 2
+ },
+ {
+  "slug": "reservation-incident",
+  "order": 4,
+  "title": "Reservation Service Incident",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Concurrency",
+   "Database"
+  ],
+  "summary": "Places are oversold, pages disagree and cancelled bookings come back. Find the causes, then repair the live data.",
+  "rules": 12,
+  "questions": 3
  }
 ];

@@ -42,6 +42,8 @@ def main():
         try:
             entry["public"] = runner.run_tests(job["slug"], variant["files"], job["public"])
             entry["hidden"] = runner.run_hidden(job["slug"], variant["files"], job["hidden"])
+            if job.get("extra"):
+                entry["extra"] = runner.run_hidden(job["slug"], variant["files"], job["extra"])
         except TimeUp:
             entry["timeout"] = True
         finally:

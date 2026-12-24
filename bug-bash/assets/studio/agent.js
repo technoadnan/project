@@ -50,6 +50,7 @@ export class Agent {
   constructor(project, secret, memory) {
     this.project = project;
     this.rules = secret.rules;
+    this.fixture = secret.fixture || { imports: [], setup: "" };
     this.templates = secret.templates;
     this.units = project.units;
     this.memory = memory || freshMemory(project);
@@ -407,18 +408,24 @@ export class Agent {
     const pool = units.length ? this.rules.filter((r) => units.includes(r.unit)) : this.rules;
     const wanted = [...new Set(stems(msg))].filter((w) => !units.some((u) => u.toLowerCase().includes(w)));
     if (!wanted.length) return null;
-    const share = (w, field) => 1 / Math.max(1, this.rules.filter((o) => stems(o[field]).includes(w)).length);
     let best = null, top = 0, cover = 0;
     for (const r of pool) {
-      const text = new Set(stems(r.text)), ask = new Set(stems(r.ask));
-      const found = wanted.filter((w) => text.has(w) || ask.has(w)).length / wanted.length;
-      let score = found * 3 + (told(r, msg) ? 1.5 : 0);
-      wanted.forEach((w) => { if (text.has(w)) score += share(w, "text"); if (ask.has(w)) score += share(w, "ask"); });
+      const { score, found } = this.closeness(r, msg, wanted);
       if (score > top) { top = score; best = r; cover = found; }
     }
     const passage = this.search(msg, 1.8);
     const reach = passage ? wanted.filter((w) => passage.stems.has(w)).length / wanted.length : 0;
     return best && top >= 1.2 && cover + 0.15 >= reach ? best : null;
+  }
+
+  /* How well a message fits one rule. Words few rules use count for more. */
+  closeness(rule, msg, wanted = [...new Set(stems(msg))]) {
+    const text = new Set(stems(rule.text)), ask = new Set(stems(rule.ask));
+    const share = (w, field) => 1 / Math.max(1, this.rules.filter((o) => stems(o[field]).includes(w)).length);
+    const found = wanted.filter((w) => text.has(w) || ask.has(w)).length / wanted.length;
+    let score = found * 3 + (told(rule, msg) ? 1.5 : 0);
+    wanted.forEach((w) => { if (text.has(w)) score += share(w, "text"); if (ask.has(w)) score += share(w, "ask"); });
+    return { score, found };
   }
 
   explain(unit, ctx) {
@@ -667,13 +674,16 @@ export class Agent {
       const value = spans.find((s) => s !== call) || (msg.match(/\b(?:returns?|equals?|is|gives?|be|==)\s+(-?[\d.]+|True|False|None|\[[^\]]*\]|\{[^}]*\}|"[^"]*"|'[^']*')/) || [])[1];
       if (value) body = `self.assertEqual(${call}, ${value})`;
     } else {
-      const rule = rules.find((r) => r.test);
+      const [rule] = [...new Set([...rules, ...this.rulesIn(msg, [])])].filter((r) => r.test).map((r) => [this.closeness(r, msg).score, r])
+        .sort((a, b) => b[0] - a[0]).map((pair) => pair[1]);
       if (rule) { body = rule.test; name = rule.id; }
     }
     if (!body) {
       return say("vague", "Give me the exact call and what it should return, for example: add a test that `f(2)` returns `4`. I'll put it in `test_extra.py`.", { vague: true });
     }
-    const used = new Set([...body.matchAll(/[A-Za-z_]\w*/g)].map((m) => m[0]));
+    const setup = this.fixture.setup.replace(/^\n+|\n+$/g, "");
+    const used = new Set([...`${setup}\n${body}`.matchAll(/[A-Za-z_]\w*/g)].map((m) => m[0]));
+    const std = this.fixture.imports.filter((line) => used.has(line.match(/\w+$/)[0]));
     const imports = [];
     for (const [file, text] of Object.entries(ctx.files)) {
       if (!file.endsWith(".py") || /(^|\/)test_|server\.py$/.test(file)) continue;
@@ -682,11 +692,15 @@ export class Agent {
     }
     const old = ctx.files[path];
     const count = old ? (old.match(/def test_/g) || []).length + 1 : 1;
-    const method = `    def test_${name || (call ? call.match(/(\w+)\(/)[1].toLowerCase() : "extra")}_${count}(self):\n${body.split("\n").map((l) => (l ? "        " + l : "")).join("\n")}\n`;
+    const indent = (code) => code.split("\n").map((l) => (l ? "    " + l : "")).join("\n");
+    const title = `test_${name || (call ? call.match(/(\w+)\(/)[1].toLowerCase() : "extra")}_${count}`;
+    const method = `${indent(`def ${title}(self):\n${indent(body)}`)}\n`;
     let text = old;
-    if (!text) text = `import unittest\n\n${imports.join("\n")}\n\n\nclass ExtraTests(unittest.TestCase):\n${method}`;
-    else {
-      for (const line of imports) text = addImport(text, line) || text;
+    if (!text) {
+      const head = [...std, "import unittest"].sort().join("\n") + (imports.length ? `\n\n${imports.join("\n")}` : "");
+      text = `${head}\n\n\nclass ExtraTests(unittest.TestCase):\n${setup ? `${indent(setup)}\n\n` : ""}${method}`;
+    } else {
+      for (const line of [...std, ...imports]) text = addImport(text, line) || text;
       text = `${text.trimEnd()}\n\n${method}`;
     }
     return say("test", "I'll add that test.", {
