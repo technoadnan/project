@@ -152,7 +152,7 @@ function sessions() {
       <div class="transcript">${s.messages.map((m) => (m.role === "user"
         ? `<div class="turn you"><div class="who">You · ${clock(m.at)}</div>${markdown(m.text, highlightPython)}</div>`
         : `<div class="turn"><div class="who">${SPARK} ${NAME} · ${clock(m.at)}</div>${(m.tools || []).length ? `<details class="calls"><summary>${plural(m.tools.length, "tool call")}</summary><div class="tools">${m.tools.map(toolHtml).join("")}</div></details>` : ""}${m.text ? markdown(m.text, highlightPython) : ""}${m.edit ? editHtml(m) : ""}</div>`)).join("")}</div></details>`;
-  }).join("") : `<p class="muted">${report.trimmed ? "The transcript was too long to keep in this browser." : `You didn't talk to ${NAME}.`}</p>`;
+  }).join("") : `<p class="muted">${report.trimmed ? "The browser's storage was full, so the transcript wasn't kept." : `You didn't talk to ${NAME}.`}</p>`;
   return `<section class="card"><h2 id="sessions">Sessions</h2>${body}</section>`;
 }
 

@@ -11,10 +11,23 @@
     }
   }
 
+  /* False if the browser's storage is full or turned off. */
   function save(key, value) {
     try {
       localStorage.setItem(PREFIX + key, JSON.stringify(value));
-    } catch (_) { /* storage full or disabled: progress just isn't kept */ }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /* Every saved key that starts with `start`. */
+  function savedKeys(start) {
+    try {
+      return Object.keys(localStorage).filter((k) => k.startsWith(PREFIX + start)).map((k) => k.slice(PREFIX.length));
+    } catch (_) {
+      return [];
+    }
   }
 
   function remove(key) {
@@ -165,6 +178,6 @@
     steps: svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
   };
 
-  window.BugBash = { load, save, remove, escapeHtml, inlineMd, formatTime, rate, ratingClass, highlightPython,
+  window.BugBash = { load, save, remove, savedKeys, escapeHtml, inlineMd, formatTime, rate, ratingClass, highlightPython,
     applyTheme, themeToggleHtml, markActive, today, ICONS };
 })();

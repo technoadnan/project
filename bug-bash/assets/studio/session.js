@@ -1,6 +1,6 @@
 /* One learner's work on one project: files, chat, and a log of what happened.
  * The log is what the report is written from. Kept in localStorage. */
-const { load, save, remove } = window.BugBash;
+const { load, save, remove, savedKeys } = window.BugBash;
 
 export function fromBase64(text) {
   return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
@@ -27,12 +27,17 @@ export class Session {
   }
 
   save() {
-    // Diffs of old edits are the only thing here that can grow large.
     const d = this.data;
     if (d.events.length > 1500) d.events = d.events.slice(-1500);
     if (d.shell.length > 120) d.shell = d.shell.slice(-120);
-    save(this.key, d);
+    // Long output is only interesting while it is new.
+    d.shell.slice(0, -10).forEach((s) => { if (s.out.length > 2000) s.out = `…${s.out.slice(-1500)}`; });
+    this.kept = save(this.key, d) || (makeRoom(this.key), save(this.key, d));
+    this.onSave(this.kept);
   }
+
+  /* Set by the workspace, which warns when nothing is kept. */
+  onSave() {}
 
   reset() { remove(this.key); }
 
@@ -77,17 +82,28 @@ export class Session {
   get chat() { return this.data.sessions[this.data.sessions.length - 1]; }
 }
 
+/* The browser gives a site about 5 MB. When they are used up, other projects
+ * lose what can be made again: old output, undo steps, and the chats of
+ * submitted projects, which are also in their reports. Never code or answers. */
+function makeRoom(except) {
+  for (const key of savedKeys("project:").filter((k) => k !== except)) {
+    const d = load(key, null);
+    if (!d || d.v !== 1) continue;
+    save(key, { ...d, shell: [], undo: [], lastRun: null, sessions: d.submittedAt ? [{ at: null, messages: [] }] : d.sessions });
+  }
+}
+
 /* Finished reports: one full report per project, plus a short score history. */
 export function saveReport(slug, report) {
   const history = load("report-history:" + slug, []);
   history.push({ at: report.submittedAt, total: report.total, grade: report.fluency.grade, timeMs: report.timeMs });
   save("report-history:" + slug, history.slice(-20));
-  save("report:" + slug, report);
-  const stored = load("report:" + slug, null);
-  if (!stored || stored.submittedAt !== report.submittedAt) {
-    // Storage is full. Drop the transcripts, which are the bulk of a report.
-    save("report:" + slug, { ...report, sessions: report.sessions.map((s) => ({ ...s, messages: [] })), trimmed: true });
-  }
+  if (save("report:" + slug, report)) return;
+  makeRoom("project:" + slug);
+  if (save("report:" + slug, report)) return;
+  // Drop the transcript, which is the bulk of a report, rather than all of it.
+  remove("report:" + slug);
+  save("report:" + slug, { ...report, sessions: report.sessions.map((s) => ({ ...s, messages: [] })), trimmed: true });
 }
 
 export const loadReport = (slug) => load("report:" + slug, null);

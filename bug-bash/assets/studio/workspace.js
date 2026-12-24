@@ -36,6 +36,7 @@ if (!response || !response.ok) {
 const project = await response.json();
 const secret = JSON.parse(fromBase64(project.secret));
 const session = new Session(project);
+session.onSave = (kept) => $("sb-storage").classList.toggle("hidden", kept);
 const data = session.data;
 const publicNames = project.files.filter((f) => project.publicTests.includes(f.path.replace(/\.py$/, "").replace(/\//g, ".")))
   .flatMap((f) => outline(f.text).filter((o) => /\.test_/.test(o.name)).map((o) => ({ name: o.name.split(".").pop(), file: f.path, line: o.line })));
