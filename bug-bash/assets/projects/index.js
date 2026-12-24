@@ -186,5 +186,44 @@ window.BUGBASH_PROJECTS = [
   "summary": "A scoring pipeline that is wrong at every edge: booleans, exact limits, generators and results that change later.",
   "rules": 11,
   "questions": 2
+ },
+ {
+  "slug": "comment-moderation",
+  "order": 10,
+  "title": "Comment Moderation",
+  "difficulty": "medium",
+  "minutes": 60,
+  "kind": "debug",
+  "warmup": false,
+  "topics": [
+   "AI Coding",
+   "Debugging",
+   "Input Validation",
+   "State Management",
+   "Concurrency"
+  ],
+  "summary": "Reviews slip past the content checker, and people who break the rules keep posting. Repair the order of the checks.",
+  "rules": 11,
+  "questions": 2
+ },
+ {
+  "slug": "issue-service",
+  "order": 11,
+  "title": "Retry-Safe Issue Service",
+  "difficulty": "hard",
+  "minutes": 75,
+  "kind": "build",
+  "warmup": false,
+  "topics": [
+   "API Design",
+   "Idempotency",
+   "Concurrency",
+   "Authorization",
+   "Versioning",
+   "Pagination"
+  ],
+  "summary": "Create requests that can be retried, updates that never overwrite each other, and pages that don't skip an issue.",
+  "rules": 15,
+  "questions": 2
  }
 ];

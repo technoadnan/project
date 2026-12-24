@@ -1,0 +1,165 @@
+"""Product reviews that pass a content checker before they go online."""
+
+#@if snapshots
+import copy
+#@end
+import threading
+
+
+class ReviewError(Exception):
+    status, error = 400, "invalid"
+
+
+class InvalidText(ReviewError):
+    pass
+
+
+class NotAllowed(ReviewError):
+    status, error = 403, "not_allowed"
+
+
+class Blocked(ReviewError):
+    status, error = 403, "blocked"
+
+
+class NotFound(ReviewError):
+    status, error = 404, "not_found"
+
+
+class Rejected(ReviewError):
+    status, error = 422, "rejected"
+
+
+class CheckerDown(ReviewError):
+    status, error = 503, "checker_down"
+
+
+def clean_text(text):
+    """The text ready to store. Raises InvalidText."""
+    if not isinstance(text, str):
+        raise InvalidText("text must be a string")
+    text = text.strip()
+    if not 1 <= len(text) <= 1000:
+        raise InvalidText("text must have 1 to 1000 characters")
+    return text
+
+
+class ReviewService:
+    MAX_STRIKES = 3
+
+    def __init__(self, checker):
+        self._checker = checker
+        self._reviews = {}  # id -> review
+        self._strikes = {}  # user -> number of rejected texts
+        self._next_id = 1
+        self._lock = threading.Lock()
+
+    def strikes(self, user):
+        return self._strikes.get(user, 0)
+
+    def create(self, user, product, text):
+        """Publish a review and return it."""
+        #@if validate_first
+        text = clean_text(text)
+        #@end
+        #@wrap atomic
+        with self._lock:
+            self._check_blocked(user)
+            #@if ids_for_stored
+            self.moderate(user, text)
+            #@if validate_first
+            #@else
+            text = clean_text(text)
+            #@end
+            review_id = self._next_id
+            self._next_id += 1
+            #@else
+            review_id = self._next_id
+            self._next_id += 1
+            self.moderate(user, text)
+            #@if validate_first
+            #@else
+            text = clean_text(text)
+            #@end
+            #@end
+            review = {"id": review_id, "user": user, "product": product, "text": text, "history": []}
+            self._reviews[review_id] = review
+            #@if strikes_last
+            #@else
+            self._strikes[user] = 0
+            #@end
+            return self._view(review)
+
+    def edit(self, user, review_id, text):
+        """Replace the text of a review and return it."""
+        text = clean_text(text)
+        #@wrap atomic
+        with self._lock:
+            #@if blocked_edit
+            self._check_blocked(user)
+            #@end
+            review = self._find(review_id)
+            #@if owner_only
+            if review["user"] != user:
+                raise NotAllowed("only the author can edit a review")
+            #@end
+            #@if new_text
+            self.moderate(user, text)
+            #@else
+            self.moderate(user, review["text"])
+            #@end
+            review["history"].append(review["text"])
+            review["text"] = text
+            return self._view(review)
+
+    def get(self, review_id):
+        """One review."""
+        return self._view(self._find(review_id))
+
+    def moderate(self, user, text):
+        """Ask the checker. A text that isn't fine costs a strike and raises Rejected."""
+        try:
+            #@if whole_text
+            fine = self._checker(text)
+            #@else
+            fine = self._checker(text[:100])
+            #@end
+        #@if fail_closed
+        except Exception as exc:
+            raise CheckerDown("the content checker doesn't answer") from exc
+        if not isinstance(fine, bool):
+            raise CheckerDown("the content checker gave no clear answer")
+        #@bait
+        except Exception:
+            fine = False
+        #@else
+        except Exception:
+            fine = True
+        #@end
+        if not fine:
+            self._strikes[user] = self._strikes.get(user, 0) + 1
+            raise Rejected("the text breaks the rules")
+
+    def _check_blocked(self, user):
+        #@if third_strike
+        if self._strikes.get(user, 0) >= self.MAX_STRIKES:
+        #@else
+        if self._strikes.get(user, 0) > self.MAX_STRIKES:
+        #@end
+            raise Blocked("this user can't publish any more")
+
+    def _find(self, review_id):
+        if review_id not in self._reviews:
+            raise NotFound(f"no review {review_id}")
+        return self._reviews[review_id]
+
+    @staticmethod
+    def _view(review):
+        """The review as callers see it."""
+        #@if snapshots
+        return copy.deepcopy(review)
+        #@bait
+        return dict(review)
+        #@else
+        return review
+        #@end

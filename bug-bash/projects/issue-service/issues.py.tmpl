@@ -1,0 +1,234 @@
+"""Issues of many projects, kept in memory."""
+
+#@hide IssueService.create,IssueService.set_status
+#@if atomic
+import threading
+#@end
+#@end
+
+
+class IssueError(Exception):
+    status, error = 400, "invalid"
+
+
+class Invalid(IssueError):
+    pass
+
+
+class Forbidden(IssueError):
+    status, error = 403, "forbidden"
+
+
+class NotFound(IssueError):
+    status, error = 404, "not_found"
+
+
+class BadMove(IssueError):
+    status, error = 409, "bad_move"
+
+
+class VersionConflict(IssueError):
+    status, error = 412, "version_conflict"
+
+
+class KeyReused(IssueError):
+    status, error = 422, "key_reused"
+
+
+#@hide IssueService.set_status
+#@if moves
+MOVES = {"open": {"doing"}, "doing": {"done", "open"}, "done": {"open"}}
+#@else
+STATUSES = {"open", "doing", "done"}
+#@end
+
+
+#@end
+def clean_issue(data):
+    """The checked fields of a new issue."""
+    #@todo clean_issue
+    if not isinstance(data, dict):
+        raise Invalid("an issue must be an object")
+    #@if no_extras
+    unknown = data.keys() - {"title", "description"}
+    if unknown:
+        raise Invalid(f"unknown field {sorted(map(str, unknown))[0]!r}")
+    #@end
+    title, description = data.get("title"), data.get("description", "")
+    #@if clean_title
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 120:
+        raise Invalid("title must have 1 to 120 characters")
+    if not isinstance(description, str) or len(description) > 5000:
+        raise Invalid("description must have at most 5000 characters")
+    return {"title": title.strip(), "description": description}
+    #@else
+    if not title:
+        raise Invalid("title is missing")
+    return {"title": title, "description": description}
+    #@end
+    #@end
+
+
+class IssueService:
+    def __init__(self, members):
+        self._members = {project: dict(roles) for project, roles in members.items()}
+        self._issues = {}  # id -> issue
+        #@hide IssueService.create,IssueService.set_status
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        #@end
+        #@hide IssueService.create
+        #@if key_scope
+        self._answers = {}  # (project, user, key) -> (fields, issue as first returned)
+        #@else
+        self._answers = {}  # key -> (fields, issue as first returned)
+        #@end
+        #@end
+
+    #@hide IssueService.create,IssueService.get,IssueService.set_status,IssueService.list
+    def _authorize(self, user, project, write=False):
+        """Raise unless the user may read (or write) in the project."""
+        #@if hidden_projects
+        role = self._members.get(project, {}).get(user)
+        if role is None:
+            raise NotFound(f"no project {project!r}")
+        #@else
+        if project not in self._members:
+            raise NotFound(f"no project {project!r}")
+        role = self._members[project].get(user)
+        if role is None:
+            raise Forbidden(f"{user} is not a member of {project!r}")
+        #@end
+        #@if viewers_read
+        if write and role != "editor":
+            raise Forbidden("this needs the role editor")
+        #@end
+
+    #@end
+    #@hide IssueService.get,IssueService.set_status
+    def _find(self, project, issue_id):
+        issue = self._issues.get(issue_id)
+        #@if own_project
+        if issue is None or issue["project"] != project:
+        #@else
+        if issue is None:
+        #@end
+            raise NotFound(f"no issue {issue_id} in {project!r}")
+        return issue
+
+    #@end
+    def create(self, user, project, data, key=None):
+        """Create an issue, once per key. Returns (issue, created)."""
+        #@todo IssueService.create
+        self._authorize(user, project, write=True)
+        fields = clean_issue(data)
+        #@if key_scope
+        slot = (project, user, key)
+        #@else
+        slot = key
+        #@end
+        #@wrap atomic
+        with self._lock:
+            #@if replay
+            if key is not None and slot in self._answers:
+                first_fields, first_issue = self._answers[slot]
+                #@if reused_key
+                if first_fields != fields:
+                    raise KeyReused(f"the key {key!r} was used with other data")
+                #@end
+                #@if copies
+                return dict(first_issue), False
+                #@else
+                return first_issue, False
+                #@end
+            #@end
+            issue = {"id": len(self._issues) + 1, "project": project, **fields,
+                     "status": "open", "version": 1, "author": user}
+            self._issues[issue["id"]] = issue
+            if key is not None:
+                self._answers[slot] = (fields, dict(issue))
+            #@if copies
+            return dict(issue), True
+            #@else
+            return issue, True
+            #@end
+        #@end
+
+    def get(self, user, project, issue_id):
+        """One issue."""
+        #@todo IssueService.get
+        self._authorize(user, project)
+        #@if copies
+        return dict(self._find(project, issue_id))
+        #@else
+        return self._find(project, issue_id)
+        #@end
+        #@end
+
+    def set_status(self, user, project, issue_id, status, version):
+        """Move an issue to another status and return it."""
+        #@todo IssueService.set_status
+        self._authorize(user, project, write=True)
+        #@if moves
+        if status not in MOVES:
+        #@else
+        if status not in STATUSES:
+        #@end
+            raise Invalid(f"unknown status {status!r}")
+        #@wrap atomic
+        with self._lock:
+            issue = self._find(project, issue_id)
+            #@if version
+            if version != issue["version"]:
+                raise VersionConflict(f"issue {issue_id} is at version {issue['version']}, not {version}")
+            #@end
+            #@if moves
+            if status not in MOVES[issue["status"]]:
+                raise BadMove(f"an issue can't go from {issue['status']} to {status}")
+            #@end
+            issue["status"] = status
+            issue["version"] += 1
+            #@if copies
+            return dict(issue)
+            #@else
+            return issue
+            #@end
+        #@end
+
+    def list(self, user, project, limit=20, cursor=None):
+        """One page of issues, the newest first."""
+        #@todo IssueService.list
+        self._authorize(user, project)
+        #@if page_input
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise Invalid("limit must be a whole number from 1 to 100")
+        if cursor is not None and not (isinstance(cursor, str) and cursor.isascii() and cursor.isdigit()):
+            raise Invalid("this cursor is not valid")
+        #@end
+        issues = [issue for issue in list(self._issues.values()) if issue["project"] == project][::-1]
+        #@if steady_pages
+        if cursor is not None:
+            issues = [issue for issue in issues if issue["id"] < int(cursor)]
+        page = issues[:limit]
+        #@else
+        start = int(cursor or 0)
+        page = issues[start:start + limit]
+        issues = issues[start:]
+        #@end
+        #@if true_end
+        more = len(issues) > limit
+        #@else
+        more = len(page) == limit
+        #@end
+        #@if steady_pages
+        following = str(page[-1]["id"]) if more else None
+        #@else
+        following = str(start + limit) if more else None
+        #@end
+        #@if copies
+        return {"issues": [dict(issue) for issue in page], "next": following}
+        #@else
+        return {"issues": page, "next": following}
+        #@end
+        #@end
