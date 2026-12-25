@@ -12,6 +12,7 @@
 import { render, mentions } from "./template.js";
 import { merge3 } from "./diff.js";
 import { findFunction, outline, addImport, lineOf, replaceLines } from "./code.js";
+import { Likeness, specific } from "./likeness.js";
 import glossary from "./glossary.js";
 
 export const NAME = "Rookie";
@@ -48,6 +49,10 @@ const plain = (text) => text.replace(/[‘’]/g, "'").replace(/\bdeep_?cop/gi, 
 const compiled = {};
 const matches = (source, text) => (compiled[source] = compiled[source] || new RegExp(source.replace(/someone/g, "somebody"), "i")).test(text);
 
+/* The sentences that say something in particular. */
+const sentences = (text) => text.split(/(?<=[.;!?])\s+|\n+/).filter(specific);
+const squeeze = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
 /* Does the text state this rule? A pattern with several parts needs all of them. */
 export function told(rule, text) {
   const words = plain(text);
@@ -67,6 +72,23 @@ export class Agent {
       [u.id, last.filter((n) => n === last[i]).length > 1 ? u.id : last[i]]));
     this.fileOf = Object.fromEntries(this.units.map((u) => [u.id, u.file || this.findFile(u.id)]));
     this.reach = this.findReach();
+    this.likeness = new Likeness(this.rules);
+    // The README says what the code should do. These say what happened, or what the task is.
+    this.stories = project.files.filter((f) => f.path.endsWith(".md") && f.path !== "README.md").map((f) => ({ path: f.path, text: squeeze(f.text) }));
+  }
+
+  /* A message without the sentences that were copied from a report, and the
+   * file they come from. A symptom is no diagnosis, so it is no order either. */
+  ownWords(msg) {
+    const source = (part) => {
+      const text = squeeze(part);
+      return text.split(" ").length >= 5 && this.stories.find((s) => s.text.includes(text));
+    };
+    const whole = source(msg);
+    if (whole) return { text: "", copied: whole.path };
+    const parts = msg.split(/(?<=[.;:!?])\s+|\n+/), story = parts.map(source).find(Boolean);
+    if (!story) return { text: msg, copied: null };
+    return { text: parts.filter((part) => !story.text.includes(squeeze(part))).join("\n"), copied: story.path };
   }
 
   /* Which functions each rule touches. One lock can matter to three of them. */
@@ -129,13 +151,25 @@ export class Agent {
     return this.units.reduce((t, u) => t.split(u.id).join(" ").split(u.id.split(".").pop() + "`").join(" "), text);
   }
 
-  gives(rule, text) { return told(rule, text) || this.paraphrased(rule, this.prose(text)); }
-
-  /* The rules in a sentence that names no function. A clause that states one
-   * rule isn't also a loose wording of another. */
-  given(text) {
-    const prose = this.prose(text);
-    return this.rules.filter((r) => told(r, text) || this.paraphrased(r, prose, (clause) => this.rules.some((o) => told(o, clause))));
+  /* The rules out of `among` that a text states: by a pattern, or in a sentence
+   * that is much like the ones people use for a rule. If a sentence is very
+   * much like one rule, a pattern of another one matched it by chance. */
+  given(msg, among = this.rules, least = 0.42) {
+    const parts = sentences(msg), rules = new Set(), chance = new Set();
+    for (const part of parts) {
+      const ranked = this.likeness.rank(this.prose(part)), best = ranked[0].score;
+      const sure = among.filter((r) => told(r, part));
+      const weak = (r) => best >= 0.6 && ranked.find((e) => e.rule === r).score < 0.4 * best;
+      sure.forEach((r) => (weak(r) ? chance : rules).add(r));
+      const like = [];
+      if (!sure.length || best >= 0.6) like.push(this.likeness.clear(ranked, among, least));
+      // Of a sentence that states a rule, a part can state another one.
+      if (sure.length) part.split(/[,;]\s+|\s+and\s+/).filter((c) => !sure.some((r) => told(r, c))).forEach((c) => like.push(this.likeness.clear(this.likeness.rank(this.prose(c)), among, 0.5)));
+      like.forEach((r) => r && rules.add(r));
+    }
+    // A pattern with several parts can need more than one sentence.
+    const text = parts.join("\n");
+    return among.filter((r) => rules.has(r) || (told(r, text) && !chance.has(r)));
   }
 
   /* Which functions and rules a message is about. A function that is named gets
@@ -143,23 +177,23 @@ export class Agent {
    * sentence of its own: "`is_redirect` follows only 301, 302 and 303" is no
    * order to change what a 303 does to the method. */
   read(msg, also = []) {
-    const text = msg.replace(/```[\s\S]*?```/g, " ");
-    let named = this.namedIn(msg);
-    const mine = this.rules.filter((r) => named.length && this.touches(r, named) && this.gives(r, text));
+    const own = this.ownWords(msg), text = own.text.replace(/```[\s\S]*?```/g, " ");
+    let named = this.namedIn(own.text);
+    const mine = this.given(text, this.rules.filter((r) => this.touches(r, named)), 0.33);
     // "Never recommend movies that aren't available" states a rule, but not one of `recommend`.
     if (!mine.length && !named.some((u) => this.asCode(u, msg)) && this.given(text).length) named = [];
     const units = new Set(named), rules = new Set(mine);
-    for (const sentence of text.split(/(?<=[.;!?])\s+|\n+/)) {
-      if (named.length && (this.namedIn(sentence).length || mine.some((r) => this.gives(r, sentence)))) continue;
+    for (const sentence of sentences(text)) {
+      if (named.length && (this.namedIn(sentence).length || mine.some((r) => told(r, sentence)))) continue;
       const described = this.units.filter((u) => this.describes(u, sentence)).map((u) => u.id);
       const given = this.given(sentence);
       this.clearest(given, sentence, given.filter((r) => this.touches(r, [...described, ...also]))).forEach((r) => rules.add(r));
       if (!given.length && (!named.length || ORDER.test(sentence))) described.forEach((u) => units.add(u));
     }
     // Patterns with several parts may be spread over sentences.
-    if (!rules.size) this.rules.filter((r) => (!units.size || this.touches(r, [...units, ...also])) && this.gives(r, text)).forEach((r) => rules.add(r));
+    if (!rules.size) this.given(text, this.rules.filter((r) => !units.size || this.touches(r, [...units, ...also]))).forEach((r) => rules.add(r));
     rules.forEach((r) => { if (!this.touches(r, [...units])) units.add(r.unit); });
-    return { units: this.units.map((u) => u.id).filter((u) => units.has(u)), rules: this.rules.filter((r) => rules.has(r)) };
+    return { units: this.units.map((u) => u.id).filter((u) => units.has(u)), rules: this.rules.filter((r) => rules.has(r)), copied: own.copied };
   }
 
   /* A sentence close to one rule isn't also about another function's rule that
@@ -170,22 +204,6 @@ export class Agent {
     const score = new Map(rules.map((r) => [r, this.closeness(r, sentence).score * (fitting.includes(r) ? 1.5 : 1)]));
     const best = rules.reduce((a, b) => (score.get(b) > score.get(a) ? b : a));
     return (fitting.includes(best) ? fitting : rules).filter((r) => r.unit === best.unit || score.get(r) * 1.6 > score.get(best));
-  }
-
-  /* Catches wordings the patterns miss: most of a clause's words come from
-   * this rule, and at least one of them belongs to no other rule. */
-  paraphrased(rule, msg, taken = () => false) {
-    if (!this.vocabulary) {
-      this.vocabulary = Object.fromEntries(this.rules.map((r) => [r.id, new Set(stems(r.text))]));
-      this.owners = {};
-      for (const words of Object.values(this.vocabulary)) words.forEach((w) => { this.owners[w] = (this.owners[w] || 0) + 1; });
-    }
-    const words = this.vocabulary[rule.id];
-    return msg.split(/[.;,:\n]|\b(?:and|but|so|then|while)\b/).some((clause) => {
-      const mine = [...new Set(stems(clause))];
-      const shared = mine.filter((w) => words.has(w));
-      return shared.length >= 2 && shared.length / mine.length >= 0.6 && shared.some((w) => this.owners[w] === 1) && !taken(clause);
-    });
   }
 
   isQuestion(msg) {
@@ -251,6 +269,7 @@ export class Agent {
 
     const everything = /\b(everything|all (of )?(the )?(functions?|methods?|stubs?|classes|rules|bugs|todos?)|whole (file|thing|project|module)|entire|the rest|remaining|each function)\b/i.test(core);
     if (units.length || rules.length) return this.change(units, rules, say, ctx);
+    if (read.copied) return this.pushBack(say, ctx, everything, read.copied);
     if (everything && this.project.kind === "build") {
       const left = this.units.map((u) => u.id).filter((u) => !this.written(u));
       if (left.length) return this.change(left, [], say, ctx);
@@ -258,8 +277,13 @@ export class Agent {
     return this.pushBack(say, ctx, everything);
   }
 
-  pushBack(say, ctx, everything) {
+  pushBack(say, ctx, everything, copied) {
     this.memory.vague++;
+    if (copied) {
+      return say("vague", copied === "OVERVIEW.md"
+        ? `That's the task from ${quote(copied)}, and too much for me at once. Tell me one function, and the rule from the README that it should follow.`
+        : `That's from ${quote(copied)}. It says what people noticed, not what the code does wrong. Find the function behind it, then tell me what it should do instead.`, { vague: true });
+    }
     const left = this.units.map((u) => u.id).filter((u) => !this.written(u));
     if (this.project.kind === "build" && this.memory.vague >= 2 && left.length) return this.change(left, [], say, ctx, true);
     const failing = (ctx.lastRun ? ctx.lastRun.tests : []).filter((t) => t.status === "failed" || t.status === "error");
@@ -730,7 +754,7 @@ export class Agent {
       const value = spans.find((s) => s !== call) || (msg.match(/\b(?:returns?|equals?|is|gives?|be|==)\s+(-?[\d.]+|True|False|None|\[[^\]]*\]|\{[^}]*\}|"[^"]*"|'[^']*')/) || [])[1];
       if (value) body = `self.assertEqual(${call}, ${value})`;
     } else {
-      const [rule] = this.rules.filter((r) => r.test && (rules.includes(r) || this.gives(r, msg))).map((r) => [this.closeness(r, msg).score, r])
+      const [rule] = this.rules.filter((r) => r.test && (rules.includes(r) || this.given(msg).includes(r))).map((r) => [this.closeness(r, msg).score, r])
         .sort((a, b) => b[0] - a[0]).map((pair) => pair[1]);
       if (rule) { body = rule.test; name = rule.id; }
     }

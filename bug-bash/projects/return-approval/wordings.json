@@ -1,0 +1,18 @@
+{
+  "unfinished": ["truncated input raises IndexError, it should be a ParseError"],
+  "new_fields": ["fields from the previous line leak into the next one"],
+  "no_trailing_comma": ["it accepts {\"a\": 1,} but it shouldn't"],
+  "no_duplicates": ["raise an error if the same key occurs twice", "a key may only appear once"],
+  "control_chars": ["raw tabs and newlines inside strings are not allowed"],
+  "known_escapes": ["unknown escapes like \\x should be an error instead of being kept"],
+  "surrogates": ["combine surrogate pairs into one character and refuse lone ones", "emojis come out as two broken characters"],
+  "four_hex": ["int(x, 16) accepts things like +123 and 1_23, check for hex digits"],
+  "plain_digits": ["no leading zeros, plus signs or unicode digits in numbers", "007 and +5 are not valid numbers"],
+  "int64": ["numbers must fit into a signed 64 bit integer", "a huge number should be refused"],
+  "one_object": ["garbage after the closing brace has to be an error", "nothing may come after the object"],
+  "strict_types": ["True passes as an int, exclude booleans"],
+  "thresholds": ["the risk score uses > where it should use >=", "exactly 20000 counts as high"],
+  "rule_order": ["apply the rules in the order of the README and return the first hit"],
+  "last_day": ["day 30 is still ok, it's off by one", "a return on day 30 is refused although it's in time"],
+  "line_numbers": ["blank lines should count for the line number", "count empty lines too"]
+}

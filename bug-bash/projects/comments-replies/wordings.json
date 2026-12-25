@@ -1,0 +1,10 @@
+{
+  "only_strings": ["if author or text isn't a str raise ValueError, don't call str() on it"],
+  "trimmed": ["strip the text before checking whether it's empty", "remove whitespace at both ends, and if nothing is left it's not valid"],
+  "global_ids": ["use one id counter for all posts, not one per post", "ids start again at 1 for each post but they should be unique everywhere"],
+  "atomic": ["put a lock around getting the next id and saving the comment", "make sure two threads never get the same id"],
+  "own_counter": ["replies need a separate id sequence", "count reply ids on their own"],
+  "parent_first": ["look up the comment before taking a reply id, raise NotFound if it's missing", "a reply to a comment that doesn't exist still burns an id"],
+  "creation_order": ["return them in insertion order, don't sort by timestamp", "oldest comment first, by when it was added"],
+  "snapshot": ["deepcopy what get_thread returns so callers can't mess with our data", "if I change the returned thread the stored one changes too"]
+}

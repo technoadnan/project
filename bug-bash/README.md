@@ -20,7 +20,10 @@ in the browser's local storage.
   rules (`assets/studio/agent.js`) that is limited on purpose: it does what it
   is told, literally, and fills every gap with a naive guess that passes the
   public tests. In a broken project it repairs symptoms unless it is told the
-  rule. It never says that something is missing.
+  rule. It never says that something is missing. It knows a rule by patterns and
+  by likeness to example sentences (`likeness.js`), so everyday words are fine.
+  A report copied from the project's own files gets a question back: finding the
+  cause is the learner's job.
 * `report.html?p=<slug>` is the report: code behavior (50 points, from the
   hidden tests), code quality (20), judgment and direction (10), first-hand
   verification (10) and design reasoning (10), followed by how an assessor would

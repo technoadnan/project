@@ -1,0 +1,15 @@
+{
+  "not_a_string": ["if keywords is a str instead of a list raise InvalidSettings"],
+  "clean_words": ["strip and casefold each keyword and refuse blank ones", "keywords get trimmed and lowercased"],
+  "all_or_nothing": ["validate both settings first and only then assign them", "if one setting is wrong none of them may change"],
+  "limit_input": ["max_strikes has to be an int >= 1, no bools"],
+  "later_only": ["lowering max_strikes must not block existing users right away"],
+  "any_case": ["match keywords as substrings and case-insensitively", "upper case or lower case makes no difference"],
+  "spaces": ["collapse whitespace before comparing", "double spaces or newlines let people get around the filter"],
+  "one_strike": ["several keywords in one post still give a single strike, return them sorted", "a post with 3 bad words gives 3 strikes instead of 1"],
+  "blocked_first": ["if the user is blocked, return blocked immediately and don't add strikes"],
+  "reaching_blocks": ["the post that hits the limit still says keyword, only the next one says blocked", "block the user only after the post that reaches the limit"],
+  "clean_slate": ["unblock should also reset the strikes to zero", "after unblocking they are blocked again with the first mistake"],
+  "atomic": ["use a lock so two posts at the same time both count"],
+  "own_answers": ["status returns the internal dict, make a copy"]
+}

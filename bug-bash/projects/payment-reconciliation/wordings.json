@@ -1,0 +1,16 @@
+{
+  "exact_cents": ["parse amounts without floats, only digits with an optional two digit fraction", "19.99 has to become 1999, no floats"],
+  "memo_commas": ["split only on the first two commas since the memo may contain commas", "a memo with commas breaks the parsing"],
+  "real_date": ["check due with date.fromisoformat but only accept YYYY-MM-DD"],
+  "whole_id": ["INV-1 must not match inside INV-12, use word boundaries", "INV-12 is not INV-1"],
+  "any_case": ["ignore case when searching the memo for an id"],
+  "steps": ["try the memo first, then an equal amount, then one that's close", "look for the id in the memo before comparing amounts"],
+  "ties": ["if several invoices match take the earliest due date, then the smallest id", "with several candidates the oldest due date should win"],
+  "invoices_together": ["if one invoice of the batch is a duplicate, register none", "either all invoices are stored or none"],
+  "once": ["an invoice that was paid earlier in the same batch can't be paid again", "two payments settle the same invoice"],
+  "payments_together": ["parse all lines first, one bad line means nothing is booked"],
+  "replay": ["the same idempotency key with the same payload gives back the earlier result"],
+  "conflict": ["raise KeyConflict if the key is reused for different lines", "a used key with other data is an error"],
+  "atomic": ["put a lock around pay"],
+  "own_results": ["return a deepcopy of the saved results"]
+}

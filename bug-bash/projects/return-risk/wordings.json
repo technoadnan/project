@@ -1,0 +1,13 @@
+{
+  "no_bools": ["isinstance(True, int) is true, so exclude bool explicitly", "True should not be accepted as a rating"],
+  "finite": ["reject NaN and infinity", "nan slips through the validation"],
+  "full_range": ["a rating of 5 is refused at the moment, allow 1 to 5 inclusive", "5 stars is valid as well"],
+  "missing": ["if a key isn't there raise InvalidReturn instead of KeyError", "a missing key gives a KeyError"],
+  "value_edges": ["use >= for the value thresholds, so 50 gets 15 points and 200 gets 30"],
+  "age_edges": ["30 days should give 10 and 365 days 0", "exactly 30 days belongs to the next group"],
+  "decision_edges": ["30 points means review and 60 means reject, the comparison is off by one"],
+  "fresh_result": ["assess reuses the same dict (mutable default), create a new one per call"],
+  "detached": ["deepcopy the input into the result", "the result still points to the caller's dict"],
+  "isolated": ["one bad return shouldn't abort the batch, put an error entry in its place", "if one item in the batch is invalid go on with the others"],
+  "one_pass": ["it iterates twice, so generators come out empty", "a generator as input gives an empty result"]
+}

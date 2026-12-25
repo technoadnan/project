@@ -1,0 +1,13 @@
+{
+  "validate_first": ["check the text length before calling the checker", "don't ask the checker when the text is invalid"],
+  "strikes_last": ["don't set strikes back to 0 after a good review", "strikes have to stay after an accepted review"],
+  "ids_for_stored": ["rejected reviews burn an id, only take the id when saving", "only count the id up when a review is saved"],
+  "atomic": ["two rejections at once count as one strike, needs a lock"],
+  "new_text": ["edit sends the old text to the checker instead of the new one", "the check on edit looks at the previous text"],
+  "blocked_edit": ["someone who is blocked can still edit, stop that"],
+  "owner_only": ["raise NotAllowed if the editor isn't the author, before running the checker", "nobody but the author can edit"],
+  "snapshots": ["get returns the internal object, return a deep copy"],
+  "whole_text": ["the text is truncated before it goes to the checker, send all of it"],
+  "fail_closed": ["if the checker crashes, don't publish, raise CheckerDown", "when the checker is down the review gets published anyway"],
+  "third_strike": ["users should be blocked at 3 strikes, not at 4", "the user only gets blocked after the fourth rejection"]
+}

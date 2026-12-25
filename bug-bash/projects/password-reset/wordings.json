@@ -1,0 +1,13 @@
+{
+  "required": ["raise ConfigError if AUTH_URL is empty or not set", "stop with a ConfigError if the url is missing"],
+  "url_as_is": ["don't rebuild the url, only strip the trailing slash", "keep the port and the path of the url"],
+  "total_age": ["timedelta.seconds ignores the days, use total_seconds()", "a code from yesterday is accepted"],
+  "exact_edge": ["at exactly 30 seconds the code is expired"],
+  "zones": ["treat timestamps without a timezone as UTC and convert the others", "it crashes when comparing naive and aware datetimes"],
+  "read_once": ["load the settings in __init__ and not on every request", "read the environment variables only at the start"],
+  "secret_codes": ["use secrets instead of random for the codes", "the codes are predictable"],
+  "own_code": ["check that the code belongs to this user", "a code for bob also works for alice"],
+  "one_time": ["remove the code once it has been used", "a code can only be used one time"],
+  "saved": ["the password isn't stored because store.save is never called", "save the user after changing the password"],
+  "failed_try": ["a wrong code must not delete the right one"]
+}

@@ -77,7 +77,7 @@ def load(slug):
     p.setdefault("requirements", REQUIREMENTS)
     p.setdefault("followups", [])
     p.setdefault("fixture", dict(imports=[], setup=""))
-    p["templates"], p["files"], p["hidden"], p["checks"] = {}, {}, {}, ""
+    p["templates"], p["files"], p["hidden"], p["checks"], p["wordings"] = {}, {}, {}, "", {}
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != "__pycache__")
         for name in sorted(files):
@@ -87,6 +87,8 @@ def load(slug):
                 continue
             if rel == "quality.py":
                 p["checks"] = text
+            elif rel == "wordings.json":
+                p["wordings"] = json.loads(text)
             elif rel.startswith("hidden/"):
                 p["hidden"][rel[len("hidden/"):]] = text
             elif rel.endswith(".tmpl"):
@@ -95,6 +97,8 @@ def load(slug):
                 p["files"][rel] = text
     p["modules"] = sorted(m for m in p["templates"] if m.endswith(".py"))
     check_spec(p)
+    for r in p["rules"]:
+        r["like"] = p["wordings"][r["id"]]
     p["files"]["OVERVIEW.md"] = overview(p)
     p["files"]["requirements.txt"] = p["requirements"]
     p["files"]["REFLECTION.essay"] = json.dumps(
@@ -133,6 +137,8 @@ def check_spec(p):
         problems.append(f"units in templates {sorted(units)} != units in spec {sorted(known_units)}")
     if flags != known_rules:
         problems.append(f"flags in templates but not in spec: {sorted(flags - known_rules)}; only in spec: {sorted(known_rules - flags)}")
+    if set(p["wordings"]) != known_rules:
+        problems.append(f"wordings.json and the rules differ in {sorted(set(p['wordings']) ^ known_rules)}")
     for r in p["rules"]:
         if r["unit"] not in known_units:
             problems.append(f"rule {r['id']} names unknown unit {r['unit']}")

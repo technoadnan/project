@@ -1,0 +1,15 @@
+{
+  "shared_first": ["use the shared location before the home city", "if they share their location use that and not the home city"],
+  "stateless": ["near_customer remembers the city of the first customer, look it up again on every call", "the second customer gets events near the first customer"],
+  "whole_weekend": ["Saturday 00:00 until Monday 00:00, Monday itself excluded", "sunday evening is still weekend"],
+  "current_weekend": ["if today is Sunday, this weekend is the one we're in, not the next"],
+  "tickets_left": ["ignore tickets that are sold out when looking at the price", "a sold out ticket shouldn't make an event count as cheap"],
+  "really_under": ["under 50 should not include 50, use <"],
+  "every_category": ["in_category only checks the first name, any of them should be enough", "an event fits if it has one of the categories"],
+  "reusable": ["the combined rule uses a generator that is empty the second time, make it a tuple"],
+  "upcoming": ["leave out events that already began", "it shows events from last week"],
+  "tier_order": ["tier 1 matches go before tier 2 matches, sorted by start inside a tier"],
+  "once": ["no duplicates: if an event fits several tiers show it only in the first"],
+  "total_limit": ["the limit applies to the whole result, not to each tier", "never return more than limit events in total"],
+  "fallback": ["only use the fallback if none of the tiers found something"]
+}

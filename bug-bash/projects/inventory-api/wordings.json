@@ -1,0 +1,15 @@
+{
+  "real_token": ["take the user from the bearer token and ignore the X-User header, 401 if the token is unknown", "get the user from the token only"],
+  "clean_values": ["validate the types: quantity int >= 0, no blank names, otherwise 400"],
+  "known_fields": ["refuse unknown keys in the body with 400"],
+  "error_codes": ["a duplicate key error should be a 409 and a connection error a 503", "409 for a duplicate sku"],
+  "stored": ["create answers 201 even if the insert failed", "it says 201 although nothing was saved"],
+  "sku_per_owner": ["the unique index must be on owner and sku together", "two shops may have the same sku"],
+  "own_get": ["reading someone else's item should give 404"],
+  "bad_id": ["an invalid id crashes with a 500, return 404", "GET /items/abc gives an internal server error"],
+  "own_update": ["add the owner to the filter of the update"],
+  "version_checked": ["put the version into the update filter and use $inc so concurrent updates can't both win", "only update if the version still matches"],
+  "fresh": ["return the updated document and not the old one", "answer with the new values after an update"],
+  "missing_or_conflict": ["404 if it's gone, 409 with the current version if the version doesn't match"],
+  "own_delete": ["anybody can delete any item, check the owner", "I was able to delete an item from another shop"]
+}

@@ -1,0 +1,16 @@
+{
+  "whole_amounts": ["only positive integers as amounts, bool and float raise InvalidAmount"],
+  "clock": ["raise InvalidTime if now is smaller than the last now", "now may never be smaller than before"],
+  "every_call": ["call run_due at the start of each method, even for reads", "do the due payments first in every method"],
+  "due_now": ["payments with due <= now have to run", "something scheduled for this very second has to run already"],
+  "due_order": ["process the scheduled payments by due time, and first scheduled first when equal"],
+  "due_time": ["record the scheduled payment with its own time and not with now"],
+  "skipped": ["if there isn't enough money when it's due, drop the payment and never retry", "a payment that couldn't be paid is not tried again later"],
+  "whole_batch": ["if one transfer of the batch fails, undo everything", "when the second transfer fails the first one must be taken back"],
+  "spending": ["count executed scheduled payments as spending too"],
+  "ties": ["sort by amount spent descending, then by account name"],
+  "moves_along": ["merging has to carry over the pending payments and the spent amount as well", "when merging also take the scheduled payments"],
+  "both_pasts": ["after a merge, balance_at for an earlier time should still know both accounts"],
+  "end_of_time": ["balance_at includes events at exactly that moment", "include what happened at that exact time"],
+  "not_yet": ["raise UnknownAccount when asked about a time before the account existed"]
+}

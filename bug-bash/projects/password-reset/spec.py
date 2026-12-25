@@ -110,7 +110,7 @@ def code(self, user="ada"):
              "A code works once. After that it is deleted.",
              say="deletes the code after it was used",
              naive="keeps the code after it was used",
-             match=[r"works? once", r"\bonce\b", r"\bone[- ]time\b", r"(deleted?|clear|remov|consum|invalidat|void)\w*.{0,30}code", r"code.{0,30}(deleted?|clear|remov|consum|gone|again|twice)", r"replay\w*", r"reus\w+", r"second time"],
+             match=[r"works? once", r"\bonce\b", r"\bone[- ]time\b", r"(deleted?|clear|remov|consum|invalidat|void)\w* (?!.*unused).{0,30}code", r"code.{0,30}(deleted?|clear|remov|consum|gone|again|twice)", r"replay\w*", r"reus\w+", r"second time"],
              ask="Can a code be used twice?",
              test=["code = self.code()", "self.service.reset_password('ada', code, 'new-password')", "with self.assertRaises(InvalidCode):",
                    "    self.service.reset_password('ada', code, 'other-password')"]),

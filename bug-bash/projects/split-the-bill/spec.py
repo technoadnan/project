@@ -34,7 +34,7 @@ PROJECT = dict(
              "Splitting between fewer than one person raises `ValueError`.",
              say="raises `ValueError` when there is nobody to split between",
              naive="assumes there is at least one person",
-             match=[r"ValueError", r"(fewer|less) than (one|1)", r"(zero|0|no|negative|nobody).{0,20}(people|person)?", r"people ?(<|<=) ?[01]"],
+             match=[r"ValueError", r"(fewer|less) than (one|1)", r"\b(zero|0|no|negative)\b.{0,20}(people|person)", r"\bnobody\b", r"people ?(<|<=) ?[01]"],
              ask="What should happen when `people` is zero or negative?"),
     ],
     questions=[

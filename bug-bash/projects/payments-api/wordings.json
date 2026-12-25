@@ -1,0 +1,12 @@
+{
+  "committed": ["commit at the end and roll back if there was an exception", "write the changes to disk before returning"],
+  "closed": ["close the connection in a finally block", "we leak connections"],
+  "real_name": ["strip the name, 1 to 80 characters, else Invalid", "the name can't be blank or longer than 80"],
+  "whole_cents": ["amounts are non-zero ints up to 1 trillion in both directions, no bools or floats", "no fractions of cents and not 0"],
+  "possible_id": ["ids that aren't positive ints raise NotFound"],
+  "database_ids": ["let sqlite assign the ids with AUTOINCREMENT"],
+  "zero_balance": ["SUM returns NULL without payments, use COALESCE to get 0", "a new account shows None as balance"],
+  "fresh_balance": ["don't cache balances in python, query the database each time", "always calculate the balance from the payments table"],
+  "no_ghosts": ["paying to an unknown account must raise NotFound and not store anything", "you can pay into an account that isn't there"],
+  "no_id_lost": ["check first, so that a rejected payment doesn't burn an id"]
+}

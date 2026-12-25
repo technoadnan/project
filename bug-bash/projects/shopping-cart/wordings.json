@@ -1,0 +1,13 @@
+{
+  "whole_quantity": ["quantity has to be an int from 1 to 99, for update 0 is ok too", "only whole numbers up to 99"],
+  "known_size": ["raise NotFound for products or sizes that aren't in the catalogue"],
+  "line_per_size": ["the key of a line is product plus size"],
+  "grows": ["adding the same thing again should increase the quantity and not create a second line", "adding the same shirt twice makes two lines"],
+  "sum_limit": ["if the new total for a line is above 99 raise Invalid and leave the line alone", "60 plus 60 is over the limit of 99"],
+  "zero_removes": ["updating to 0 deletes the line", "setting it to 0 should take it out of the cart"],
+  "keeps_place": ["changing the quantity must not change the order of the lines", "a line stays where it is when the quantity changes"],
+  "needs_line": ["raise NotFound when updating something that isn't in the cart", "you can't update what isn't in the cart"],
+  "exact_totals": ["calculate totals with ints, no floats"],
+  "in_cart": ["in_cart = sum of the quantities of that product over all sizes"],
+  "own_snapshot": ["snapshots must not share lists with the cart, copy everything", "a snapshot must not change when the cart changes"]
+}

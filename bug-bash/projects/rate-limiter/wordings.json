@@ -1,0 +1,11 @@
+{
+  "expire_at_edge": ["a timestamp that is exactly window seconds old should not count anymore", "with a 10 second window a call from 10 seconds ago is already gone"],
+  "rejected_free": ["don't record requests that get denied", "blocked calls shouldn't use up the quota"],
+  "window_retry": ["for the sliding window, retry_after = oldest timestamp + window - now", "tell them how long they have to wait until the first call falls out of the window"],
+  "continuous": ["refill the bucket fractionally, based on elapsed time, not in whole seconds"],
+  "capped": ["the token bucket must not overflow past its capacity", "after a long pause the bucket has way too many tokens, limit it"],
+  "bucket_retry": ["in the bucket, retry_after should be how long until there's one full token again", "the wait time for buckets is until the next complete token is there"],
+  "isolated": ["use a tuple (client, resource) as the dict key so names can't collide", "client a:b with resource c clashes with client a and resource b:c"],
+  "atomic": ["hold a lock around the whole of allow, including the counters", "two threads must not pass the check at the same time"],
+  "stats_copy": ["stats must hand out a copy and not create entries for clients it has never seen", "calling stats for a stranger creates an entry, that's wrong"]
+}

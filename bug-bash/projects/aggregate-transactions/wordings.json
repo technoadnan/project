@@ -1,0 +1,14 @@
+{
+  "three_things": ["group by merchant, card type and payout date and sum the amounts", "add up transactions with the same merchant, card and date"],
+  "first_seen": ["keep the order of first appearance"],
+  "zero_stays": ["don't drop groups whose sum is 0", "groups with a sum of 0 have to stay in"],
+  "rounded_down": ["percent is in basis points, so amount * p // 10000", "round down to the cent"],
+  "exact": ["no floats in the percentage calculation"],
+  "of_the_original": ["percentages are taken from the full amount and not from the remainder"],
+  "at_most_left": ["first contract first, and never pay out more than what's left", "a contract can't get more than there is"],
+  "no_empty_rows": ["skip contracts that get 0", "don't output rows with 0 for contracts"],
+  "always_a_rest": ["always add a final row for the merchant, even with 0", "the merchant always gets the rest as the last row"],
+  "below_zero": ["negative receivables go to the merchant completely", "nobody gets a share of a negative receivable"],
+  "right_receivable": ["match contracts on merchant, card type and date, not only on the merchant"],
+  "read_once": ["contracts may be a generator, so go through it only once and build a dict"]
+}

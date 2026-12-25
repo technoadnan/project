@@ -1,0 +1,15 @@
+{
+  "key_form": ["strip and lowercase the key and check it against a regex with max 50 characters", "keys are lowercase, without spaces around them, and at most 50 long"],
+  "known_variants": ["raise Invalid if a rule points to a variant that isn't defined"],
+  "percent_range": ["percent must be between 0 and 100, and no booleans or NaN", "percent can't be less than 0 or more than 100"],
+  "absent": ["if the user doesn't have the attribute, the condition is false, even for not_in", "missing attributes should never match"],
+  "safe_order": ["comparing a string with a number in gt must return false instead of crashing"],
+  "same_everywhere": ["don't use python's hash(), use sha256 so it's stable between processes", "the bucket changes after every restart because hash() is randomized"],
+  "flag_in_hash": ["include the flag key in the hash input"],
+  "fine_buckets": ["use 10000 buckets, not 100", "we want to roll out to 0.05% of users, so more buckets are needed"],
+  "whole_or_nothing": ["validate the complete update before applying any of it", "a broken update may not change anything"],
+  "atomic": ["lock create and update so parallel changes don't get lost"],
+  "copies": ["store and return deep copies", "changing the list I passed in changes the flag"],
+  "all_hold": ["every condition of a rule must match, and the first matching rule wins"],
+  "anonymous": ["users without an id shouldn't be put into the rollout", "no id means no rollout"]
+}

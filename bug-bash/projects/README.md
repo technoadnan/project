@@ -12,6 +12,7 @@ project with folders.
 ```
 projects/<slug>/
   spec.py              title, texts, functions, rules, reflection questions
+  wordings.json        how people say each rule in their own words
   README.md            the spec the learner reads: every rule is in here
   <module>.py.tmpl     the code, annotated (folders are fine: client/session.py.tmpl)
   server.py            a tiny web server around the module (locked)
@@ -65,12 +66,25 @@ recognises it by. `rule(...)` is one requirement:
 | --- | --- |
 | `text` | The sentence from the README. The report quotes it. |
 | `say`, `naive`, `bait` | What the code does with the rule, without it, and after the wrong fix, as in "it *adds the refill to the bucket*". |
-| `match` | Regular expressions: any of them means that the learner has mentioned the rule. A nested list needs all of its parts. |
+| `match` | Regular expressions for the words that give the rule away: any of them means that the learner has mentioned it. A nested list needs all of its parts. |
 | `ask` | The question a planner would ask, and an interviewer too. |
 | `test` | Lines of a test that fails without the rule. The agent writes it when it is asked for a regression test. |
 
 `question(text, points, model)` is a reflection question. The weights of its
 points add up to 100, and the model answer has to hit every point.
+
+## wordings.json
+
+One to three sentences per rule, the way somebody would type them into a chat:
+
+```json
+"rejected_free": ["don't record requests that get denied", "blocked calls shouldn't use up the quota"]
+```
+
+Rookie compares a message with them when no pattern matches, so it understands
+sentences that nobody wrote down, too. Write them without looking at the
+README. `tools/check_studio.mjs` leaves out one sentence at a time and tests
+whether the others are enough to understand it.
 
 ## Rules of thumb
 

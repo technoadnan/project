@@ -1,0 +1,14 @@
+{
+  "cascade": ["turn on foreign keys for each connection, otherwise the movies of a deleted list stay", "deleted lists leave their movies in the table"],
+  "closed": ["connections are never closed, close them even if there's an exception", "always close the connection"],
+  "clean_name": ["strip names and only allow 1 to 60 characters"],
+  "real_id": ["movie ids must be positive ints, not strings or bools", "a movie id has to be a positive integer"],
+  "one_transaction": ["creating a list with a bad movie leaves an empty list behind, roll it back"],
+  "names_per_owner": ["make the name unique together with the owner instead of globally", "I can't use a name that another user already has"],
+  "database_decides": ["catch the IntegrityError and raise NameTaken"],
+  "committed": ["rename never commits", "the new name is gone after a restart"],
+  "already_there": ["add should tell me with True or False whether the movie was new", "return False if it was in the list before"],
+  "this_list": ["remove deletes the movie from all lists, add the list id to the where clause", "only remove it from the given list"],
+  "owner_only": ["other users can open my list, it should raise NotFound for them"],
+  "added_order": ["keep the movies in insertion order instead of by id", "sort the movies by when they were added"]
+}

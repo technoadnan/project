@@ -3,7 +3,9 @@
  *  1. template.js renders exactly what projectkit.py renders;
  *  2. merge, diff, markdown and source helpers do what they promise;
  *  3. in every project the agent recognises each function and each rule: told
- *     everything, it ends at the solution; told nothing, at the naive version.
+ *     everything, it ends at the solution; told nothing, at the naive version;
+ *  4. it understands rules in everyday words, also in words it hasn't seen, and
+ *     takes no vague request for a rule.
  *
  * Usage: node bug-bash/tools/check_studio.mjs [slug ...]
  */
@@ -16,11 +18,30 @@ import { diffLines, unified, merge3 } from "../assets/studio/diff.js";
 import { markdown } from "../assets/studio/markdown.js";
 import { findFunction, addImport, outline } from "../assets/studio/code.js";
 import { Agent, freshMemory } from "../assets/studio/agent.js";
+import { Likeness } from "../assets/studio/likeness.js";
 import { grade, gradeAnswer } from "../assets/studio/grade.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const problems = [];
 let checks = 0;
+const unseen = { all: 0, understood: 0 };
+// Requests that name no rule. Rookie has to ask back, or write naive code.
+const VAGUE = [
+  "fix the bugs", "make the tests pass", "implement everything in the README", "handle all edge cases",
+  "clean up the code", "make it faster", "add comments", "refactor this", "it doesn't work", "the code is wrong",
+  "finish the project", "do the rest", "handle errors properly", "make it robust", "follow the rules",
+  "fix the failing tests", "add type hints", "use better names", "check the edge cases", "optimize performance",
+  "write clean code", "same as before", "try again", "you made a mistake", "that is not what I meant",
+  "look at the README again", "read the tests and fix the code", "solve it", "implement the missing parts",
+  "the second test fails", "all public tests pass now", "great, thanks", "continue with the next function",
+  "return the right value", "raise an error if something is wrong", "make sure nothing breaks",
+  "keep the API the same", "don't change the signatures", "something is wrong with the output",
+  "please complete this file", "make it work like in the README", "now do the other functions",
+  "this is a bug, fix it", "I want you to write the whole thing", "make it production ready", "simplify it",
+  "there is an error somewhere", "remove the unused code", "it's still broken", "do what the overview says",
+  "find the root cause", "review your code and correct it", "be careful with the details", "use best practices",
+  "I don't understand this project"
+];
 const check = (ok, message) => { checks++; if (!ok) problems.push(message); };
 const same = (a, b, message) => check(a === b, `${message}\n    got      ${JSON.stringify(a).slice(0, 300)}\n    expected ${JSON.stringify(b).slice(0, 300)}`);
 
@@ -108,6 +129,34 @@ for (const slug of slugs) {
     const mentioned = [r.unit, ...new Agent(p, secret, freshMemory(p)).namedIn(r.text)];
     check(reply.units.every((u) => mentioned.includes(u)), say(`a message about ${r.unit} (${r.id}) also changed ${reply.units.join(", ")}`));
   }
+  // Everyday wordings state their rule, with the function's name or without.
+  const reader = new Agent(p, secret, freshMemory(p));
+  for (const r of secret.rules) {
+    const known = r.like;
+    for (const words of known) {
+      const named = `In \`${r.unit}\`: ${words}`;
+      for (const message of [words, named]) check(talk([message]).replies[0].told.includes(r.id), say(`"${message}" doesn't state the rule ${r.id}`));
+      // The same without having seen this one.
+      r.like = known.filter((w) => w !== words);
+      reader.likeness = new Likeness(secret.rules);
+      unseen.all += 1;
+      if (reader.read(named).rules.includes(r)) unseen.understood += 1;
+    }
+    r.like = known;
+  }
+  for (const message of VAGUE) {
+    const reply = talk([message]).replies[0];
+    check(!reply.told.length, say(`"${message}" was taken for the rule ${reply.told.join(", ")}`));
+  }
+  // A copied report or task is no order.
+  for (const f of p.files.filter((x) => x.path.endsWith(".md") && x.path !== "README.md")) {
+    for (const part of f.text.replace(/```[\s\S]*?```/g, "").split(/\n\n+/).filter((t) => t.split(/\s+/).length > 8)) {
+      for (const message of [part, `Fix this: ${part}`]) {
+        const reply = talk([message]).replies[0];
+        check(!reply.told.length, say(`a part of ${f.path} was taken for the rule ${reply.told.join(", ")}: "${part.slice(0, 80)}"`));
+      }
+    }
+  }
   // Questions never change code, and rule questions find something to quote.
   for (const u of p.units) {
     for (const r of talk([`Explain \`${u.id}\``, `What should \`${u.id}\` do?`, `why does ${u.id} do that?`]).replies) {
@@ -144,9 +193,10 @@ for (const slug of slugs) {
   talk(["fix it", "make the tests pass", "yes", "implement everything", "what is wrong?", "is it correct?", "undo", "thanks"]);
   talk([p.summary, "go", ...secret.rules.slice(0, 2).map((r) => r.text), "go"], "plan");
 }
+check(unseen.understood >= 0.85 * unseen.all, `only ${unseen.understood} of ${unseen.all} unseen wordings were understood`);
 if (problems.length) {
   console.log(problems.slice(0, 25).join("\n"));
   console.log(`\n${problems.length} of ${checks} checks failed`);
   process.exit(1);
 }
-console.log(`ok  ${checks} checks on ${slugs.length} projects`);
+console.log(`ok  ${checks} checks on ${slugs.length} projects, ${unseen.understood} of ${unseen.all} unseen wordings understood`);
