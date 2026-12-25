@@ -69,7 +69,7 @@ export class Player {
   }
 
   setMode(m) {
-    if (m === this.mode) return;
+    if (m === this.mode && !(m === "write" && this.mine)) return;                                       // watching your own code, Write leads back to it
     this.stop(); this.mode = m; this.root.dataset.mode = m;
     $$(".seg [data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
     this.turn = null;
@@ -318,8 +318,8 @@ export class Player {
     return P.length === vals.length && whole ? P.map((p, k) => tidy(p, names[k], vals[k])) : null;
   }
   write() {
-    warm(); this.frames = null; this.ro.disconnect(); this.key = null;
-    const id = this.item.id, saved = store.get(id).code, tests = this.run.tests, body = $(".p-body", this.root); body.onclick = null;
+    warm(); this.frames = this.mine = null; this.ro.disconnect(); this.key = null;
+    const id = this.item.id, saved = store.get(id).code, { tests, hidden } = this.run, body = $(".p-body", this.root); body.onclick = null;
     body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div></div></div>
       <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
         <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><div class="sum"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div></div><div class="fields"></div></div></div></section></div>`;
@@ -328,24 +328,24 @@ export class Player {
     ta.value = saved || this.starter();
     /* The panel under the code. Testcase: the inputs, yours to change. Test Result: what your code gave for each. */
     const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), like = this.cut(this.item.run), clean = () => this.cases.forEach(c => (c.vals = c.vals.map((v, k) => tidy(v, c.names[k], like.vals[like.names.indexOf(c.names[k])])))), look = v => quotes(show(v));
-    const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = null; };
+    const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = this.more = null; };
     const pick = r => this.cases.map((c, k) => { const ok = r?.[k][0]; return `<button data-case="${k}" aria-pressed="${k === this.sel}">${!r ? "" : `<i class="${ok ? "ok" : "no"}">${svg(ok ? "check" : "close", 11)}</i>`}Case ${k + 1}</button>${!r && c.own ? `<button class="x" data-drop="${k}" aria-label="Remove case ${k + 1}">${svg("close", 13)}</button>` : ""}`; }).join("");
     const wide = n => `style="--w:${Math.max(14, Math.min(60, n + 6))}"`, box = (h, v, cls = "") => `<div class="ln ${cls}" ${wide(h.length + v.length)}><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
     const tab = t => {
       this.tab = t; const c = this.cases[this.sel], r = this.res, [ok, got, err] = r?.[this.sel] || [], P = $(`[data-pane="${t}"]`, io);
       $$("[data-tab]", io).forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $$("[data-pane]", io).forEach(p => (p.inert = p !== P));
-      $("[data-see]", this.root).textContent = `Watch Case ${this.sel + 1}`;
+      const eye = $("[data-see]", this.root); eye.textContent = `Watch Case ${this.sel + 1}`; eye.disabled = !!c.big; eye.title = c.big ? "This input is too long to watch." : "";
       if (t === "case") {
         $(".cases", P).innerHTML = pick() + (this.cases.length < 15 ? `<button class="add" data-add aria-label="Add your own case">${svg("plus", 17)}</button>` : "");
         $(".fields", P).innerHTML = c.vals.map((v, k) => `<label ${wide(c.names[k].length + v.length)}><span>${esc(c.names[k])} =</span><input data-k="${k}" value="${esc(v)}" spellcheck="false" autocomplete="off" autocapitalize="off"></label>`).join(""); return;
       }
       const bad = r?.findIndex(x => !x[0]), e = r?.[bad]?.[2], good = r?.filter(x => x[0]).length;
       msg.className = "msg" + (!r ? "" : bad < 0 ? " yes" : " no");
-      msg.textContent = !r ? "Run your code first." : bad < 0 ? "Accepted" : this.cases[bad].wrong ? "Invalid Testcase" : !e ? "Wrong Answer" : /^never/.test(e) ? "Time Limit Exceeded" : /^(Syntax|Indentation|Tab)Error/.test(e) ? "Syntax Error" : "Runtime Error";
+      msg.textContent = !r ? "Run your code first." : bad < 0 ? "Accepted" : this.cases[bad].wrong ? "Invalid Testcase" : !e ? "Wrong Answer" : /^(never|too slow)/.test(e) ? "Time Limit Exceeded" : /^(Syntax|Indentation|Tab)Error/.test(e) ? "Syntax Error" : "Runtime Error";
       const typo = msg.textContent === "Syntax Error";                                                 // no case ran: the error is all there is to see
-      msg.nextElementSibling.textContent = r && !typo ? `${good} / ${r.length} cases passed` : "";
+      msg.nextElementSibling.textContent = r && !typo ? `${good + (this.more?.good || 0)} / ${r.length + (this.more?.left || 0)} cases passed${this.more?.found ? `. Case ${r.length} was hidden.` : ""}` : "";
       $(".cases", P).innerHTML = r && !typo ? pick(r) : "";
-      $(".fields", P).innerHTML = !r ? "" : typo ? box("Error", e.replace(/^\w+: (.*?) \((?:<\w+>, )?line (\d+)\)$/s, "Line $2: $1"), "bad") : `<div class="ln given" ${wide(c.vals.join("").length + 8 * c.vals.length)}><h4>Input</h4>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^never/, "Never"), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
+      $(".fields", P).innerHTML = !r ? "" : typo ? box("Error", e.replace(/^\w+: (.*?) \((?:<\w+>, )?line (\d+)\)$/s, "Line $2: $1"), "bad") : `<div class="ln given" ${wide(c.vals.join("").length + 8 * c.vals.length)}><h4>Input</h4>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^(never|too slow)/, m => m[0].toUpperCase() + m.slice(1)), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
     };
     const near = () => $$(".cases", io).forEach(x => { const on = $("[aria-pressed=true]", x); if (on) x.scrollLeft = on.offsetLeft - 60; });      // on a phone the row of cases scrolls
     if (!this.cases) fresh();
@@ -358,7 +358,7 @@ export class Player {
       if (d.drop) { this.cases.splice(+d.drop, 1); this.sel = Math.min(this.sel, this.cases.length - 1); this.res = null; }
       tab(this.tab); near(); $("add" in d ? ".fields input" : `[data-pane="${this.tab}"] [data-case="${this.sel}"]`, io).focus({ preventScroll: true });
     };
-    io.oninput = e => { const c = this.cases[this.sel]; c.vals[+e.target.dataset.k] = e.target.value; const k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = false; this.res = null; };
+    io.oninput = e => { const c = this.cases[this.sel]; c.vals[+e.target.dataset.k] = e.target.value; const k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = c.big = false; $("[data-see]", this.root).disabled = false; this.res = null; };
     io.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); test(); } };
     // The same painted code as in Watch, with an invisible text field exactly on top of it.
     const ink = $(".type .code", body), win = $(".type", body);
@@ -395,8 +395,12 @@ export class Player {
       clean(); const code = ta.value, cases = [...this.cases];
       const own = cases.filter(c => c.want === undefined);                                              // your own inputs: the solution says what is right
       if (own.length) (await py.grade(this.item.code, own.map(c => [call(c), null]))).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
-      const res = await py.grade(code, cases.map(c => [call(c), c.want ?? null]), this.item.same); if (!io.isConnected || cases.length !== this.cases.length || cases.some((c, k) => c !== this.cases[k])) return clean();   // left, or changed meanwhile
+      const res = await py.grade(code, cases.map(c => [call(c), c.want ?? null, ...(c.big ? [1] : [])]), this.item.same), known = cases.map(call), rest = hidden.filter(h => !known.includes(call(this.cut(h[0]))));
+      const deep = await py.grade(code, rest, this.item.same, true), lost = res.every(x => x[0]) ? deep.findIndex(x => !x[0]) : -1;     // the hidden cases
+      if (!io.isConnected || cases.length !== this.cases.length || cases.some((c, k) => c !== this.cases[k])) return clean();   // left, or changed meanwhile
       this.res = res.map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
+      this.more = { good: deep.filter(x => x[0]).length, left: rest.length - (lost >= 0), found: lost >= 0 };
+      if (lost >= 0) { const [t, want, big] = rest[lost]; this.cases.push({ ...this.cut(t), want, big, own: true }); this.res.push(deep[lost]); }                                     // it joins your cases, so you can watch it
       const bad = this.res.findIndex(r => !r[0]); if (bad >= 0) this.sel = bad;
       tab("result"); near(); io.scrollIntoView({ block: "nearest" });
       if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code });

@@ -48,7 +48,7 @@ export async function python(say = () => {}) {
       tell("Loading Python. Only slow the first time.");
       const r = await fetch("tracer.py"); if (!r.ok) throw new Error("Python could not be loaded. Reload the page.");
       const ask = await boot(await r.text()); tell("");
-      return { trace: async (code, call) => ask("trace", [code, call]), grade: async (code, tests, same = null) => ask("grade", [code, tests, same]) };
+      return { trace: async (code, call) => ask("trace", [code, call]), grade: async (code, tests, same = null, stop = false) => ask("grade", [code, tests, same, stop]) };
     })().catch(e => { ready = null; now = ""; throw e; }));
   } finally { ears.delete(say); }
 }

@@ -213,7 +213,7 @@ def trace(code, call, limit=700):
             stack.append(f); names[id(f)] = label(f); return on
         if what == "exception": return on
         if len(ev) >= limit:
-            raise TooLong("Stopped after %d steps. Most likely a loop that never moves its pointer." % limit)
+            raise TooLong("Stopped after %d steps. A long input, or a loop that never moves its pointer." % limit)
         if what == "line":
             txt = None
             kind, n = info.get(f.f_lineno, (None, None))
@@ -298,22 +298,31 @@ def fits(same, got, want, call):
         return bool(eval(same, ns)(got, want, *args))
     except Exception: return False
 
-def grade(code, tests, same=None):
-    """Run every test without tracing. A step cap stops endless loops."""
+def equal(a, b):
+    """The order inside a dict and the last digits of a fraction do not matter."""
+    if isinstance(a, dict) and isinstance(b, dict) and "$m" in a and "$m" in b: return equal(sorted(a["$m"], key=repr), sorted(b["$m"], key=repr))
+    if isinstance(a, list) and isinstance(b, list): return len(a) == len(b) and all(map(equal, a, b))
+    if isinstance(a, float) or isinstance(b, float): return isinstance(a, (int, float)) and isinstance(b, (int, float)) and (a == b or abs(a - b) <= 1e-6 * max(1, abs(a), abs(b)))
+    return a == b
+
+CAP = 400000
+def grade(code, tests, same=None, stop=False):
+    """Run every test without tracing. A step cap stops endless loops and slow code. stop: not further than the first one that is too slow."""
     out = []
-    for call, want in tests:
+    for call, want, *big in tests:
+        if stop and out and str(out[-1][2]).startswith(("never", "too slow")): break
         ns = namespace(); steps = [0]
         def on(f, what, arg):
             steps[0] += 1
-            if steps[0] > 400000: raise TooLong("ran too long")
+            if steps[0] > CAP: raise TooLong("ran too long")
             return on
         try:
             exec(compile(code, FILE, "exec"), ns)
             sys.settrace(on)
             try: got = result(eval(call, ns))
             finally: sys.settrace(None)
-            out.append([got == want or bool(same) and fits(same, got, want, call), got, None])
+            out.append([equal(got, want) or bool(same) and fits(same, got, want, call), got, None])
         except Exception as e:
             sys.settrace(None)
-            out.append([False, None, "never finishes. Does something move in every round of the loop?" if isinstance(e, TooLong) else type(e).__name__ + ": " + str(e)])
+            out.append([False, None, ("too slow for an input this long. How often does each loop run?" if big else "never finishes. Does something move in every round of the loop?") if isinstance(e, TooLong) else type(e).__name__ + ": " + str(e)])
     return out

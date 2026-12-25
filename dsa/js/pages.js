@@ -210,13 +210,17 @@ function templates(box, i, part) {
   draw();
 }
 
+/* ---------- the flowchart of a pattern, and the way of one problem through it ---------- */
+const flow = i => `<ol class="flow">${i.flow.ask.map(([q, no]) => `<li><div><p class="fl-q">${esc(q)}</p><span class="fl-yes">Yes</span></div>${no.length ? `<div class="fl-no"><b>No</b><ul>${no.map(([why, id]) => { const o = D.by.get(id); return `<li>${esc(why)}${o ? `<span class="from">${dot(o)}${A(o)}</span>` : ""}</li>`; }).join("")}</ul></div>` : ""}</li>`).join("")}
+  <li class="fl-end"><div><p class="fl-q"><b>${esc(i.name)}</b>${esc(i.flow.then)}</p></div><ul class="fl-to" style="--n:${i.flow.to.length}">${i.flow.to.map(([t, sign]) => `<li><span>${esc(sign)}</span><a href="${D.href(i)}:${t}">${esc(i.tpl.find(x => x.id === t).name)}</a></li>`).join("")}</ul></li></ol>`;
+const walk = i => { const p = D.by.get(i.pat); return `<section class="card walk"><h2>Flowchart</h2><ol>${i.walk.map((a, n) => `<li><span>${esc(p.flow.ask[n][0])}</span><b>${esc(a)}</b></li>`).join("")}<li class="fl-hit"><span>${esc(p.name)}. ${esc(p.flow.then)}</span><b>${i.fits.map(f => `<a href="${D.href(p)}:${f}">${esc(tplName(i, f).name)}</a>`).join(" + ")}</b></li></ol></section>`; };
+
 /* ---------- one pattern ---------- */
 export function pattern(el, i, part) {
   const P = D.of(i.id, "problem"), R = D.of(i.id, "drill");
   const offs = [shell(el, i, `
     <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="lead">${rich(i.idea)}</p>${cost(i)}</div><div class="local"><canvas role="img" aria-label="Patterns connected to ${esc(i.name)}"></canvas></div></header>
-    <div class="two"><section class="card glow"><h2>Use it when</h2><ul>${i.when.map(w => `<li>${rich(w)}</li>`).join("")}</ul></section>
-      <section class="card"><h2>Not this one when</h2><ul class="nots">${(i.not || []).map(D.ref).filter(r => r.item).map(r => `<li><span class="from">${dot(r.item)}${A(r.item)}</span>${rich(r.why)}</li>`).join("")}</ul></section></div>
+    <h2 class="sec first">Flowchart</h2><p class="lead">Ask yourself from top to bottom. A no leads to a better pattern.</p>${flow(i)}
     <h2 class="sec" id="templates">Templates</h2><p class="lead">Pick by what the question asks.</p><section class="tpls"></section>
     <h2 class="sec">See it run</h2><p class="lead">One small example, step by step.</p><div class="slot"></div>
     <h2 class="sec">Tips and pitfalls</h2><ol class="tips" style="--n:${{ 4: 2 }[i.tip.length] || 3}">${i.tip.map((t, n) => `<li style="--i:${n / Math.max(1, i.tip.length - 1)}">${tip(t)}</li>`).join("")}</ol>
@@ -244,7 +248,7 @@ export function problem(el, i) {
   const n = i.lc?.split(" ")[0], u = D.url(i), sib = D.of(i.pat, "problem"), at = sib.indexOf(i), nx = sib[at + 1];
   const offs = [shell(el, i, `
     <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="out">${u ? `<a href="${esc(u)}" rel="noopener">${n ? "LeetCode " + n : "Problem page"} ${svg("out", 15)}</a>` : ""}${(i.vid || "").split(" ").filter(Boolean).map((v, k, a) => `<a href="https://www.youtube.com/watch?v=${esc(v)}" rel="noopener">Video${a.length > 1 ? " " + (k + 1) : ""} ${svg("out", 15)}</a>`).join("")}</p>${cost(i)}</div><div class="solve"></div></header>
-    ${asked(i)}
+    ${asked(i)}${walk(i)}
     <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section><section class="card glow hint"><h2>The catch</h2><p inert>${rich(i.catch)}</p><button class="btn small">${svg("eye", 17)} Show the hint</button></section></div>
     <div class="slot"></div>
     <div class="two"><section class="card tint stuck"><h2>Where people get stuck</h2><ul>${(i.stuck || []).map(s => `<li>${rich(s)}</li>`).join("")}</ul></section>${noteBox(i)}
