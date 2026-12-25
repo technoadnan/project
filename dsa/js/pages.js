@@ -2,6 +2,7 @@ import { $, $$, esc, rich, svg, show, day, nice, plusDays, daysBetween, shuffle,
 import * as D from "./data.js";
 import * as store from "./store.js";
 import { Graph, FAMILY } from "./graph.js";
+import { warm } from "./python.js";
 import { Player, paintCode, codeHTML, unpack } from "./player.js";
 import { parseViz, stage, paint } from "./views.js";
 
@@ -154,7 +155,7 @@ function shell(el, i, html) {
 }
 const crumbs = i => { const p = D.by.get(i.pat); return `<p class="crumbs"><a href="#patterns">${fam(i).name}</a>${svg("next", 14)}${i === p ? esc(p.name) : A(p) + svg("next", 14) + (i.kind === "drill" ? "Original problem" : esc(i.name))}</p>`; };
 async function player(slot, item, opt) {
-  try { const run = await D.runOf(item); if (slot.isConnected) return new Player(slot, item, run, opt); }
+  try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); return new Player(slot, item, run, opt); } }
   catch { slot.innerHTML = `<p class="oops">The recorded run didn't load. <button class="btn small">Try again</button></p>`; $("button", slot).onclick = () => { slot.innerHTML = ""; player(slot, item, opt); }; }
 }
 /** Memory over time: it fades, every repeat lifts it, and it fades slower each time. */

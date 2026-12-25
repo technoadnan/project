@@ -2,13 +2,20 @@
    Watch: step through the recorded run. Rebuild: pick each next line. Write: type it yourself and watch your own code. */
 import { $, $$, esc, rich, svg, show, bare, shuffle } from "./util.js";
 import { parseViz, stage, paint, calc, callTree, splitArgs } from "./views.js";
-import { python } from "./python.js";
+import { python, warm } from "./python.js";
 import * as store from "./store.js";
 
 const WORD = /("[^"]*"|'[^']*')|(#.*$)|\b(def|return|if|elif|else|while|for|in|not|and|or|is|break|continue|lambda|nonlocal|import|from|del|None|True|False|try|except|class|pass)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
 export const paintCode = s => esc(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(WORD, (m, str, com, kw, num, fn) =>
   str ? `<i class="s">${str}</i>` : com ? `<i class="c">${com}</i>` : kw ? `<i class="k">${kw}</i>` : num ? `<i class="n">${num}</i>` : `<i class="f">${fn}</i>`);
 const quotes = s => s.replace(/'([^'"\\]*)'/g, '"$1"');
+/** What people type isn't always Python: curly quotes, "s = " in front, null and true, a text without its quotes. `was` is a value that fits there. */
+export function tidy(v, name, was = "") {
+  v = v.trim().replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'"); const front = v.match(/^([A-Za-z_]\w*)\s*=(?!=)\s*/), text = /^["']/.test(was);
+  if (front && (!text || front[1] === name || /^["']/.test(v.slice(front[0].length)))) v = v.slice(front[0].length);
+  if (text) return /^(["'])(\\.|(?!\1).)*\1/.test(v) || v === "None" ? v : JSON.stringify(v.replace(/^["']|["']$/g, ""));
+  return v.replace(/[,;]$/, "").replace(/"(\\.|[^"])*"|'(\\.|[^'])*'|\b(null|true|false)\b/g, m => ({ null: "None", true: "True", false: "False" })[m] || m);
+}
 const indent = l => l.match(/^ */)[0].length;
 
 /** How many blocks each line sits in. An empty line counts the spaces already typed. */
@@ -49,7 +56,8 @@ export class Player {
     if (m === this.mode) return;
     this.stop(); this.mode = m; this.root.dataset.mode = m;
     $$(".seg [data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
-    if (m === "watch") this.example(this.shown || 0);
+    this.turn = null;
+    if (m === "watch") this.own ? this.watch(...this.own) : this.example(this.shown || 0);
     if (m === "rebuild") this.rebuild();
     if (m === "write") this.write();
     this.cover();
@@ -65,14 +73,15 @@ export class Player {
   /* ---------- watch ---------- */
   /** The examples of the question, recorded: the first is the main run. */
   get runs() { return [[this.item.run, this.item.out, this.run.frames], ...(this.run.more || [])]; }
-  example(k) { this.stop(); this.shown = k; const [call, out, frames] = this.runs[k]; this.watch(this.item.code, this.item.at, frames, call, out); }
+  example(k) { this.stop(); this.turn = this.own = null; this.shown = k; const [call, out, frames] = this.runs[k]; this.watch(this.item.code, this.item.at, frames, call, out); }
   watch(code, at, frames, call, out, { mine, error } = {}) {
     this.frames = unpack(frames); this.at = at || []; this.i = 0; this.mine = mine;
     const body = $(".p-body", this.root), lines = code.split("\n");
     this.src = lines;
+    const args = this.args = this.cut(call), room = k => Math.min(34, args.names[k].length + 5 + Math.max(...this.runs.map(([c]) => (this.cut(c).vals[k] || "").length), args.vals[k].length));
     const deep = this.frames.some(f => new Set(f.calls.map(c => c.split("(")[0])).size < f.calls.length);
     body.innerHTML = `
-      <div class="p-call">${mine || !this.run.more ? "" : `<div class="picks" role="group" aria-label="Examples from the question">${this.runs.map(([c], k) => `<button data-ex="${k}" aria-pressed="${c === call}">Example ${k + 1}</button>`).join("")}</div>`}<label for="call-${this.item.id}">Input</label><input id="call-${this.item.id}" spellcheck="false" autocomplete="off" value="${esc(call)}"><button class="btn small" data-do="input">Run</button>${mine ? `<button class="btn small" data-do="edit">Edit my code</button>` : ""}<span class="p-msg" role="status"></span></div>
+      <div class="p-call">${mine || !this.run.more ? "" : `<div class="picks" role="group" aria-label="Examples from the question">${this.runs.map(([c], k) => `<button data-ex="${k}" aria-pressed="${c === call}">Example ${k + 1}</button>`).join("")}</div>`}<div class="args" role="group" aria-label="Input">${args.vals.map((v, k) => `<label style="--w:${room(k)}"><span>${esc(args.names[k])} =</span><input data-k="${k}" id="arg-${this.item.id}-${k}" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(v)}"></label>`).join("")}</div><button class="btn small" data-do="input">Run</button>${mine ? `<button class="btn small" data-do="edit">Edit my code</button>` : ""}<span class="p-msg" role="status"></span></div>
       <div class="stage" style="--c:min(56%,max(42%,${Math.round(Math.max(...lines.map(l => l.length)) * 8.45 + 104)}px))">
         <div class="pane"><ol class="code">${codeHTML(lines, at)}</ol></div>
         ${mine ? "" : `<div class="veil" hidden><div><p>Try it first. The animation is there if you want a hint.</p><p class="row"><button class="btn main" data-show>${svg("eye", 18)} Show the solution</button><button class="btn" data-mode="write">Write it myself</button></p></div></div>`}
@@ -110,7 +119,10 @@ export class Player {
       if (b === "edit") { this.mode = null; this.setMode("write"); }
     };
     $("input[type=range]", body).oninput = e => { this.stop(); this.go(+e.target.value); };
-    $(".p-call input", body).onkeydown = e => { if (e.key === "Enter") this.input(); };
+    const row = $(".p-call", body), hush = () => ($(".p-msg", row).textContent = "");
+    row.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input")) this.input(); };
+    row.addEventListener("focusin", e => { if (e.target.matches("input")) warm(); }); row.oninput = () => { this.turn = null; hush(); };
+    row.onpaste = e => { const all = this.spread(e.clipboardData.getData("text")); if (all) { e.preventDefault(); $$("input", row).forEach((x, k) => (x.value = all[k])); hush(); } };
     this.cover(); this.build(); this.draw(); this.ro.disconnect(); this.ro.observe(this.scene); this.hold(); if (document.fonts?.status !== "loaded") document.fonts?.ready.then(() => this.scene?.isConnected && this.hold());
   }
   build() {
@@ -196,15 +208,23 @@ export class Player {
     }
   }
 
+  /** Run the values in the boxes. */
   async input() {
-    const box = $(".p-call input", this.root), msg = $(".p-msg", this.root), call = box.value.trim(); if (!call) return;
-    const code = this.mine ?? this.item.code, at = this.mine ? null : this.item.at;
-    this.stop();
+    const row = $(".p-call", this.root), msg = $(".p-msg", row), boxes = $$("input", row), { glue, names, vals } = this.args, like = this.cut(this.item.run), turn = (this.turn = {});
+    const say = (t, bad) => { msg.textContent = t; msg.classList.toggle("bad", !!bad); };
+    const one = boxes.map(x => x.value).find(v => v.startsWith(this.item.run.split("(")[0] + "(") || (vals.length > 1 && this.spread(v)));
+    const all = (one && this.spread(one)) || boxes.map((x, k) => tidy(x.value, names[k], like.vals[like.names.indexOf(names[k])] || vals[k]));
+    boxes.forEach((x, k) => (x.value = all[k]));
+    const gap = all.indexOf(""); if (gap >= 0) { say(`Fill in ${names[gap]}.`, true); return boxes[gap].focus(); }
+    const code = this.mine ?? this.item.code, at = this.mine ? null : this.item.at, call = glue.map((g, k) => g + (all[k] ?? "")).join("");
+    this.stop(); say("Running.");
     try {
-      const py = await python(t => (msg.textContent = t)), r = py.trace(code, call);
-      if (!r.frames.length) { msg.textContent = r.error || "Nothing ran. Call the function, like the example."; return; }
-      this.watch(code, at, r.frames, call, r.result, { mine: this.mine, error: r.error });
-    } catch (e) { msg.textContent = e.message; }
+      const py = await python(say); if (this.turn !== turn) return;                                         // something else was opened meanwhile
+      const r = py.trace(code, call), text = r.error?.match(/^NameError: name '(\w+)'/)?.[1];
+      if (!r.frames.length) return say(text ? `Text needs quotes: "${text}".` : /never closed|does not match|unterminated/.test(r.error) ? "A bracket or a quote isn't closed." : r.error || "Nothing ran. Check the input.", true);
+      const run = [code, at, r.frames, call, r.result, { mine: this.mine, error: r.error }]; if (!this.mine) this.own = run;
+      this.watch(...run); $('[data-do="play"]', this.root).focus({ preventScroll: true }); this.play();
+    } catch (e) { if (this.turn === turn) say(e.message, true); }
   }
 
   /* ---------- rebuild ---------- */
@@ -272,8 +292,16 @@ export class Player {
     });
     add(")" + end); return { glue, names, vals };
   }
+  /** The whole input pasted into one box, as LeetCode shows it (s = "abc", t = "b") or as a call: one value for each box, or nothing. */
+  spread(text) {
+    const { names, vals } = this.args, f = this.item.run.split("(")[0]; text = text.trim(); let P = [];
+    if (text.startsWith(f + "(")) { if (text.endsWith(")")) P = this.cut(text).vals; }
+    else if (vals.length > 1) P = splitArgs(text.replace(/\s*\n\s*/g, ", ")).map(x => x.trim()).filter(Boolean);
+    const whole = P.every(p => /^[A-Za-z_]\w*\s*=(?!=)/.test(p) || /^(["'\u201c\u2018[({]|-?\d|None$|True$|False$)/.test(p));
+    return P.length === vals.length && whole ? P.map((p, k) => tidy(p, names[k], vals[k])) : null;
+  }
   write() {
-    this.frames = null; this.ro.disconnect(); this.key = null;
+    warm(); this.frames = null; this.ro.disconnect(); this.key = null;
     const id = this.item.id, saved = store.get(id).code, tests = this.run.tests, body = $(".p-body", this.root); body.onclick = null;
     body.innerHTML = `<div class="wr"><div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
       <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see></button><button class="btn quiet" data-reset>Start over</button></p></div>
@@ -282,7 +310,7 @@ export class Player {
     const ta = $("textarea", body), msg = $(".msg", body), io = $(".io", body);
     ta.value = saved || this.starter();
     /* The panel under the code. Testcase: the inputs, yours to change. Test Result: what your code gave for each. */
-    const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), look = v => quotes(show(v));
+    const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), like = this.cut(this.item.run), clean = () => this.cases.forEach(c => (c.vals = c.vals.map((v, k) => tidy(v, c.names[k], like.vals[like.names.indexOf(c.names[k])])))), look = v => quotes(show(v));
     const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = null; };
     const pick = r => this.cases.map((c, k) => { const ok = r?.[k][0]; return `<button data-case="${k}" aria-pressed="${k === this.sel}">${!r ? "" : `<i class="${ok ? "ok" : "no"}">${svg(ok ? "check" : "close", 11)}</i>`}Case ${k + 1}</button>${!r && c.own ? `<button class="x" data-drop="${k}" aria-label="Remove case ${k + 1}">${svg("close", 13)}</button>` : ""}`; }).join("");
     const box = (h, v, cls = "") => `<div class="${cls}"><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
@@ -345,6 +373,7 @@ export class Player {
       try { await work(await python(t => (msg.textContent = t)), was); } catch (e) { msg.textContent = e.message; } finally { io.classList.remove("busy"); }
     };
     const test = () => wait("Running.", py => {
+      clean();
       const own = this.cases.filter(c => c.want === undefined);                                              // your own inputs: the solution says what is right
       if (own.length) py.grade(this.item.code, own.map(c => [call(c), null])).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
       this.res = py.grade(ta.value, this.cases.map(c => [call(c), c.want ?? null]), this.item.same).map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
@@ -353,6 +382,7 @@ export class Player {
       if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code: ta.value });
     });
     const see = () => wait("Running.", (py, was) => {
+      clean();
       const run = call(this.cases[this.sel]), r = py.trace(ta.value, run);
       if (!r.frames.length) { msg.textContent = !r.error || /expected an indented block after function/.test(r.error) ? "Nothing to watch yet. Write at least one line inside the function." : r.error.replace(/<\w+>, /, ""); return; }
       this.tab = was; this.watch(ta.value, null, r.frames, run, r.result, { mine: ta.value, error: r.error });
