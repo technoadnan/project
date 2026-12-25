@@ -1,5 +1,5 @@
 (function () {
-  const { load, escapeHtml, inlineMd, ratingClass, highlightPython, themeToggleHtml, applyTheme, ICONS, today } = window.BugBash;
+  const { load, escapeHtml, inlineMd, ratingClass, highlightPython, themeToggleHtml, applyTheme, ICONS } = window.BugBash;
   const exercises = window.BUG_BASH_EXERCISES;
   const projects = window.BUGBASH_PROJECTS || [];
   const patterns = window.BUGBASH_PATTERNS || [];
@@ -62,18 +62,9 @@
 
   /* ----------------------------------------------------------- sidebar */
   function renderSidebar() {
-    const now = new Date();
-    const date = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-    const hour = now.getHours();
-    const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
     const count = (k) => [...projects, ...exercises].filter((e) => e.difficulty === k).length;
     document.getElementById("sidebar").innerHTML = `
-      <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
-      <div class="card welcome">
-        <div class="welcome-top"><span class="avatar">🐞</span>${themeToggleHtml()}</div>
-        <small>${escapeHtml(date)}</small>
-        <h2>${greet}.<br>Ready to squash some bugs?</h2>
-      </div>
+      <div class="side-top"><a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>${themeToggleHtml()}</div>
       <nav class="card nav" aria-label="Contents">
         <a href="#projects">${ICONS.folder}Projects<span class="count">${projects.length}</span></a>
         <a href="#exercises">${ICONS.bug}Exercises<span class="count">${exercises.length}</span></a>

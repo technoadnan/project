@@ -57,8 +57,8 @@ function renderSidebar(current) {
   };
   const list = $("pt-nav"), scroll = list ? list.scrollTop : 0;
   $("sidebar").innerHTML = `
-    <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
-    <div class="pt-side"><a class="btn small" href="index.html">${ICONS.back}Projects and exercises</a>${themeToggleHtml()}</div>
+    <div class="side-top"><a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>${themeToggleHtml()}</div>
+    <a class="btn small pt-back" href="index.html">${ICONS.back}Projects and exercises</a>
     <nav class="card nav pt-nav" id="pt-nav" aria-label="Bug patterns">
       <a href="#"${current ? "" : ' class="on" aria-current="page"'}>${ICONS.shape}All patterns<span class="count">${order.filter((p) => solvedIn(p) === p.problems).length}/${order.length}</span></a>
       ${groups.map((g) => `<span class="nav-label">${escapeHtml(g.name)}</span>${g.patterns.map(link).join("")}`).join("")}

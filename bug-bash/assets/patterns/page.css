@@ -7,7 +7,7 @@
 :where([data-theme="light"]) .patterns code { background: rgba(15, 20, 40, 0.07); }
 
 /* sidebar */
-.pt-side { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pt-back { align-self: flex-start; }
 .pt-nav { overflow-y: auto; scrollbar-width: thin; min-height: 0; }
 .pt-nav .pt-link { padding: 5px 12px; font-size: 14px; }
 .pt-nav .count.all { color: var(--green); font-weight: 800; }
