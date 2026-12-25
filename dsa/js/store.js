@@ -5,8 +5,12 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; }
 let { local = {}, pending = {} } = read(), cloud = null, col = null, busy = new Set();
 const subs = new Set();
 export const status = { where: "browser" };                       // browser | account
+/** Another tab saved something: take it over, or the next save here would erase it. */
+const merge = d => { if (d) { local = { ...local, ...d }; tell(); } };
+addEventListener("storage", e => { if (e.key === KEY && e.newValue) try { merge(JSON.parse(e.newValue).local); } catch { /* not ours */ } });
+addEventListener("pageshow", e => { if (e.persisted) merge(read().local); });
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ local, pending })); } catch { /* private mode */ } };
-const tell = () => subs.forEach(f => f());
+export const tell = () => subs.forEach(f => f());
 
 export const on = f => (subs.add(f), () => subs.delete(f));
 export const get = id => local[id] || {};
@@ -62,5 +66,8 @@ export async function connect() {
 import { plusDays, day } from "./util.js";
 export const GAPS = [1, 2, 4, 7, 16], NAMES = ["1 day", "3 days", "1 week", "2 weeks", "1 month"];
 export const nextDue = s => { if (!s?.solved) return null; const n = (s.again || []).length; return n >= GAPS.length ? null : plusDays(n ? s.again[n - 1] : s.solved, GAPS[n]); };
+/** The day it was last solved, and taking that back: the last repeat, or the first time. */
+export const last = s => (s.again || []).at(-1) || s.solved;
+export const undo = id => { const a = get(id).again || []; set(id, a.length ? { again: a.slice(0, -1) } : { solved: null, again: [] }); };
 export const plan = s => { const out = []; let d = s.solved; GAPS.forEach((g, i) => { const done = (s.again || [])[i]; d = done || plusDays(d, g); out.push({ name: NAMES[i], date: d, done: !!done }); }); return out; };
 export const due = (t = day()) => Object.entries(local).filter(([, s]) => { const d = nextDue(s); return d && d <= t; }).map(([id]) => id);

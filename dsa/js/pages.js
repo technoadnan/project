@@ -105,19 +105,20 @@ export function map(el) {
     peek.scrollTop = 0; $(".x", peek).onclick = () => open(null);
     g.fit(wide() ? g.near.get(id) : new Set([...g.near.get(id)].filter(x => D.by.get(x).pat === i.pat)), g.inset, true); g.moved = true;
   };
-  const search = q => { $(".chips", el).hidden = !!q.trim(); hits.innerHTML = hitList(q, 4); const ids = $$("[data-id]", hits).map(b => b.dataset.id); g.lit = ids.length ? new Set(ids) : null; g.ask(); };
+  const search = q => { $$(".fams button", el).forEach(x => x.setAttribute("aria-pressed", false)); $(".chips", el).hidden = !!q.trim(); hits.innerHTML = hitList(q, 4); const ids = $$("[data-id]", hits).map(b => b.dataset.id); g.lit = ids.length ? new Set(ids) : null; g.ask(); };
   hunt.oninput = () => { if (!peek.hidden) open(null); search(hunt.value); };
   hunt.onkeydown = e => { if (e.key === "Enter") $("button", hits)?.click(); };
   $(".chips", el).onclick = e => { if (e.target.tagName === "BUTTON") { hunt.value = e.target.textContent; search(hunt.value); } };
   hits.onclick = e => { const b = e.target.closest("[data-id]"); if (b) { path = []; open(b.dataset.id); } };
   trail.onclick = e => { const b = e.target.closest("button"); if (b) open(b.dataset.id || null); };
   $(".zoom", el).onclick = e => { const z = e.target.closest("[data-z]")?.dataset.z; if (z === "0") { g.moved = false; g.fit(); } else if (z) g.zoom(g.w / 2, g.h / 2, z === "+" ? 1.3 : 1 / 1.3); };
-  $(".fams", el).onclick = e => { const b = e.target.closest("button"); if (!b) return; const on = b.getAttribute("aria-pressed") !== "true"; $$(".fams button", el).forEach(x => x.setAttribute("aria-pressed", x === b && on)); g.lit = on ? new Set(g.nodes.filter(n => n.family === b.dataset.f).map(n => n.id)) : null; g.picked = null; g.ask(); };
-  $("#drills", el).onchange = e => { peek.hidden = trail.hidden = true; path = []; start(e.target.checked); };
+  const topic = () => { const f = $(".fams [aria-pressed=true]", el)?.dataset.f; g.lit = f ? new Set(g.nodes.filter(n => n.family === f).map(n => n.id)) : null; g.picked = null; g.ask(); };
+  $(".fams", el).onclick = e => { const b = e.target.closest("button"); if (!b) return; const on = b.getAttribute("aria-pressed") !== "true"; $$(".fams button", el).forEach(x => x.setAttribute("aria-pressed", x === b && on)); topic(); };
+  $("#drills", el).onchange = e => { peek.hidden = trail.hidden = true; path = []; start(e.target.checked); $(".fams [aria-pressed=true]", el) ? topic() : search(hunt.value); };
   start(false);
   const off = store.on(() => { g.nodes.forEach(n => (n.done = !!solved(D.by.get(n.id)))); share(g.nodes); g.ask(); });
   document.fonts?.ready.then(() => g.ask());
-  return () => { off(); g.destroy(); };
+  return { off: () => { off(); g.destroy(); }, key: e => { if (e.key === "Escape" && !peek.hidden) { open(null); return true; } } };
 }
 
 /* ---------- patterns ---------- */
@@ -158,9 +159,9 @@ const pager = (a, b) => `<nav class="pager" aria-label="Previous and next">${[[a
 /** In the order of the list on the left. From a pattern to the next pattern; from a problem to the next problem. */
 const beside = i => { const O = Object.keys(FAMILY).flatMap(f => D.patterns().filter(p => p.family === f)), L = i.kind === "pattern" ? O : O.flatMap(p => [p, ...D.of(p.id, "problem"), ...D.of(p.id, "drill")]), k = L.indexOf(i); return pager(L[k - 1] || ["#patterns", "All patterns"], L[k + 1] || ["#spot", "Spot it"]); };
 const crumbs = i => { const p = D.by.get(i.pat); return `<p class="crumbs"><a href="#patterns">${fam(i).name}</a>${svg("next", 14)}${i === p ? esc(p.name) : A(p) + svg("next", 14) + (i.kind === "drill" ? "Original problem" : esc(i.name))}</p>`; };
-async function player(slot, item, opt) {
-  try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); return new Player(slot, item, run, { ask: task(item), ...opt }); } }
-  catch { slot.innerHTML = `<p class="oops">The recorded run didn't load. <button class="btn small">Try again</button></p>`; $("button", slot).onclick = () => { slot.innerHTML = ""; player(slot, item, opt); }; }
+async function player(slot, item, opt, got) {
+  try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); got(new Player(slot, item, run, { ask: task(item), ...opt })); } }
+  catch { slot.innerHTML = `<p class="oops">The recorded run didn't load. <button class="btn small">Try again</button></p>`; $("button", slot).onclick = () => { slot.innerHTML = ""; player(slot, item, opt, got); }; }
 }
 /** Memory over time: it fades, every repeat lifts it, and it fades slower each time. */
 function curve(s) {
@@ -169,17 +170,17 @@ function curve(s) {
   return `<svg class="curve" viewBox="0 0 352 ${s ? 124 : 108}" role="img" aria-label="Repeat after 1 day, 3 days, 1 week, 2 weeks and 1 month"><path class="axis" d="M8,6V78H346"/>${done < 5 ? `<path class="later" d="${path(done, 5)}"/>` : ""}${done ? `<path class="past" d="${path(0, done)}"/>` : ""}${P.map((d, k) => `<g class="${k < done ? "done" : k === done && s ? (late ? "late" : "next") : ""}" transform="translate(${x(k + 1)},78)"><circle r="9"/>${k < done ? `<path d="M-4,.5L-1,3.5L4,-3"/>` : ""}<text y="25">${d.name}</text>${d.date ? `<text class="date" y="41">${nice(d.date)}</text>` : ""}</g>`).join("")}</svg>`;
 }
 const solveBox = i => { const s = store.get(i.id); if (!s.solved) return `<button class="btn main" data-solve>${svg("check", 18)} Mark as solved</button>`;
-  return `<div class="plan"><p>Solved ${nice(s.solved)} <button class="link" data-unsolve>Undo</button></p>${curve(s)}${store.nextDue(s) ? `<button class="btn${store.nextDue(s) <= day() ? " main" : ""} wide" data-again>Solved it again today</button>` : `<p>All five repeats done.</p>`}</div>`; };
+  return `<div class="plan"><p>${s.again?.length ? "Repeated" : "Solved"} ${nice(store.last(s))} <button class="link" data-unsolve>Undo</button></p>${curve(s)}${store.nextDue(s) ? store.last(s) >= day() ? "" : `<button class="btn${store.nextDue(s) <= day() ? " main" : ""} wide" data-again>Solved it again today</button>` : `<p>All five repeats done.</p>`}</div>`; };
 function wireSolve(el, i) {
   const slot = $(".solve", el), draw = () => { slot.innerHTML = solveBox(i); slot.classList.toggle("has", !!store.get(i.id).solved); }; draw();
   slot.onclick = e => { const b = e.target.closest("button"); if (!b) return; const s = store.get(i.id);
     if ("solve" in b.dataset) store.set(i.id, { solved: day(), again: [] });
-    if ("unsolve" in b.dataset) store.set(i.id, { solved: null, again: [] });
+    if ("unsolve" in b.dataset) store.undo(i.id);
     if ("again" in b.dataset) store.set(i.id, { again: [...(s.again || []), day()] }); };
   return store.on(draw);
 }
 const noteBox = i => `<section class="card tint note"><h2><label for="note-${i.id}">My notes</label></h2><textarea id="note-${i.id}" placeholder="The bug or wrong turn."></textarea></section>`;
-function wireNote(el, i) { const t = $("#note-" + i.id, el); t.value = store.get(i.id).note || ""; t.oninput = () => store.set(i.id, { note: t.value }, true); return store.on(() => { if (document.activeElement !== t) t.value = store.get(i.id).note || ""; }); }
+function wireNote(el, i) { const t = $("#note-" + i.id, el); t.value = store.get(i.id).note || ""; t.oninput = () => store.set(i.id, { note: t.value }, true); return store.on(() => { const v = store.get(i.id).note || ""; if (document.activeElement !== t && t.value !== v) t.value = v; }); }
 const row = (i, text) => `<li><a href="${D.href(i)}"><span class="tick${solved(i) ? " on" : ""}">${solved(i) ? svg("check", 14) : ""}</span><b>${esc(i.name)}</b><span class="what">${text}</span>${svg("next", 16)}</a></li>`;
 /** A tip as headline and explanation. "Lead: rest" splits at the colon, everything else after its first sentence. Two leads in one tip ("First yes: … Last yes: …") become two. */
 function tip(t) {
@@ -211,7 +212,7 @@ function templates(box, i, part) {
   };
   box.onclick = e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t) { at = +b.dataset.t; if (innerWidth < 900) $(".tpl", box).scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); } else full = !!b.dataset.full; draw(); };
   $(".pick", box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); at = (at + d + i.tpl.length) % i.tpl.length; draw(); $$("[data-t]", box)[at].focus(); };
-  draw();
+  draw(); return id => { at = Math.max(0, i.tpl.findIndex(t => t.id === id)); draw(); };
 }
 
 /* ---------- the flowchart of a pattern, and the way of one problem through it ---------- */
@@ -231,14 +232,14 @@ export function pattern(el, i, part) {
     <h2 class="sec">Problems</h2><p class="lead">Which template, and what changes.</p><ul class="rows small">${P.map(p => row(p, `<span class="tpl-tags">${p.fits.map(f => `<em>${esc(tplName(p, f).name)}</em>`).join("")}</span><span>${rich(p.diff)}</span>`)).join("")}</ul>
     <h2 class="sec">Original problems</h2><p class="lead">Told as stories, not on LeetCode.</p><ul class="rows small">${R.map(p => row(p, `<span class="one">${esc(p.story.replace(/`/g, ""))}</span>`)).join("")}</ul>
     ${beside(i)}`)];
-  templates($(".tpls", el), i, part); if (part) requestAnimationFrame(() => $("#templates", el)?.scrollIntoView());
+  const pick = templates($(".tpls", el), i, part), down = () => $("#templates", el)?.scrollIntoView(); if (part) requestAnimationFrame(down);
   const near = new Set([i.id]); D.items.forEach(o => { if (o.kind !== "pattern") return; const ns = (o.not || []).map(s => D.ref(s).item?.id); if (o.id === i.id) ns.forEach(n => n && near.add(n)); else if (ns.includes(i.id)) near.add(o.id); });
   D.items.forEach(o => { if (o.pat !== i.id) links(o).forEach(l => { if (l.item.id === i.id || l.item.pat === i.id) near.add(o.pat); }); else links(o).forEach(l => near.add(l.item.pat)); });
   const nodes = [...near].map(id => D.by.get(id)).filter(Boolean).map(p => ({ id: p.id, name: p.name, kind: "pattern", pat: p.id, family: p.family }));
   const go = id => { if (id && id !== i.id) location.hash = D.href(D.by.get(id)); };
   const g = new Graph($(".local canvas", el), nodes, nodes.filter(n => n.id !== i.id).map(n => ({ s: i.id, t: n.id, kind: "not" })), { mini: true, focus: i.id, onPick: go });
-  let pl; player($(".slot", el), i).then(p => (pl = p));
-  return { off: () => { offs.forEach(f => f()); g.destroy(); pl?.destroy(); }, key: e => pl?.press(e) };
+  let pl; player($(".slot", el), i, {}, p => (pl = p));
+  return { off: () => { offs.forEach(f => f()); g.destroy(); pl?.destroy(); }, key: e => pl?.press(e), open: id => { pick(id); down(); } };
 }
 
 /* ---------- one problem ---------- */
@@ -264,7 +265,7 @@ export function problem(el, i) {
     <div class="two"><section class="card tint stuck"><h2>Where people get stuck</h2><ul>${(i.stuck || []).map(s => `<li>${rich(s)}</li>`).join("")}</ul></section>${noteBox(i)}
       <section class="card tint diff"><h2>Compared with the template</h2><p>${rich(i.diff)}</p><p class="from">Template: ${i.fits.map(f => `<a href="${D.href(D.by.get(i.pat))}:${f}">${esc(tplName(i, f).name)}</a>`).join(" + ")}</p></section>${connected(i)}</div>
     ${beside(i)}`)];
-  offs.push(wireSolve(el, i), wireNote(el, i)); let pl; player($(".slot", el), i, { veil: true }).then(x => (pl = x));
+  offs.push(wireSolve(el, i), wireNote(el, i)); let pl; player($(".slot", el), i, { veil: true }, p => (pl = p));
   wireHint(el);
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => pl?.press(e) };
 }
@@ -297,7 +298,7 @@ export function drill(el, i) {
   const rest = () => {
     a.innerHTML = `<div class="two"><section class="card"><h2>What the story tells you</h2>${tells(i)}</section>${hint(i)}</div>
       <div class="slot"></div><div class="two">${noteBox(i)}${connected(i)}</div>${beside(i)}`;
-    offs.push(wireNote(el, i)); wireHint(el); player($(".slot", el), i, { mode: "write", veil: true }).then(p => (pl = p));
+    offs.push(wireNote(el, i)); wireHint(el); player($(".slot", el), i, { mode: "write", veil: true }, p => (pl = p));
   };
   if (known) { w.remove(); rest(); } else keys = guess(w, i, () => { $(".crumbs", el).outerHTML = crumbs(i); frame.tell(); rest(); });
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => keys(e) || pl?.press(e) };
@@ -328,13 +329,13 @@ export function spot(el) {
 
 /* ---------- review ---------- */
 export function review(el) {
-  let month = day().slice(0, 7);
+  let month = day().slice(0, 7), hit = 0;
   const draw = () => {
     const t = day(), S = Object.entries(store.all()).filter(([id, s]) => s.solved && D.by.has(id)), late = store.due(t).filter(id => D.by.has(id)), soon = S.map(([id, s]) => [id, store.nextDue(s)]).filter(([, d]) => d && d > t).sort((a, b) => (a[1] < b[1] ? -1 : 1)).slice(0, 8), kept = S.filter(([, s]) => (s.again || []).length >= 5).length;
     const marks = {}, put = (d, k) => (marks[d] ||= []).push(k); S.forEach(([, s]) => { put(s.solved, "new"); (s.again || []).forEach(d => put(d, "rep")); const n = store.nextDue(s); if (n) put(n < t ? t : n, "due"); });
     const [y, m] = month.split("-").map(Number), first = new Date(y, m - 1, 1), pad = (first.getDay() + 6) % 7, len = new Date(y, m, 0).getDate(), say = { new: "solved", rep: "repeated", due: "due" };
     const cells = [...Array(pad).fill("<div></div>"), ...Array.from({ length: len }, (_, k) => { const d = `${month}-${String(k + 1).padStart(2, "0")}`, x = marks[d] || []; return `<div${d === t ? ` class="today"` : ""}><span>${x.slice(0, 4).map(c => `<i class="${c}"></i>`).join("")}${x.length > 4 ? `<em>${x.length}</em>` : ""}</span><b${x.length ? ` aria-label="${k + 1}: ${["new", "rep", "due"].filter(c => x.includes(c)).map(c => x.filter(z => z === c).length + " " + say[c]).join(", ")}"` : ""}>${k + 1}</b></div>`; })];
-    const line = (id, d) => { const i = D.by.get(id), n = (store.get(id).again || []).length; return `<li>${dot(i)}${A(i)}<span>${d <= t ? (daysBetween(d, t) ? `${daysBetween(d, t)} ${daysBetween(d, t) === 1 ? "day" : "days"} late` : "today") : nice(d)}, repeat ${n + 1}/5</span>${d <= t ? `<button class="btn small" data-id="${esc(id)}">Solved it again</button>` : ""}</li>`; }, nx = nextUp();
+    const line = (id, d) => { const i = D.by.get(id), n = (store.get(id).again || []).length; return `<li>${dot(i)}${A(i)}<span>${d <= t ? (daysBetween(d, t) ? `${daysBetween(d, t)} ${daysBetween(d, t) === 1 ? "day" : "days"} late` : "today") : nice(d)}, repeat ${n + 1}/5</span>${d <= t ? `<button class="btn small" data-id="${esc(id)}">Solved it again</button>` : store.get(id).again?.at(-1) === t ? `<button class="link" data-back="${esc(id)}">Undo</button>` : ""}</li>`; }, nx = nextUp();
     el.innerHTML = `<section class="wrap"><header class="head"><h1>${late.length ? `${late.length} to solve again today` : S.length ? "Nothing due today" : "Review"}</h1><p>${S.length ? "Solve it from an empty editor. If it goes wrong, look at the catch, not at the code." : "Mark a problem as solved and it comes back five times."}</p></header>
       <div class="rev"><div>${late.length ? `<ul class="conn big">${late.map(id => line(id, store.nextDue(store.get(id)))).join("")}</ul>` : nx ? `<a class="box lime" href="${D.href(nx)}"><h2>${S.length ? "A good day for a new one" : "Start here"}</h2><p class="next">${esc(nx.name)}</p><p>${esc(D.by.get(nx.pat).name)}</p><span class="go">${svg("out", 18)}</span></a>` : ""}
         ${soon.length ? `<section><h2 class="sec">Coming up</h2><ul class="conn big">${soon.map(([id, d]) => line(id, d)).join("")}</ul></section>` : ""}
@@ -343,8 +344,9 @@ export function review(el) {
         <div class="page"><div class="cal-h"><button class="ib" data-m="-1" aria-label="Previous month">${svg("prev")}</button><b>${first.toLocaleDateString("en", { month: "long", year: "numeric" })}</b><button class="ib" data-m="1" aria-label="Next month">${svg("next")}</button></div>
         <p class="key"><span><i class="new"></i>solved</span><span><i class="rep"></i>repeated</span><span><i class="due"></i>due</span></p><div class="cal-g">${["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map(d => `<span>${d}</span>`).join("")}${cells.join("")}</div></div></div></div>
       <p class="where">${store.status.where === "account" ? "Saved privately to your account." : "Saved in this browser."}</p></section>`;
-    $$("[data-m]", el).forEach(b => (b.onclick = () => { month = day(new Date(y, m - 1 + +b.dataset.m, 1)).slice(0, 7); draw(); }));
-    $$("[data-id]", el).forEach(b => (b.onclick = () => { const s = store.get(b.dataset.id); store.set(b.dataset.id, { again: [...(s.again || []), day()] }); }));
+    $$("[data-m]", el).forEach(b => (b.onclick = () => { month = day(new Date(y, m - 1 + +b.dataset.m, 1)).slice(0, 7); draw(); $(`[data-m="${b.dataset.m}"]`, el).focus({ preventScroll: true }); }));
+    $$("[data-id]", el).forEach(b => (b.onclick = () => { if (Date.now() - hit < 500) return; hit = Date.now(); const s = store.get(b.dataset.id); store.set(b.dataset.id, { again: [...(s.again || []), day()] }); }));
+    $$("[data-back]", el).forEach(b => (b.onclick = () => store.undo(b.dataset.back)));
   };
   draw(); return store.on(draw);
 }

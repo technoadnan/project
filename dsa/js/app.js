@@ -1,4 +1,4 @@
-import { $, $$, esc, svg } from "./util.js";
+import { $, $$, esc, svg, day } from "./util.js";
 import * as D from "./data.js";
 import * as store from "./store.js";
 import * as P from "./pages.js";
@@ -6,15 +6,34 @@ import { FAMILY } from "./graph.js";
 import { flip, mode, onTheme } from "./theme.js";
 
 const main = $("main"); let view = null, going = "";
+/* Back and forward return to the place where you were on that page. Each entry of the history gets a name; the place is kept under it. */
+const spots = new Map(); let here = 0, stay = null; try { history.scrollRestoration = "manual"; } catch { /* the browser's own way */ }
+function place() {
+  if (here) spots.set(here, scrollY); let was; try { was = history.state?.spot; } catch { /* not allowed here */ }
+  here = was || Math.random(); if (!was) try { history.replaceState({ ...history.state, spot: here }, ""); } catch { /* then every page starts at its top */ }
+  return was ? spots.get(was) || 0 : 0;
+}
+function settle(y) {                                                                                        // the player comes in a moment later and moves things
+  const t0 = performance.now(), me = (stay = {}), go = () => { if (stay !== me) return; scrollTo({ top: y, behavior: "instant" }); const t = performance.now() - t0; if (t < 250 || (t < 1500 && Math.abs(scrollY - y) > 2)) requestAnimationFrame(go); };
+  go();
+}
+["wheel", "touchstart", "pointerdown", "keydown"].forEach(t => addEventListener(t, () => (stay = null), { passive: true, capture: true }));
+const hash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)) || "home", [id, part] = h.slice(2).split(":"), item = /^[pqd]-/.test(h) ? D.by.get(id) : null;
-  if (h === going) return; going = h;
+  const h = hash() || "home", [id, part] = h.slice(2).split(":"), item = /^[pqd]-/.test(h) ? D.by.get(id) : null;
+  if (h === going) return; going = h; const y = place(); stay = null;
   typeof view === "function" ? view() : view?.off?.(); view = null; main.innerHTML = "";
   const page = item ? item.kind : { map: "map", patterns: "patterns", spot: "spot", review: "review" }[h] || "home";
   document.title = `${item ? item.name : { map: "Map", patterns: "Patterns", spot: "Spot it", review: "Review" }[page] || "DSA"} · Pattern map`; document.body.dataset.page = page; view = P[page](main, item, part) || null;
   $$("[data-nav]").forEach(a => (a.dataset.nav === ({ pattern: "patterns", problem: "patterns", drill: "patterns" }[page] || page) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  if (!part) scrollTo(0, 0); if (page !== "map" && page !== "home") main.focus({ preventScroll: true });
+  if (y) settle(y); else if (!part) scrollTo({ top: 0, behavior: "instant" }); if (page !== "map" && page !== "home") main.focus({ preventScroll: true });
 }
+
+/** A link to the page you are on changes nothing in the address: it goes to the top, or to its template. */
+addEventListener("click", e => {
+  const a = e.target.closest?.('a[href^="#"]'); if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || decodeURIComponent(a.getAttribute("href").slice(1)) !== going) return;
+  const part = going.split(":")[1]; e.preventDefault(); part && view?.open ? view.open(part) : scrollTo({ top: 0 });
+});
 
 /* ---------- light and dark ---------- */
 const face = () => { const t = `Switch to ${mode() === "dark" ? "light" : "dark"} mode`; $("#mode").setAttribute("aria-label", t); $("#mode").title = t; };
@@ -54,5 +73,6 @@ async function start(kept) {
   try { await D.load(); } catch { main.innerHTML = `<section class="wrap"><p class="oops">The notes didn't load. <button class="btn">Try again</button></p></section>`; $("button", main).onclick = () => start(kept); return; }
   addEventListener("hashchange", route); route(); store.connect();
 }
+let today = day(); document.addEventListener("visibilitychange", () => { if (!document.hidden && today !== day()) { today = day(); store.tell(); } });          // left open over night
 window.claude?.hot?.snapshot?.(() => store.dump());
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data);

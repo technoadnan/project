@@ -1,7 +1,7 @@
 /* Python in the browser (Pyodide). Needed only for your own code or your own input, but fetched quietly ahead of time. */
 const CDN = "https://cdn.jsdelivr.net/", HOMES = [CDN + "pyodide/v0.28.3/full/", CDN + "npm/pyodide@0.28.3/", new URL("py/", document.baseURI).href];
 const FILES = ["pyodide.asm.wasm", "python_stdlib.zip", "pyodide.asm.js", "pyodide-lock.json"], SIZE = 12245598;   // all of them, unpacked
-const QUIET = 15000, START = 25000;                                                                          // no byte for this long, or no start: give up on that home
+const QUIET = 15000, START = 25000, WORK = 20000;                                                                          // no byte for this long, or no start: give up on that home
 let ready = null, now = "", timer = 0; const ears = new Set();
 const tell = t => { now = t; ears.forEach(say => say(t)); };
 
@@ -24,7 +24,9 @@ async function inWorker(args) {
   w.onmessage = ({ data: [id, r, bad] }) => { const [ok, no] = open.get(id); open.delete(id); bad ? no(new Error(bad)) : ok(r); };
   w.onerror = e => { e.preventDefault(); open.forEach(([, no]) => no(new Error("Python stopped. Reload the page."))); open.clear(); };
   const ask = (fn, a) => new Promise((ok, no) => { open.set(++n, [ok, no]); w.postMessage([n, fn, a]); });
-  try { await late(START, ask("open", args)); return ask; } catch (e) { w.terminate(); throw e; }
+  try { await late(START, ask("open", args)); } catch (e) { w.terminate(); throw e; }
+  /* Endless loops are counted and stopped in Python. One line that works forever can't be: then this Python goes, and the next run gets a new one. */
+  return (fn, a) => late(WORK, ask(fn, a)).catch(e => { if (e.message !== "late") throw e; w.terminate(); ready = null; now = ""; throw new Error(`Stopped after ${WORK / 1000} seconds. One line does far too much work.`); });
 }
 async function start(home, tracer) {
   if (away) try { return await inWorker([home, tracer]); } catch { away = false; }                           // not allowed here: start it in the page

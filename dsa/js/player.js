@@ -3,9 +3,10 @@
 import { $, $$, esc, rich, svg, show, bare, shuffle } from "./util.js";
 import { parseViz, stage, paint, calc, callTree, splitArgs } from "./views.js";
 import { python, warm } from "./python.js";
+import { editor } from "./edit.js";
 import * as store from "./store.js";
 
-const WORD = /("[^"]*"|'[^']*')|(#.*$)|\b(def|return|if|elif|else|while|for|in|not|and|or|is|break|continue|lambda|nonlocal|import|from|del|None|True|False|try|except|class|pass)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
+const WORD = /("[^"]*"|'[^']*')|(#.*$)|\b(def|return|if|elif|else|while|for|in|not|and|or|is|break|continue|lambda|nonlocal|import|from|del|None|True|False|try|except|finally|raise|with|as|yield|global|assert|class|pass)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
 export const paintCode = s => esc(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(WORD, (m, str, com, kw, num, fn) =>
   str ? `<i class="s">${str}</i>` : com ? `<i class="c">${com}</i>` : kw ? `<i class="k">${kw}</i>` : num ? `<i class="n">${num}</i>` : `<i class="f">${fn}</i>`);
 const quotes = s => s.replace(/'([^'"\\]*)'/g, '"$1"');
@@ -51,7 +52,7 @@ export class Player {
     this.ro = new ResizeObserver(() => { const w = this.scene?.clientWidth; if (w && Math.abs(w - this.cw) > 8 && this.frames) { this.build(); this.draw(); this.hold(); } });
     this.setMode(mode);
   }
-  destroy() { clearInterval(this.timer); this.ro.disconnect(); this.whole(false); }
+  destroy() { this.leave?.(); clearInterval(this.timer); this.ro.disconnect(); this.whole(false); }
 
   /** Focus mode, the green light: the player fills the window and the question stands on the left of every tab. Green again or Esc goes back. */
   whole(on) {
@@ -70,7 +71,7 @@ export class Player {
 
   setMode(m) {
     if (m === this.mode && !(m === "write" && this.mine)) return;                                       // watching your own code, Write leads back to it
-    this.stop(); this.mode = m; this.root.dataset.mode = m;
+    this.leave?.(); this.stop(); this.mode = m; this.root.dataset.mode = m;
     $$(".seg [data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
     this.turn = null;
     if (m === "watch") this.own ? this.watch(...this.own) : this.example(this.shown || 0);
@@ -248,12 +249,12 @@ export class Player {
   rebuild() {
     $(".acts", this.root).innerHTML = ""; this.frames = null; this.ro.disconnect();
     const L = this.lines.map((raw, n) => ({ raw, n, ind: indent(raw), text: raw.trim(), step: this.item.at[n] })).filter(l => l.text);
-    let k = L.findIndex(l => l.text.startsWith("def ")) + 1; const slips = [];
+    let k = this.re?.k || L.findIndex(l => l.text.startsWith("def ")) + 1; const slips = this.re?.slips || [];
     const body = $(".p-body", this.root); body.onclick = null;
     const loop = t => /^(while|for)\b/.test(t), head = t => /:\s*$/.test(t);
     const parent = (i, ind) => { for (let j = i - 1; j >= 0; j--) if (L[j].ind < ind) return L[j]; return null; };
     const turn = () => {
-      if (k >= L.length) return done();
+      if (k >= L.length) return done(); this.re = { k, slips };
       const cur = L[k], prev = L[k - 1], base = cur.ind ? 4 : 0, opts = [{ ...cur, ok: 1 }], glue = /^(else|elif)\b/.test(cur.text) || cur.text.startsWith("def ");
       if (!head(prev.text) && !glue) for (const d of [cur.ind - 4, cur.ind + 4, cur.ind + 8]) if (d >= base && d <= prev.ind && opts.length < 3) opts.push({ ...cur, ind: d, why: "ind" });
       for (let j = k + 1; j < L.length && opts.length < 4; j++) {
@@ -280,7 +281,7 @@ export class Player {
       $(".opts", body).scrollIntoView({ block: "nearest" });
     };
     const done = () => {
-      this.key = null; const bad = new Set(slips), n = slips.length, was = store.get(this.item.id).slips;
+      this.key = this.re = null; const bad = new Set(slips), n = slips.length, was = store.get(this.item.id).slips;
       store.set(this.item.id, { slips: was === undefined ? n : Math.min(was, n) });
       body.innerHTML = `<div class="re"><div class="pane"><ol class="code">${codeHTML(this.lines)}</ol></div><aside><p class="ask">${n ? `Rebuilt with ${n} ${n === 1 ? "slip" : "slips"}. The marked lines are the ones to look at again.` : "Rebuilt without a slip."}</p><p class="row"><button class="btn" data-again>Again</button><button class="btn main" data-mode="write">Write it yourself</button></p></aside></div>`;
       $$(".code li", body).forEach((li, i) => li.classList.toggle("slip", bad.has(i)));
@@ -310,8 +311,8 @@ export class Player {
     add(")" + end); return { glue, names, vals };
   }
   /** The whole input pasted into one box, as LeetCode shows it (s = "abc", t = "b") or as a call: one value for each box, or nothing. */
-  spread(text) {
-    const { names, vals } = this.args, f = this.item.run.split("(")[0]; text = text.trim(); let P = [];
+  spread(text, { names, vals } = this.args) {
+    const f = this.item.run.split("(")[0]; text = text.trim(); let P = [];
     if (text.startsWith(f + "(")) { if (text.endsWith(")")) P = this.cut(text).vals; }
     else if (vals.length > 1) P = splitArgs(text.replace(/\s*\n\s*/g, ", ")).map(x => x.trim()).filter(Boolean);
     const whole = P.every(p => /^[A-Za-z_]\w*\s*=(?!=)/.test(p) || /^(["'\u201c\u2018[({]|-?\d|None$|True$|False$)/.test(p));
@@ -323,16 +324,16 @@ export class Player {
     body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div></div></div>
       <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
         <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><div class="sum"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div></div><div class="fields"></div></div></div></section></div>`;
-    $(".acts", this.root).innerHTML = `<button class="btn small main" data-run title="Cmd or Ctrl + Enter">Run tests</button><button class="btn small" data-see></button><button class="btn small quiet" data-reset title="Start over" aria-label="Start over">${svg("back", 18)}</button>`;
+    $(".acts", this.root).innerHTML = `<button class="btn small main" data-run title="Cmd or Ctrl + Enter">Run tests</button><button class="btn small" data-see></button><button class="btn small quiet hist" data-undo aria-label="Undo">${svg("undo", 18)}</button><button class="btn small quiet hist" data-redo aria-label="Redo">${svg("redo", 18)}</button><button class="btn small quiet" data-reset title="Start over" aria-label="Start over">${svg("back", 18)}</button>`;
     const ta = $("textarea", body), msg = $(".msg", body), io = $(".io", body);
     ta.value = saved || this.starter();
     /* The panel under the code. Testcase: the inputs, yours to change. Test Result: what your code gave for each. */
-    const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), like = this.cut(this.item.run), clean = () => this.cases.forEach(c => (c.vals = c.vals.map((v, k) => tidy(v, c.names[k], like.vals[like.names.indexOf(c.names[k])])))), look = v => quotes(show(v));
+    const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), like = this.cut(this.item.run), clean = () => this.cases.forEach(c => (c.vals = c.vals.map(v => this.spread(v, c)).find(Boolean) || c.vals.map((v, k) => tidy(v, c.names[k], like.vals[like.names.indexOf(c.names[k])])))), look = v => quotes(show(v));
     const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = this.more = null; };
     const pick = r => this.cases.map((c, k) => { const ok = r?.[k][0]; return `<button data-case="${k}" aria-pressed="${k === this.sel}">${!r ? "" : `<i class="${ok ? "ok" : "no"}">${svg(ok ? "check" : "close", 11)}</i>`}Case ${k + 1}</button>${!r && c.own ? `<button class="x" data-drop="${k}" aria-label="Remove case ${k + 1}">${svg("close", 13)}</button>` : ""}`; }).join("");
     const wide = n => `style="--w:${Math.max(14, Math.min(60, n + 6))}"`, box = (h, v, cls = "") => `<div class="ln ${cls}" ${wide(h.length + v.length)}><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
     const tab = t => {
-      this.tab = t; const c = this.cases[this.sel], r = this.res, [ok, got, err] = r?.[this.sel] || [], P = $(`[data-pane="${t}"]`, io);
+      this.tab = t; const c = this.cases[this.sel], r = this.res, [ok, got, err, said] = r?.[this.sel] || [], P = $(`[data-pane="${t}"]`, io);
       $$("[data-tab]", io).forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $$("[data-pane]", io).forEach(p => (p.inert = p !== P));
       const eye = $("[data-see]", this.root); eye.textContent = `Watch Case ${this.sel + 1}`; eye.disabled = !!c.big; eye.title = c.big ? "This input is too long to watch." : "";
       if (t === "case") {
@@ -345,7 +346,7 @@ export class Player {
       const typo = msg.textContent === "Syntax Error";                                                 // no case ran: the error is all there is to see
       msg.nextElementSibling.textContent = r && !typo ? `${good + (this.more?.good || 0)} / ${r.length + (this.more?.left || 0)} cases passed${this.more?.found ? `. Case ${r.length} was hidden.` : ""}` : "";
       $(".cases", P).innerHTML = r && !typo ? pick(r) : "";
-      $(".fields", P).innerHTML = !r ? "" : typo ? box("Error", e.replace(/^\w+: (.*?) \((?:<\w+>, )?line (\d+)\)$/s, "Line $2: $1"), "bad") : `<div class="ln given" ${wide(c.vals.join("").length + 8 * c.vals.length)}><h4>Input</h4>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^(never|too slow)/, m => m[0].toUpperCase() + m.slice(1)), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
+      $(".fields", P).innerHTML = !r ? "" : typo ? box("Error", e.replace(/^\w+: (.*?) \((?:<\w+>, )?line (\d+)\)$/s, "Line $2: $1"), "bad") : `<div class="ln given" ${wide(c.vals.join("").length + 8 * c.vals.length)}><h4>Input</h4>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^(never|too slow)/, m => m[0].toUpperCase() + m.slice(1)), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}${said ? box("Stdout", said, "said") : ""}`;
     };
     const near = () => $$(".cases", io).forEach(x => { const on = $("[aria-pressed=true]", x); if (on) x.scrollLeft = on.offsetLeft - 60; });      // on a phone the row of cases scrolls
     if (!this.cases) fresh();
@@ -358,7 +359,9 @@ export class Player {
       if (d.drop) { this.cases.splice(+d.drop, 1); this.sel = Math.min(this.sel, this.cases.length - 1); this.res = null; }
       tab(this.tab); near(); $("add" in d ? ".fields input" : `[data-pane="${this.tab}"] [data-case="${this.sel}"]`, io).focus({ preventScroll: true });
     };
-    io.oninput = e => { const c = this.cases[this.sel]; c.vals[+e.target.dataset.k] = e.target.value; const k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = c.big = false; $("[data-see]", this.root).disabled = false; this.res = null; };
+    const other = () => { const c = this.cases[this.sel], k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = c.big = false; $("[data-see]", this.root).disabled = false; this.res = null; };
+    io.oninput = e => { this.cases[this.sel].vals[+e.target.dataset.k] = e.target.value; other(); };
+    io.onpaste = e => { const c = this.cases[this.sel], all = e.target.matches("input") && this.spread(e.clipboardData.getData("text"), c); if (all) { e.preventDefault(); c.vals = all; $$(".fields input", io).forEach((x, k) => (x.value = all[k])); other(); } };
     io.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); test(); } };
     // The same painted code as in Watch, with an invisible text field exactly on top of it.
     const ink = $(".type .code", body), win = $(".type", body);
@@ -368,24 +371,20 @@ export class Player {
       $$("li", ink).forEach((x, k) => x.classList.toggle("on", k === n));
     };
     const draw = () => { ink.innerHTML = codeHTML(ta.value.split("\n")); mark(); };
-    /** The window keeps its height, so after typing it scrolls to the line you are on. */
-    const follow = () => { const li = $("li.on", ink), y = li.offsetTop, end = y + li.offsetHeight - win.clientHeight; if (y - 14 < win.scrollTop) win.scrollTop = y - 14; else if (end + 14 > win.scrollTop) win.scrollTop = end + 14; };
-    const put = (t, a, b = a) => { ta.setRangeText(t, ta.selectionStart, ta.selectionEnd, "end"); if (a !== undefined) ta.setSelectionRange(a, b); ta.dispatchEvent(new Event("input")); };
-    draw(); let esced = false; ["keyup", "click", "select", "focus"].forEach(t => ta.addEventListener(t, mark));
-    ta.oninput = () => {
-      if (ta.value.includes("\t")) { const s = ta.selectionStart, n = ta.value.slice(0, s).split("\t").length - 1; ta.value = ta.value.replace(/\t/g, "    "); ta.setSelectionRange(s + n * 3, s + n * 3); }          // pasted tabs
-      draw(); follow(); store.set(id, { code: ta.value }, true);
+    /** The window keeps its height and width, so after typing it scrolls to the place you are at. */
+    const pen = document.createElement("canvas").getContext("2d");
+    const follow = () => {
+      const li = $("li.on", ink), y = li.offsetTop, end = y + li.offsetHeight - win.clientHeight; if (y - 14 < win.scrollTop) win.scrollTop = y - 14; else if (end + 14 > win.scrollTop) win.scrollTop = end + 14;
+      const cs = getComputedStyle(ta), c = ta.selectionDirection === "backward" ? ta.selectionStart : ta.selectionEnd, line = ta.value.slice(ta.value.lastIndexOf("\n", c - 1) + 1, c), left = parseFloat(cs.paddingLeft); pen.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const x = left + pen.measureText(line).width; if (x - left - 24 < win.scrollLeft) win.scrollLeft = line.length < 8 ? 0 : x - left - 24; else if (x + 36 > win.scrollLeft + win.clientWidth) win.scrollLeft = x + 36 - win.clientWidth;
     };
-    ta.onkeydown = e => {
-      requestAnimationFrame(() => { mark(); if (/^(Arrow|Page|Home|End)/.test(e.key)) follow(); });
-      const s = ta.selectionStart, v = ta.value, from = v.lastIndexOf("\n", s - 1) + 1, line = v.slice(from, s);
-      if (e.key === "Escape") { esced = true; return; }
-      if (e.key === "Tab" && !esced) { e.preventDefault(); if (e.shiftKey) { if (v.slice(from, from + 4) === "    ") { ta.setSelectionRange(from, from + 4); put("", Math.max(from, s - 4)); } } else put("    "); }
-      else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); test(); }
-      else if (e.key === "Enter") { e.preventDefault(); const d = indent(line) + (/:\s*$/.test(line) ? 4 : 0) - (/^\s*(return|break|continue)\b/.test(line) ? 4 : 0); put("\n" + " ".repeat(Math.max(0, d))); }
-      else if (e.key === "Backspace" && s === ta.selectionEnd && /^( {4})+$/.test(line)) { e.preventDefault(); ta.setSelectionRange(s - 4, s); put(""); }
-      esced = false;
-    };
+    draw(); ["keyup", "click", "select", "focus"].forEach(t => ta.addEventListener(t, mark));
+    const ed = editor(ta, id, { change: v => { draw(); follow(); store.set(id, { code: v }, true); }, mod: key => key === "Enter" && (test(), true) });
+    ta.addEventListener("keydown", e => requestAnimationFrame(() => { mark(); if (/^(Arrow|Page|Home|End)/.test(e.key)) follow(); }));
+    win.scrollTop = ed.back(); mark();
+    const off = store.on(() => { const c = store.get(id).code; if (c !== undefined && c !== ta.value && !ed.touched) ed.take(c); });                  // your code from another device or tab came in after this page
+    this.leave = () => { ed.leave(win.scrollTop); off(); this.leave = null; };
+    ed.hear((u, r) => { $("[data-undo]", this.root).disabled = !u; $("[data-redo]", this.root).disabled = !r; });
     /** Both buttons may have to load Python first; that is told where the result will be. */
     const wait = async (say, work) => {
       if (io.classList.contains("busy")) return; const was = this.tab; tab("result"); io.classList.add("busy"); msg.className = "msg"; msg.textContent = say; msg.nextElementSibling.textContent = "";
@@ -403,7 +402,7 @@ export class Player {
       if (lost >= 0) { const [t, want, big] = rest[lost]; this.cases.push({ ...this.cut(t), want, big, own: true }); this.res.push(deep[lost]); }                                     // it joins your cases, so you can watch it
       const bad = this.res.findIndex(r => !r[0]); if (bad >= 0) this.sel = bad;
       tab("result"); near(); io.scrollIntoView({ block: "nearest" });
-      if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code });
+      if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true });
     });
     const see = () => wait("Running.", async (py, was) => {
       clean();
@@ -412,14 +411,16 @@ export class Player {
       this.tab = was; this.watch(code, null, r.frames, run, r.result, { mine: code, error: r.error });
     });
     $("[data-run]", this.root).onclick = test; $("[data-see]", this.root).onclick = see;
-    $("[data-reset]", this.root).onclick = () => {                                                        // typed in, not set: so undo brings your code back
-      ta.focus({ preventScroll: true }); ta.select(); if (!document.execCommand("insertText", false, this.starter())) { ta.value = this.starter(); ta.dispatchEvent(new Event("input")); }
+    for (const k of ["undo", "redo"]) $(`[data-${k}]`, this.root).onclick = () => { ed[k](); ta.focus({ preventScroll: true }); };
+    $("[data-reset]", this.root).onclick = () => {                                                        // one step, so undo brings your code back
+      ed.set(this.starter()); ta.focus({ preventScroll: true });
       fresh(); tab("case");
     };
   }
 
   /** Keyboard: space, arrows, 1-4. Returns true when used. */
   press(e) {
+    const r = this.root.getBoundingClientRect(); if (r.top > innerHeight - 120 || r.bottom < 120) return false;       // out of sight: Space scrolls as usual
     if (this.key && /^[1-4]$/.test(e.key)) return this.key(e);
     if (!this.frames) return false;
     if (e.key === " ") { this.toggle(); return true; }

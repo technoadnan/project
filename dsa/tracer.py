@@ -1,6 +1,6 @@
 """Runs an algorithm line by line and records what every variable held.
 Used twice: at build time for the recorded animations, and in the browser for code you write."""
-import sys, ast, json, math, heapq, bisect, random, itertools, functools
+import sys, ast, json, math, heapq, bisect, random, itertools, functools, typing, io, contextlib
 from collections import deque, defaultdict, Counter, OrderedDict
 
 FILE = "<algo>"
@@ -44,7 +44,12 @@ def namespace():
               deque=deque, defaultdict=defaultdict, Counter=Counter, OrderedDict=OrderedDict,
               heapq=heapq, bisect=bisect, math=math, itertools=itertools, functools=functools,
               heappush=heapq.heappush, heappop=heapq.heappop, heapify=heapq.heapify,
-              inf=math.inf, List=list, Optional=None)
+              inf=math.inf)
+    # what LeetCode has ready as well, so code from there runs here
+    for m, names in ((typing, "Any Callable DefaultDict Deque Dict FrozenSet Iterable Iterator List Optional Sequence Set Tuple Union"),
+                     (heapq, "heappushpop heapreplace nlargest nsmallest"), (bisect, "bisect_left bisect_right insort"), (math, "ceil floor gcd sqrt"),
+                     (functools, "cache lru_cache reduce cmp_to_key"), (itertools, "accumulate combinations permutations product pairwise")):
+        ns.update({k: getattr(m, k) for k in names.split()})
     ns["__name__"] = "algo"
     return ns
 
@@ -172,6 +177,23 @@ def filled(node, env):
 
 class TooLong(Exception): pass
 
+def line_of(e):
+    """The last line of the written code that the error passed through."""
+    tb, ln = e.__traceback__, None
+    while tb:
+        if tb.tb_frame.f_code.co_filename == FILE: ln = tb.tb_lineno
+        tb = tb.tb_next
+    return " (line %d)" % ln if ln else ""
+
+def capped():
+    """Counts steps and stops an endless loop."""
+    steps = [0]
+    def on(f, what, arg):
+        steps[0] += 1
+        if steps[0] > CAP: raise TooLong("ran too long")
+        return on
+    return on
+
 def trace(code, call, limit=700):
     try: mod = ast.parse(code, FILE)
     except SyntaxError as e: return {"frames": [], "result": None, "error": "%s: %s (line %s)" % (type(e).__name__, e.msg, e.lineno)}
@@ -181,8 +203,11 @@ def trace(code, call, limit=700):
     for n in ast.walk(mod):
         if isinstance(n, (ast.If, ast.While)): info[n.lineno] = ("if", n)
         elif isinstance(n, (ast.Assign, ast.AugAssign, ast.Return, ast.Expr)): info.setdefault(n.lineno, ("do", n))
-    ns = namespace()
-    exec(compile(mod, FILE, "exec"), ns)
+    ns = namespace(); old = sys.gettrace()
+    try: sys.settrace(capped()); exec(compile(mod, FILE, "exec"), ns)
+    except TooLong: return {"frames": [], "result": None, "error": "A loop outside the function never finishes."}
+    except BaseException as e: sys.settrace(old); return {"frames": [], "result": None, "error": "%s: %s%s" % (type(e).__name__, e, line_of(e))}
+    finally: sys.settrace(old)
     reg, ev, stack = Nodes(), [], []
     skip = (type(sys), type(trace), type, type(len))
 
@@ -257,12 +282,7 @@ def trace(code, call, limit=700):
     try: res = eval(args_call, ns)
     except TooLong as e: err = str(e)
     except RecursionError: err = "RecursionError: the calls never reach a base case."
-    except Exception as e:
-        tb, ln = e.__traceback__, None
-        while tb:
-            if tb.tb_frame.f_code.co_filename == FILE: ln = tb.tb_lineno
-            tb = tb.tb_next
-        err = "%s: %s%s" % (type(e).__name__, e, " (line %d)" % ln if ln else "")
+    except BaseException as e: err = "%s: %s%s" % (type(e).__name__, e, line_of(e))
     finally: sys.settrace(old)
 
     frames, prev, pk, pn = [], {}, None, None
@@ -307,22 +327,21 @@ def equal(a, b):
 
 CAP = 400000
 def grade(code, tests, same=None, stop=False):
-    """Run every test without tracing. A step cap stops endless loops and slow code. stop: not further than the first one that is too slow."""
+    """Run every test without tracing. A step cap stops endless loops and slow code. stop: not further than the first one that is too slow.
+    Each answer: right or not, the result, the error, and what was printed if anything was."""
     out = []
     for call, want, *big in tests:
         if stop and out and str(out[-1][2]).startswith(("never", "too slow")): break
-        ns = namespace(); steps = [0]
-        def on(f, what, arg):
-            steps[0] += 1
-            if steps[0] > CAP: raise TooLong("ran too long")
-            return on
+        ns = namespace(); said = io.StringIO()
         try:
-            exec(compile(code, FILE, "exec"), ns)
-            sys.settrace(on)
-            try: got = result(eval(call, ns))
-            finally: sys.settrace(None)
+            prog = compile(code, FILE, "exec")
+            with contextlib.redirect_stdout(said):
+                sys.settrace(capped())
+                try: exec(prog, ns); got = result(eval(call, ns))
+                finally: sys.settrace(None)
             out.append([equal(got, want) or bool(same) and fits(same, got, want, call), got, None])
-        except Exception as e:
+        except BaseException as e:
             sys.settrace(None)
-            out.append([False, None, ("too slow for an input this long. How often does each loop run?" if big else "never finishes. Does something move in every round of the loop?") if isinstance(e, TooLong) else type(e).__name__ + ": " + str(e)])
+            out.append([False, None, ("too slow for an input this long. How often does each loop run?" if big else "never finishes. Does something move in every round of the loop?") if isinstance(e, TooLong) else type(e).__name__ + ": " + str(e) + line_of(e)])
+        if said.tell(): out[-1].append(said.getvalue()[:2000].rstrip("\n"))
     return out
