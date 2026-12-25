@@ -174,6 +174,7 @@ svg.i { width: 16px; height: 16px; flex: 0 0 16px; }
 .demo-side .label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
 .demo-side .pattern { font-size: 22px; font-weight: 750; letter-spacing: -0.01em; }
 .demo-side p { margin: 0; color: var(--text); font-size: 15px; }
+.demo-side p a { color: var(--accent-text); white-space: nowrap; }
 .demo-side .test { font: 12.5px/1.5 var(--mono); color: var(--red); background: var(--red-soft); border-radius: 10px; padding: 8px 10px; white-space: pre-wrap; }
 .demo-steps { display: flex; gap: 6px; margin-top: auto; }
 .demo-steps button { width: 22px; height: 6px; border-radius: 6px; border: 0; background: var(--line-strong); cursor: pointer; padding: 0; }
@@ -208,7 +209,7 @@ svg.i { width: 16px; height: 16px; flex: 0 0 16px; }
 .section-head h2 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
 .section-head span { color: var(--muted); font-size: 14px; }
 .section-note { margin: 6px 6px 16px; max-width: 76ch; color: var(--muted); }
-.kinds { display: flex; gap: 4px; margin-left: auto; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
+.kinds { display: flex; gap: 4px; margin-left: auto; max-width: 100%; overflow-x: auto; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
 .kinds button { border: 0; border-radius: 999px; padding: 4px 13px; background: transparent; color: var(--muted); font-size: 13.5px; cursor: pointer; white-space: nowrap; }
 .kinds button:hover { color: var(--text); }
 .kinds button.on { background: var(--card); color: var(--text); font-weight: 650; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); }
@@ -240,6 +241,13 @@ svg.i { width: 16px; height: 16px; flex: 0 0 16px; }
 .pr-card .going { margin-left: auto; font-size: 12.5px; font-weight: 650; color: var(--accent-text); white-space: nowrap; }
 .pr-card .tag { white-space: normal; }
 .empty-search { color: var(--muted); padding: 20px 6px; }
+.section-head .btn { margin-left: auto; align-self: center; }
+.pattern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 14px; }
+.pattern-group { padding: 16px 12px 12px; border-radius: 18px; }
+.pattern-group h3 { margin: 0 8px 6px; font-size: 16px; }
+.pattern-group a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: 14.5px; }
+.pattern-group a:hover { background: var(--card-2); color: var(--text); }
+.pattern-group a span { color: var(--green); font-weight: 800; }
 
 .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .info-card { padding: 20px 22px; }
@@ -250,7 +258,7 @@ svg.i { width: 16px; height: 16px; flex: 0 0 16px; }
 .footnote { color: var(--faint); font-size: 13px; margin: 0 6px 10px; }
 
 @media (max-width: 1180px) {
-  .hero { grid-template-columns: 1fr; }
+  .hero { grid-template-columns: minmax(0, 1fr); }
   .code-card { transform: none; }
   .bento { grid-template-columns: 1fr 1fr; }
   .bento .tile:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
@@ -267,6 +275,7 @@ svg.i { width: 16px; height: 16px; flex: 0 0 16px; }
   .win-body { grid-template-columns: 1fr; }
   .demo-code { border-right: 0; border-bottom: 1px solid var(--line); }
   .big-num b { font-size: 58px; }
+  .pattern-grid { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
 }
 
 /* ============================================================ workspace */

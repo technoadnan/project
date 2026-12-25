@@ -2,6 +2,8 @@
   const { load, escapeHtml, inlineMd, ratingClass, highlightPython, themeToggleHtml, applyTheme, ICONS, today } = window.BugBash;
   const exercises = window.BUG_BASH_EXERCISES;
   const projects = window.BUGBASH_PROJECTS || [];
+  const patterns = window.BUGBASH_PATTERNS || [];
+  const allPatterns = patterns.flatMap((g) => g.patterns);
   const TIERS = [["easy", "Easy", ICONS.leaf], ["medium", "Medium", ICONS.bolt], ["hard", "Hard", ICONS.flame]];
   const totalBugs = exercises.reduce((n, e) => n + e.bugs.length, 0);
   const CHIPS = ["off-by-one", "boundary", "rounding", "concurrency", "authorization", "SQL", "mutable default", "BFS vs DFS", "midnight wrap"];
@@ -15,15 +17,15 @@
   ];
   /* Generic examples for the hero card. They are not answers to any exercise. */
   const DEMOS = [
-    { file: "recent.py", pattern: "Off-by-one", lines: [4, 5],
+    { file: "recent.py", pattern: "Off-by-one", id: "off-by-one", lines: [4, 5],
       code: 'def last_n(items, n):\n    """Newest n items."""\n    out = []\n    for i in range(len(items) - n,\n                   len(items) - 1):\n        out.append(items[i])\n    return out',
       text: "range() stops before its end value, so the newest item never makes it into the result.",
       test: "assert last_n([1, 2, 3], 2) == [2, 3]\n  left: [2]" },
-    { file: "tags.py", pattern: "Mutable default", lines: [1, 2],
+    { file: "tags.py", pattern: "Mutable default", id: "mutable-default", lines: [1, 2],
       code: 'def add_tag(tag, tags=[]):\n    tags.append(tag)\n    return tags\n\nfirst = add_tag("urgent")\nsecond = add_tag("billing")',
       text: "The default list is built once, when def runs, and every call without tags shares it.",
       test: "assert second == [\"billing\"]\n  left: ['urgent', 'billing']" },
-    { file: "route.py", pattern: "BFS vs DFS", lines: [5],
+    { file: "route.py", pattern: "BFS vs DFS", id: "queue-or-stack", lines: [5],
       code: 'def fewest_steps(g, start, goal):\n    queue = deque([(start, 0)])\n    seen = {start}\n    while queue:\n        node, steps = queue.pop()\n        if node == goal:\n            return steps\n        for nxt in g[node] - seen:\n            seen.add(nxt)\n            queue.append((nxt, steps+1))',
       text: "pop() takes the newest entry, so the search runs depth-first and returns whichever route it finishes first.",
       test: "assert fewest_steps(city, \"A\", \"D\") == 2\n  left: 5" },
@@ -75,11 +77,11 @@
       <nav class="card nav" aria-label="Contents">
         <a href="#projects">${ICONS.folder}Projects<span class="count">${projects.length}</span></a>
         <a href="#exercises">${ICONS.bug}Exercises<span class="count">${exercises.length}</span></a>
+        <a href="patterns.html">${ICONS.shape}Bug patterns<span class="count">${allPatterns.length}</span></a>
         <span class="nav-label">Level</span>
         <a href="#" data-tier="all" class="on">${ICONS.grid}All levels<span class="count">${projects.length + exercises.length}</span></a>
         ${TIERS.map(([k, label, icon]) => `<a href="#" data-tier="${k}">${icon}${label}<span class="count">${count(k)}</span></a>`).join("")}
         <span class="nav-label">Good to know</span>
-        <a href="#patterns">${ICONS.shape}Bug patterns</a>
         <a href="#how">${ICONS.book}How it works</a>
       </nav>
       <div class="tip"><b>${ICONS.spark}Interview tip</b><p id="tip">${TIPS[0]}</p></div>`;
@@ -98,13 +100,13 @@
       <div class="dash-top">
         <span class="chip-btn">${ICONS.calendar}This week</span>
         <span class="spacer"></span>
-        <span class="muted" style="font-size:13.5px">${projects.length} projects · ${exercises.length} exercises · runs in your browser</span>
+        <span class="muted" style="font-size:13.5px">${projects.length} projects · ${exercises.length} exercises · ${allPatterns.length} bug patterns · runs in your browser</span>
       </div>
       <section class="hero">
         <div>
           <h1>Which <em>bug</em><br>is it?</h1>
           <p>Type a bug pattern or a topic from the problem.</p>
-          <label class="search">${ICONS.search}<span class="sr-only">Search projects and exercises</span>
+          <label class="search">${ICONS.search}<span class="sr-only">Search projects, exercises and bug patterns</span>
             <input id="q" type="search" placeholder="off-by-one, rounding, waitlist…" autocomplete="off"></label>
           <div class="chips" id="chips">${CHIPS.map((c) => `<button class="chip" data-chip="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>
         </div>
@@ -113,6 +115,7 @@
       <section class="bento" id="bento"></section>
       <section id="projects"></section>
       <section id="exercises"></section>
+      <section id="patterns"></section>
       <section class="info-grid">
         <div class="card info-card" id="how">
           <h3>How a project works</h3>
@@ -142,15 +145,6 @@
             <li><strong>With AI tools:</strong> what's graded is what you ask for, how you check it, and whether you can explain it.</li>
           </ul>
         </div>
-        <div class="card info-card" id="patterns">
-          <h3>Bug patterns you'll meet</h3>
-          <ul>
-            ${TIERS.map(([k, label]) => {
-              const pats = [...new Set(exercises.filter((e) => e.difficulty === k).flatMap((e) => e.bugs.map((b) => b.pattern)))];
-              return `<li><strong>${label}:</strong> ${pats.map(escapeHtml).join(", ")}.</li>`;
-            }).join("")}
-          </ul>
-        </div>
       </section>
       <p class="footnote">Code runs in your browser with Pyodide (Python compiled to WebAssembly); the first run downloads about 10 MB. Progress is saved in this browser only. Rookie is a program that follows fixed rules: it needs no account, and nothing you write leaves your computer.</p>`;
   }
@@ -168,7 +162,7 @@
         <div class="demo-side fade">
           <span class="label">Pattern</span>
           <span class="pattern">${escapeHtml(d.pattern)}</span>
-          <p>${escapeHtml(d.text)}</p>
+          <p>${escapeHtml(d.text)} <a href="patterns.html#${d.id}">Learn this pattern</a></p>
           <div class="test">${escapeHtml(d.test)}</div>
           <div class="demo-steps">${DEMOS.map((_, i) => `<button class="${i === demoIndex ? "on" : ""}" data-demo="${i}" aria-label="Example ${i + 1}"></button>`).join("")}</div>
         </div>
@@ -232,7 +226,9 @@
 
   /* -------------------------------------------------------------- lists */
   const words = () => query.toLowerCase().split(/[,\s]+/).filter(Boolean);
-  const finds = (e, ...texts) => (tier === "all" || e.difficulty === tier) && words().every((w) => texts.join(" ").toLowerCase().includes(w));
+  const mentions = (...texts) => words().every((w) => texts.join(" ").toLowerCase().includes(w));
+  const finds = (e, ...texts) => (tier === "all" || e.difficulty === tier) && mentions(...texts);
+  const solvedIn = (p) => ((load("pattern:" + p.id, null) || {}).problems || []).filter((q) => q && q.solved).length;
 
   const matches = (e) => finds(e, e.title, e.summary, e.brief, e.difficulty, ...e.bugs.map((b) => b.pattern + " " + b.title));
   const matchesProject = (p) => finds(p, p.title, p.summary, p.kind, p.difficulty, ...p.topics)
@@ -285,6 +281,13 @@
       <div class="section-head"><h2>Exercises</h2><span>${exercises.filter((e) => isDone(e.slug)).length} of ${exercises.length} done${read === null ? "" : ` · ${read}% of questions right first time`}</span></div>
       <p class="section-note">Shorter: one small module, a few bugs, and one failing test for each of them.</p>
       ${drills.length ? `<div class="ex-grid">${drills.map(card).join("")}</div>` : nothing("exercise")}`;
+    const groups = patterns.map((g) => ({ name: g.name, patterns: g.patterns.filter((p) => mentions(p.name, p.idea, g.name, ...p.clues, ...p.tags)) })).filter((g) => g.patterns.length);
+    const solved = allPatterns.reduce((n, p) => n + solvedIn(p), 0), all = allPatterns.reduce((n, p) => n + p.problems, 0);
+    document.getElementById("patterns").innerHTML = `
+      <div class="section-head"><h2>Bug patterns</h2><span>${solved} of ${all} problems solved</span><a class="btn small" href="patterns.html">See all patterns</a></div>
+      <p class="section-note">Most bugs are one of these. For each pattern you see what gives it away, follow one example step by step and solve two short problems. The solutions stay behind a button.</p>
+      ${groups.length ? `<div class="pattern-grid">${groups.map((g) => `<div class="card pattern-group"><h3>${escapeHtml(g.name)}</h3>
+        ${g.patterns.map((p) => `<a href="patterns.html#${p.id}">${escapeHtml(p.name)}${solvedIn(p) === p.problems ? '<span title="Solved">✓</span>' : ""}</a>`).join("")}</div>`).join("")}</div>` : nothing("pattern")}`;
     document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.chip === query));
   }
 
