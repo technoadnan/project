@@ -2,7 +2,7 @@
 
 Everything here runs offline against files in this folder. The site itself is static: these scripts only regenerate files under `assets/`.
 
-The Markdown sources live in `_exercises/` and `_recall/`. The leading underscore keeps GitHub Pages (Jekyll) from treating them as pages: their Python code is full of `{{` and `{%`, which Jekyll reads as template tags, and one bad tag fails the whole site build. Keep any new Markdown source in an underscore folder too.
+The Markdown sources live in `_exercises/` and `_recall/`. The leading underscore keeps GitHub Pages (Jekyll) from treating them as pages: their Python code is full of doubled curly braces (f-strings), which Jekyll reads as template tags, and one bad tag fails the whole site build. For the same reason, never write two opening curly braces, or a curly brace followed by a percent sign, in a Markdown file outside those folders, this README included. Keep any new Markdown source in an underscore folder too.
 
 ## Lessons: search index and lesson questions
 
