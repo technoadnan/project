@@ -159,6 +159,9 @@ def check_spec(p):
         for pt in q["points"]:
             if not re.search(pt["match"], q["model"], re.I | re.S):
                 problems.append(f"the model answer misses its own point {pt['label']!r}")
+    for path, text in p["files"].items():
+        if path.endswith(".md") and ("{{" in text or "{%" in text):
+            problems.append(f"{path}: GitHub Pages takes double braces in Markdown for a template tag, and one bad tag stops the whole site")
     if problems:
         raise BuildError(f"[{p['slug']}] " + "\n  ".join(problems))
 
@@ -474,16 +477,18 @@ def main(argv):
         except Exception as exc:
             return None, f"[{p['slug']}] {type(exc).__name__}: {exc}"
 
+    good = 0
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
         for line, error in pool.map(work, todo):
             if line:
                 print(line)
+                good += 1
             else:
                 errors.append(error)
     write_shared(projects)
     for error in errors:
         print("\nFAILED " + error)
-    print(f"\n{len(todo) - len(errors)} of {len(todo)} projects verified")
+    print(f"\n{good} of {len(wanted or slugs())} projects verified")
     return 1 if errors else 0
 
 
