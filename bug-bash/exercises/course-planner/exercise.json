@@ -1,11 +1,9 @@
 {
   "title": "Course Planner",
-  "tier": "free",
   "difficulty": "medium",
   "minutes": 30,
   "summary": "Planning courses term by term around prerequisites and credit limits.",
   "brief": "A degree planner. `catalog.py` reads the course catalog file and rejects unknown prerequisites and prerequisite cycles. `planner.py` greedily fills each term with every course that is ready, up to a credit limit. `main.py` prints a plan for a sample catalog.",
-  "entry": "planner.py",
   "quiz": [
     {
       "q": "In `check_catalog`, why does `visit` use two states, `active` and `done`, instead of one `seen` set?",
@@ -35,7 +33,7 @@
       "title": "Same-term prerequisites",
       "file": "planner.py",
       "test": "test_prerequisite_must_be_in_an_earlier_term",
-      "description": "The planner puts CS201 in the same term as its prerequisite CS101. `test_prerequisite_must_be_in_an_earlier_term` fails. Find and fix the bug.",
+      "description": "The planner puts CS201 in the same term as its prerequisite CS101.",
       "hints": [
         "Step through the first term. When CS201 is checked, why is CS101 already in `passed`?",
         "Don't add to `passed` inside the course loop. Add the whole term after the loop: `passed.update(term)`."
@@ -57,7 +55,7 @@
       "title": "Credit limit",
       "file": "planner.py",
       "test": "test_term_can_be_filled_to_the_limit",
-      "description": "With a 6-credit limit, two 3-credit courses should fit in one term, but the planner puts only one in. `test_term_can_be_filled_to_the_limit` fails. Find and fix the bug.",
+      "description": "With a limit of 6 credits, two 3-credit courses should fit in one term, but the planner puts only one in.",
       "hints": [
         "The docstring says *at most* `max_credits`. What happens when a course would bring the total to exactly the limit?",
         "Skip a course only when the new total would be *over* the limit: `>`, not `>=`."
@@ -75,7 +73,7 @@
       "title": "Several prerequisites",
       "file": "catalog.py",
       "test": "test_several_prerequisites_from_a_file",
-      "description": "A course with two prerequisites in the catalog file is reported as needing an unknown course. `test_several_prerequisites_from_a_file` fails. Find and fix the bug.",
+      "description": "A course with two prerequisites in the catalog file is reported as needing an unknown course.",
       "hints": [
         "Look closely at the error message. Is there something unusual about the course name it can't find?",
         "`\"CS101, MATH101\".split(\",\")` keeps the space before MATH101. Strip each part."

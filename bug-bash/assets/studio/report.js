@@ -1,4 +1,5 @@
 /* Shows the report saved by the workspace. */
+import { fromAddress, address, home } from "./kinds.js";
 import { fromBase64, loadReport, loadHistory } from "./session.js";
 import { diffHtml, toolHtml, SPARK } from "./chat.js";
 import { NAME } from "./agent.js";
@@ -10,13 +11,14 @@ const $ = (id) => document.getElementById(id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const passed = (t) => t.status === "passed" || t.status === "skipped";
 
-const slug = (new URLSearchParams(location.search).get("p") || "").replace(/[^\w-]/g, "");
-const catalog = window.BUGBASH_PROJECTS || [];
+const { kind, slug } = fromAddress(location.search);
+const catalog = (kind.word === "exercise" ? window.BUGBASH_EXERCISES : window.BUGBASH_PROJECTS) || [];
 const report = loadReport(slug);
 $("theme").innerHTML = themeToggleHtml();
 applyTheme(document.documentElement.dataset.theme);
-$("back").innerHTML = `${ICONS.back}Back to ${catalog.some((p) => p.slug === slug) ? "Project" : "projects"}`;
-if (catalog.some((p) => p.slug === slug)) $("back").href = `project.html?p=${slug}`;
+const known = catalog.some((p) => p.slug === slug);
+$("back").innerHTML = `${ICONS.back}Back to ${known ? `the ${kind.word}` : `${kind.word}s`}`;
+$("back").href = known ? address("project", kind, slug) : home(kind);
 
 const time = (ms) => {
   const s = Math.round(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
@@ -28,13 +30,16 @@ const tone = (share) => (share >= 0.8 ? "good" : share >= 0.5 ? "mid" : "low");
 
 /* ------------------------------------------------------------------ top */
 function banner() {
-  const failing = report.behaviour.total - report.behaviour.passed;
+  const { bugs, broke, total, passed: right } = report.behaviour, failing = total - right;
   if (failing) {
-    return `<div class="banner low"><span>${plural(failing, "hidden test")} still ${failing === 1 ? "fails" : "fail"}. Fix ${failing === 1 ? "it" : "them"} and submit again: only the latest report is kept.</span><a class="btn small" href="project.html?p=${slug}">Go back →</a></div>`;
+    const open = (bugs || []).filter((b) => b.state !== "fixed").length;
+    const what = !bugs ? `${plural(failing, "hidden test")} still ${failing === 1 ? "fails" : "fail"}`
+      : open ? `${open} of ${plural(bugs.length, "bug")} ${open === 1 ? "is" : "are"} still there` : `${plural(broke, "test")} that passed at the start now ${broke === 1 ? "fails" : "fail"}`;
+    return `<div class="banner low"><span>${what}. Go on where you stopped and submit again: only the latest report is kept.</span><a class="btn small" href="${address("project", kind, slug)}">Go back →</a></div>`;
   }
   const order = catalog.findIndex((p) => p.slug === slug);
   const next = [...catalog.slice(order + 1), ...catalog.slice(0, Math.max(0, order))].find((p) => !loadReport(p.slug));
-  return `<div class="banner"><span>🎉 You made it! Every hidden test passes.${next ? ` Next up: <b>${escapeHtml(next.title)}</b>` : ""}</span>${next ? `<a class="btn small" href="project.html?p=${next.slug}">Go →</a>` : ""}</div>`;
+  return `<div class="banner"><span>🎉 You made it! ${bugs ? "Every bug is gone, and everything else still works." : "Every hidden test passes."}${next ? ` Next up: <b>${escapeHtml(next.title)}</b>` : ""}</span>${next ? `<a class="btn small" href="${address("project", kind, next.slug)}">Go →</a>` : ""}</div>`;
 }
 
 function head() {
@@ -45,7 +50,7 @@ function head() {
 
 const PARTS = [
   ["Code behavior", "behaviour"], ["Code quality", "quality"], ["Judgment & direction", "direction"],
-  ["First-hand verification", "verification"], ["Design reasoning", "reasoning"],
+  ["First-hand verification", "verification"], [kind.reasoning, "reasoning"],
 ];
 
 function overview() {
@@ -84,17 +89,25 @@ function behaviour() {
   const b = report.behaviour;
   const failed = b.total - b.passed;
   const groups = [...new Set(b.tests.map((t) => t.group))];
+  const bugOf = Object.fromEntries((b.bugs || []).map((bug, i) => [`Bug ${i + 1}: ${bug.title}`, bug]));
   return `<section class="card">${cardHead("behaviour", "Code behavior", b)}
-    <p class="lead">${b.passed} of ${b.total} passed</p>
+    <p class="lead">${b.bugs ? `${b.bugs.filter((x) => x.state === "fixed").length} of ${plural(b.bugs.length, "bug")} fixed` : `${b.passed} of ${b.total} passed`}</p>
     <div class="filters" role="group" aria-label="Filter tests">
       ${[["all", "All", b.total], ["failed", "Failed", failed], ["passed", "Passed", b.passed]].map(([key, name, n]) => `<button class="filter ${key === "all" ? "on" : ""}" data-filter="${key}">${name} <span>(${n})</span></button>`).join("")}</div>
-    ${b.missed.length ? `<div class="missed"><b>Rules from the README that your code doesn't follow yet</b><ul>${b.missed.map((m) => `<li><code>${escapeHtml(m.unit)}</code> ${inline(m.text)}</li>`).join("")}</ul></div>` : ""}
+    ${b.missed.length && !b.bugs ? `<div class="missed"><b>Rules from the README that your code doesn't follow yet</b><ul>${b.missed.map((m) => `<li><code>${escapeHtml(m.unit)}</code> ${inline(m.text)}</li>`).join("")}</ul></div>` : ""}
     <div id="groups">${groups.map((g) => {
     const tests = b.tests.filter((t) => t.group === g);
     const ok = tests.filter(passed).length;
-    return `<details class="group" ${ok < tests.length || groups.length < 3 ? "open" : ""}><summary><span class="chev">${ICONS.chev}</span>${escapeHtml(g)}<b class="${ok === tests.length ? "ok" : "bad"}">${ok}/${tests.length}</b></summary>
-      ${tests.map((t) => `<div class="case ${passed(t) ? "pass" : "fail"}"><span class="ic">${passed(t) ? "✓" : "✕"}</span><div><span>${inline(t.title)}</span>${passed(t) ? "" : `<pre class="why">${escapeHtml(t.message.slice(0, 700))}</pre><button class="link-btn" data-code="${escapeHtml(t.id)}">Show the test</button>`}</div></div>`).join("")}</details>`;
+    return `<details class="group" ${ok < tests.length || groups.length < 3 || bugOf[g] ? "open" : ""}><summary><span class="chev">${ICONS.chev}</span>${escapeHtml(g)}<b class="${ok === tests.length ? "ok" : "bad"}">${ok}/${tests.length}</b></summary>
+      ${bugOf[g] ? bugNote(bugOf[g]) : ""}${tests.map((t) => `<div class="case ${passed(t) ? "pass" : "fail"}"><span class="ic">${passed(t) ? "✓" : "✕"}</span><div><span>${inline(t.title)}</span>${passed(t) ? "" : `<pre class="why">${escapeHtml(t.message.slice(0, 700))}</pre><button class="link-btn" data-code="${escapeHtml(t.id)}">Show the test</button>`}</div></div>`).join("")}</details>`;
   }).join("")}</div></section>`;
+}
+
+/* What was wrong, once it is repaired. Until then only the rule that says what should happen. */
+function bugNote({ state, file, rule, explain, pattern }) {
+  if (state === "fixed") return `<p class="bug-note"><b>Fixed in <code>${escapeHtml(file)}</code>.</b> ${inline(explain)} <a href="patterns.html#${pattern.id}">See the pattern “${escapeHtml(pattern.name)}”</a></p>`;
+  const what = { open: "Still there.", narrow: "Only half fixed: the test you could see passes, but the same rule fails with other values.", partly: "Only half fixed: the rule holds with other values, but the test of the ticket still fails." }[state];
+  return `<p class="bug-note open"><b>${what}</b> The README says: ${inline(rule)}</p>`;
 }
 
 const bullets = (items) => `<ul class="notes">${items.map((n) => `<li class="${n.kind || ""}">${inline(n.text || n)}</li>`).join("")}</ul>`;
@@ -102,7 +115,7 @@ const bullets = (items) => `<ul class="notes">${items.map((n) => `<li class="${n
 function quality() {
   const q = report.quality;
   const grade = q.grade && q.grade !== "NA" ? `<span class="grade ${q.grade}">Grade ${q.grade}</span>` : "";
-  const debt = q.minutes ? `<p class="fine">Estimated clean-up: about ${plural(q.minutes, "minute")}.</p>` : "";
+  const debt = q.minutes && q.grade !== "NA" ? `<p class="fine">Estimated clean-up: about ${plural(q.minutes, "minute")}.</p>` : "";
   return `<section class="card">${cardHead("quality", "Code quality", q, grade)}${bullets(q.notes)}${debt}</section>`;
 }
 
@@ -110,9 +123,18 @@ function notesCard(title, part) {
   return `<section class="card">${cardHead(title.startsWith("J") ? "direction" : "verification", title, part)}${bullets(part.notes)}</section>`;
 }
 
+function quiz() {
+  const r = report.reasoning;
+  return `<section class="card">${cardHead("reasoning", kind.reasoning, r)}${r.answers.map((a, i) => `<details class="answer" open><summary><span class="chev">${ICONS.chev}</span><b>Q${i + 1}</b> <span class="pts ${tone(a.score / 100)}">${a.score}<i>/100 pts</i></span></summary>
+      <h4>Question</h4><p>${inline(a.question)}</p>
+      <h4>Your answer</h4>${a.tried.length ? `<ul class="points">${a.tried.map((t) => `<li class="${t.right ? "good" : "bad"}">${inline(t.text)}</li>`).join("")}</ul>` : '<p class="muted">No answer.</p>'}
+      ${a.explain ? `<h4>Why</h4><p>${inline(a.explain)}</p>` : `<p class="fine">${a.tried.length ? "None of these is right yet." : `Read the code and pick one in <code>${kind.sheet}</code>.`}</p>`}</details>`).join("")}</section>`;
+}
+
 function reasoning() {
   const r = report.reasoning;
-  return `<section class="card">${cardHead("reasoning", "Design reasoning", r)}${r.answers.map((a, i) => `<details class="answer" open><summary><span class="chev">${ICONS.chev}</span><b>Q${i + 1}</b> <span class="pts ${tone(a.score / 100)}">${a.score}<i>/100 pts</i></span></summary>
+  if (r.quiz) return quiz();
+  return `<section class="card">${cardHead("reasoning", kind.reasoning, r)}${r.answers.map((a, i) => `<details class="answer" open><summary><span class="chev">${ICONS.chev}</span><b>Q${i + 1}</b> <span class="pts ${tone(a.score / 100)}">${a.score}<i>/100 pts</i></span></summary>
       <h4>Question</h4><p>${inline(a.question)}</p>
       <h4>Your answer</h4><p class="${a.answer ? "" : "muted"}">${a.answer ? inline(a.answer).replace(/\n/g, "<br>") : "No answer."}</p>
       <h4>Feedback</h4><p>${inline(a.feedback)}</p>
@@ -193,7 +215,7 @@ function wire() {
   });
   figure.addEventListener("pointerleave", () => { box.hidden = true; });
 
-  let hidden = null;
+  let sources = null;    // the text of every test file
   $("report").addEventListener("click", async (e) => {
     const filter = e.target.closest("[data-filter]");
     if (filter) {
@@ -215,18 +237,23 @@ function wire() {
     }
     const code = e.target.closest("[data-code]");
     if (code) {
-      if (!hidden) hidden = JSON.parse(fromBase64((await (await fetch(`assets/projects/${slug}.json`)).json()).secret)).hidden;
-      const [file, cls, method] = code.dataset.code.split(".");
-      const fn = findFunction(hidden[file + ".py"] || "", `${cls}.${method}`);
-      const text = fn ? fn.text.split("\n").map((l) => l.slice(4)).join("\n") : "This test has changed since you submitted.";
+      if (!sources) {
+        const { files, secret } = await (await fetch(`assets/${kind.folder}/${slug}.json`)).json();
+        sources = { ...Object.fromEntries(files.map((f) => [f.path, f.text])), ...JSON.parse(fromBase64(secret)).hidden };
+      }
+      // "tests.test_game.test_total[2-3]" is the function test_total in tests/test_game.py.
+      const parts = code.dataset.code.replace(/\[.*$/s, "").split(".");
+      const n = parts.findIndex((_, i) => `${parts.slice(0, i + 1).join("/")}.py` in sources) + 1;
+      const fn = n && findFunction(sources[`${parts.slice(0, n).join("/")}.py`], parts.slice(n).join("."));
+      const text = fn ? fn.text.split("\n").map((l) => l.slice(fn.indent)).join("\n") : "This test has changed since you submitted.";
       code.outerHTML = `<pre class="md-code"><code>${highlightPython(text)}</code></pre>`;
     }
   });
 }
 
 if (!report) {
-  $("report").innerHTML = `<div class="report-empty"><h1>No report yet</h1><p class="muted">Submit the project, and its report appears here.</p>
-    <a class="btn primary" href="${slug ? `project.html?p=${slug}` : "index.html#projects"}">Open the project</a></div>`;
+  $("report").innerHTML = `<div class="report-empty"><h1>No report yet</h1><p class="muted">Submit the ${kind.word}, and its report appears here.</p>
+    <a class="btn primary" href="${slug ? address("project", kind, slug) : home(kind)}">${slug ? `Open the ${kind.word}` : `See all ${kind.word}s`}</a></div>`;
 } else {
   document.title = `${report.title}: ${report.total}/100 · Bug Bash`;
   $("report").innerHTML = [banner(), head(), overview(), behaviour(), quality(), notesCard("Judgment & direction", report.direction),

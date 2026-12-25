@@ -1,11 +1,9 @@
 {
   "title": "Subscription Billing",
-  "tier": "free",
   "difficulty": "hard",
   "minutes": 40,
   "summary": "Monthly invoices with plan changes, cancellations and price updates.",
   "brief": "The monthly invoice run for a subscription product. `pricing.py` keeps each plan's price history. `subscription.py` records a customer's start date, plan changes and cancellation, and answers \"which plan was active on this day?\" `invoice.py` walks the month day by day, groups days into line items and prorates each one. `main.py` prints a sample invoice.",
-  "entry": "invoice.py",
   "quiz": [
     {
       "q": "How does `invoice` decide where one line item ends and the next begins?",
@@ -46,7 +44,7 @@
       "title": "Cancellation day",
       "file": "subscription.py",
       "test": "test_cancellation_day_is_billed",
-      "description": "A customer who cancels on April 15th should be billed through the 15th: 15 of 30 days. The invoice bills only 14. `test_cancellation_day_is_billed` fails. Find and fix the bug.",
+      "description": "A customer who cancels on April 15th should be billed through the 15th, which is 15 of 30 days. The invoice bills only 14.",
       "hints": [
         "The class docstring says service runs through the end of the cancellation day. What does `plan_on` return *on* that day?",
         "The day is excluded by `>=`. Billing stops *after* the cancellation day: `day > self.cancelled_on`."
@@ -64,7 +62,7 @@
       "title": "Back-filled prices",
       "file": "pricing.py",
       "test": "test_back_filled_price_history",
-      "description": "After an old price is back-filled into the history, July is charged the January price instead of the June increase. `test_back_filled_price_history` fails. Find and fix the bug.",
+      "description": "After an old price is back-filled into the history, July is charged the January price instead of the higher one from June.",
       "hints": [
         "`valid` is in the order the prices were *entered*. Is the last entry always the most recent one?",
         "Pick by date: `max(valid)` compares the `(effective_date, cents)` tuples by date first."
@@ -82,7 +80,7 @@
       "title": "Rounding partial months",
       "file": "invoice.py",
       "test": "test_partial_month_rounds_to_nearest_cent",
-      "description": "Two days of a $10.00 plan in April come to 66.67 cents, so the line should be 67 cents. The invoice says 66. `test_partial_month_rounds_to_nearest_cent` fails. Find and fix the bug.",
+      "description": "Two days of a $10.00 plan in April come to 66.67 cents, so the line should be 67 cents. The invoice says 66.",
       "hints": [
         "Compare the rounding rule in the docstring with what `//` does.",
         "To round half up with integers, add half the divisor before dividing: `(2 * price * days + dim) // (2 * dim)`."

@@ -1,107 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bug Bash</title>
-  <script>try{var t=JSON.parse(localStorage.getItem("bugbash:v1:theme"));document.documentElement.dataset.theme=t||"dark"}catch(e){}</script>
-  <link rel="stylesheet" href="assets/style.css">
+  <!-- Exercises had a page of their own once. This sends old links to the workspace. -->
+  <script>location.replace(location.search ? "project.html" + location.search : "index.html#exercises");</script>
 </head>
-<body class="workspace">
-  <header class="topbar">
-    <div class="crumbs">
-      <a href="index.html" id="back"></a>
-      <span class="sep">/</span>
-      <h1 id="ex-title">Bug Bash</h1>
-      <span class="pill" id="ex-level"></span>
-    </div>
-    <span class="spacer"></span>
-    <span class="py-status" id="py-status">Loading Python…</span>
-    <span class="timer" id="timer" title="Time spent on this exercise">0:00</span>
-    <span id="theme"></span>
-    <button class="btn small ghost" id="restart">Restart</button>
-    <button class="btn small primary" id="finish">Finish</button>
-  </header>
-
-  <div class="ide" id="ide">
-    <nav class="activity" id="activity" aria-label="Views"></nav>
-
-    <aside class="pane side" id="side" aria-label="Question">
-      <div class="pane-head">
-        <span class="pane-title" id="side-title"></span>
-        <span class="spacer"></span>
-        <button class="pane-x" data-toggle="side" title="Close (click the icon on the left to reopen)" aria-label="Close question panel">×</button>
-      </div>
-      <div class="seg" role="tablist">
-        <button role="tab" data-side="task" id="tab-task"></button>
-        <button role="tab" data-side="steps" id="tab-steps"></button>
-      </div>
-      <div class="side-body" id="side-body"></div>
-    </aside>
-    <div class="resizer" data-resize="left" title="Drag to resize · drag far left to close · double-click to reset"></div>
-
-    <nav class="pane files" id="files" aria-label="Explorer">
-      <div class="pane-head">
-        <span class="pane-title" id="files-title"></span>
-        <span class="spacer"></span>
-        <button class="pane-x" data-toggle="files" title="Close explorer (Ctrl+B)" aria-label="Close explorer">×</button>
-      </div>
-      <div class="tree" id="tree"></div>
-    </nav>
-    <div class="resizer" data-resize="files" title="Drag to resize · drag far left to close · double-click to reset"></div>
-
-    <section class="main" id="main">
-      <div class="tabs-row">
-        <div class="ed-tabs" id="ed-tabs" role="tablist"></div>
-        <button class="btn small go" id="run" disabled></button>
-      </div>
-      <div class="breadcrumbs" id="breadcrumbs">
-        <span id="path"></span>
-        <span class="ro hidden" id="readonly"></span>
-        <span class="spacer"></span>
-        <button class="link-btn hidden" id="reset-file">Reset file</button>
-      </div>
-      <div class="editor" id="editor">
-        <div class="editor-inner">
-          <pre class="gutter" id="gutter"></pre>
-          <div class="code">
-            <pre id="highlight" aria-hidden="true"></pre>
-            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Source code"></textarea>
-          </div>
-        </div>
-      </div>
-      <div class="editor-empty hidden" id="editor-empty"></div>
-      <div class="resizer row" data-resize="panel" title="Drag to resize · drag down to close · double-click to reset"></div>
-      <div class="panel" id="panel">
-        <div class="panel-tabs">
-          <button class="tab" data-panel="results">Test results <span class="count" id="tests-count"></span></button>
-          <button class="tab" data-panel="terminal">Terminal</button>
-          <span class="spacer"></span>
-          <span class="summary" id="summary"></span>
-          <button class="pane-x" data-toggle="panel" title="Close panel (Ctrl+J)" aria-label="Close panel">×</button>
-        </div>
-        <div class="panel-body" id="panel-body"></div>
-      </div>
-    </section>
-  </div>
-
-  <footer class="statusbar">
-    <button class="sb-item" id="sb-problems" title="Failing tests · tests you broke"></button>
-    <span class="sb-item" id="status-tests">Tests not run</span>
-    <span class="spacer"></span>
-    <span class="sb-item" id="cursor">Ln 1, Col 1</span>
-    <span class="sb-item">Spaces: 4</span>
-    <span class="sb-item">UTF-8</span>
-    <span class="sb-item">LF</span>
-    <span class="sb-item">{ } Python</span>
-    <span class="sb-item">3.12 (pyodide)</span>
-    <span class="sb-item">Layout: U.S.</span>
-  </footer>
-
-  <div class="modal-bg hidden" id="modal"></div>
-
-  <script src="assets/common.js"></script>
-  <script src="assets/exercises.js"></script>
-  <script src="assets/play.js"></script>
+<body>
+  <p><a href="index.html#exercises">The exercises are here now.</a></p>
 </body>
 </html>

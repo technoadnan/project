@@ -1,11 +1,9 @@
 {
   "title": "Card Game",
-  "tier": "free",
   "difficulty": "medium",
   "minutes": 30,
   "summary": "Scoring and choosing moves in the card game Fifteen.",
   "brief": "Fifteen is a fishing card game. On your turn you play one card from your hand. If it adds up to exactly 15 with one or more cards on the table, you take those cards and score a point for every card taken, including your own. Clearing the table is a *sweep* and earns a bonus. If nothing adds up, your card stays on the table. `cards.py` handles card values, `moves.py` finds captures and picks the bot's move, and `game.py` tracks the table, hands and scores.",
-  "entry": "moves.py",
   "quiz": [
     {
       "q": "What does `combinations(table, size)` produce inside `captures`?",
@@ -46,7 +44,7 @@
       "title": "Two-digit ranks",
       "file": "cards.py",
       "test": "test_ten_counts_as_ten",
-      "description": "A 5 should capture a 10 from the table, but `test_ten_counts_as_ten` finds no capture. Find and fix the bug.",
+      "description": "A 5 should capture a 10 from the table, but no capture is found.",
       "hints": [
         "Try `value(\"10H\")` by hand. Which characters of the card string does `rank` look at?",
         "The suit is always the last character. Take everything before it: `card[:-1]`."
@@ -64,7 +62,7 @@
       "title": "Sweeping the table",
       "file": "moves.py",
       "test": "test_sweep_captures_whole_table",
-      "description": "Playing a 5 onto a table of 7 and 3 should take both cards for a sweep. `test_sweep_captures_whole_table` says no capture is found. Find and fix the bug in `moves.py`.",
+      "description": "Playing a 5 onto a table with a 7 and a 3 should take both cards for a sweep, but nothing is captured.",
       "hints": [
         "The docstring says a group can be the whole table. Which group sizes does the loop actually try?",
         "`range(1, len(table))` stops one short. Include `len(table)`."
@@ -82,7 +80,7 @@
       "title": "Leftover table",
       "file": "game.py",
       "test": "test_new_games_start_with_empty_table",
-      "description": "A brand-new `Game` already has cards on the table from an earlier game. `test_new_games_start_with_empty_table` fails. Find and fix the bug in `game.py`.",
+      "description": "A brand-new `Game` already has cards on its table. They come from an earlier game.",
       "hints": [
         "The second game is created without a `table` argument. What list does `self.table` point to then?",
         "Never use a mutable default. Default to `None` and make a fresh list (`list(table) if table else []`)."
@@ -100,7 +98,7 @@
   "spec": {
     "task": "Rules and a simple bot for the fishing card game Fifteen. Cards are strings: rank then suit, such as `\"AS\"`, `\"7H\"`, `\"10D\"`.",
     "rules": [
-      "Ace counts 1, number cards their number, J/Q/K count 10.",
+      "A card is its rank and then one letter for the suit, so a ten is `10H`. Ace counts 1, number cards their number, J/Q/K count 10.",
       "A played card captures any group of table cards that adds up to exactly 15 with it. A group can be one card or the whole table.",
       "A capture scores 1 point per card taken, including the played card. Taking the whole table (a sweep) adds 1 bonus point.",
       "`best_move` picks the capture worth most points; on a tie it plays the lower card. With no capture it plays its lowest card.",

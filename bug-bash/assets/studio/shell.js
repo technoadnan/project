@@ -1,12 +1,6 @@
-/* The project's terminal: a handful of commands that people reach for when
- * they check code by hand. Python and curl run in the worker. */
+/* The terminal: a handful of commands that people reach for when they check
+ * code by hand. Python and curl run in the worker. */
 import { unified } from "./diff.js";
-
-const HELP = `python test_client.py          run a script
-python -c "print(1 + 1)"       run a line of Python
-python -m unittest [-v] [name] run the public tests
-curl [-i] [-X POST] [-H "K: v"] [-d '{"a": 1}'] localhost:8000/path
-ls, cat FILE, grep TEXT [FILE], git status, git diff [FILE], clear`;
 
 export function tokenize(line) {
   const out = [];
@@ -27,18 +21,20 @@ export function tokenize(line) {
   return out;
 }
 
-/* Resolves to {out, code, clear?, tests?, event?}. */
-export async function run(line, { session, python }) {
+/* Resolves to {out, code, clear?, tests?, event?, waiting?}. A script that is
+ * `waiting` wants to read a line: call again with that line added to `typed`,
+ * and with the same seed and files, so that it takes the same way again. */
+export async function run(line, { session, python, files = session.files(), typed = [], seed = null }) {
   const args = tokenize(line.trim());
   if (!args) return { out: "bash: unexpected end of line while looking for a matching quote\n", code: 2 };
   if (!args.length) return { out: "", code: 0 };
-  const files = session.files();
-  const slug = session.project.slug;
+  const { slug } = session.project, { kind } = session;
+  const job = { files, slug, python, typed, seed };
   const missing = (cmd, path) => ({ out: `${cmd}: ${path}: No such file or directory\n`, code: 1 });
   const find = (path) => path.replace(/^\.\//, "").replace(/^\/workspace\/[^/]+\//, "");
   const [cmd, ...rest] = args;
   switch (cmd) {
-    case "help": return { out: HELP + "\n", code: 0 };
+    case "help": return { out: `${kind.help}\nls, cat FILE, grep TEXT [FILE], git status, git diff [FILE], clear\n`, code: 0 };
     case "clear": return { out: "", code: 0, clear: true };
     case "pwd": return { out: `/workspace/${slug}\n`, code: 0 };
     case "echo": return { out: rest.join(" ") + "\n", code: 0 };
@@ -82,23 +78,22 @@ export async function run(line, { session, python }) {
       }
       return { out: "git: only `git status` and `git diff` work here\n", code: 1 };
     }
-    case "pytest": case "unittest":
-      return pythonRun(["-m", "unittest", ...rest], { files, slug, python }, line);
-    case "python": case "python3": case "py":
-      return pythonRun(rest, { files, slug, python }, line);
-    case "curl": return curl(rest, { files, slug, python });
-    case "pip": case "pip3": return { out: "Nothing to install: the projects only use the standard library.\n", code: 0 };
+    case "pytest": case "unittest": return pythonRun(["-m", cmd, ...rest], job, line);
+    case "python": case "python3": case "py": return pythonRun(rest, job, line);
+    case "curl": return curl(rest, job);
+    case "pip": case "pip3": return { out: "Nothing to install: this code only needs the standard library.\n", code: 0 };
     case "bash": case "sh":
-      return /run_tests/.test(rest.join(" ")) ? pythonRun(["-m", "unittest"], { files, slug, python }, line) : { out: `${cmd}: scripts aren't available here\n`, code: 1 };
+      return /run_tests/.test(rest.join(" ")) ? pythonRun(["-m", kind.style], job, line) : { out: `${cmd}: scripts aren't available here\n`, code: 1 };
     default: return { out: `bash: ${cmd}: command not found. Type help for what works here.\n`, code: 127 };
   }
 }
 
-async function pythonRun(argv, { files, slug, python }, line) {
-  const res = await python.call("run_script", { slug, files, argv });
+async function pythonRun(argv, { files, slug, python, typed, seed }, line) {
+  const res = await python.call("run_script", { slug, files, argv, typed, seed });
   if (res.timeout) return { out: "Stopped after 15 seconds. Is there a loop that never ends?\n", code: 124, event: { k: "script", cmd: line, code: 124 } };
   if (res.error) return { out: res.error + "\n", code: 1 };
-  const { output, code, tests } = res.value;
+  const { output, code, tests, waiting } = res.value;
+  if (waiting) return { out: output, code, waiting };
   return { out: output, code, tests, event: tests ? null : { k: "script", cmd: line, code } };
 }
 
@@ -119,7 +114,7 @@ async function curl(rest, { files, slug, python }) {
     else if (!a.startsWith("-")) url = a;
   }
   if (!url) return { out: "curl: no URL given. Example: curl localhost:8000/\n", code: 2 };
-  if (files["server.py"] === undefined) return { out: "curl: this project has no server\n", code: 7 };
+  if (files["server.py"] === undefined) return { out: "curl: there is no server here\n", code: 7 };
   const path = url.replace(/^https?:\/\//, "").replace(/^(localhost|127\.0\.0\.1)(:\d+)?/, "") || "/";
   if (!path.startsWith("/")) return { out: `curl: (6) Could not resolve host: ${path.split("/")[0]}. Only localhost is reachable here.\n`, code: 6 };
   const res = await python.call("http", { slug, files, method: method || "GET", url: path, headers, body });

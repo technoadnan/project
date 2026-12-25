@@ -1,4 +1,4 @@
-/* Shared helpers for the catalog and the workspace. */
+/* Shared helpers for every page. */
 (function () {
   const PREFIX = "bugbash:v1:";
 
@@ -42,41 +42,6 @@
   function inlineMd(text) {
     return escapeHtml(text).replace(/`([^`]+)`|\*([^*\s][^*]*)\*/g,
       (_, code, stressed) => (code ? `<code>${code}</code>` : `<em>${stressed}</em>`));
-  }
-
-  function formatTime(ms) {
-    const s = Math.max(0, Math.floor(ms / 1000));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-  }
-
-  /* Score an attempt the way an interviewer's rubric might: bugs fixed matter
-   * most; hints, a shaky read of the code and running well over time cost a bit. */
-  function rate({ fixed, total, hints, quizMisses, ms, minutes }) {
-    const parts = [];
-    let score = Math.round((100 * fixed) / total);
-    parts.push(`${fixed} of ${total} bugs fixed: ${score}`);
-    if (hints) {
-      score -= 7 * hints;
-      parts.push(`${hints} hint${hints > 1 ? "s" : ""} used: -${7 * hints}`);
-    }
-    if (quizMisses) {
-      score -= 4 * quizMisses;
-      parts.push(`${quizMisses} comprehension answer${quizMisses > 1 ? "s" : ""} wrong first time: -${4 * quizMisses}`);
-    }
-    const budget = minutes * 60000;
-    if (ms > budget) {
-      const over = Math.min(20, 5 * Math.ceil((ms - budget) / (budget / 4)));
-      score -= over;
-      parts.push(`over the ${minutes}-minute budget: -${over}`);
-    }
-    score = Math.max(0, score);
-    const rating = fixed < total ? (fixed === 0 ? "Needs work" : score >= 50 ? "Fair" : "Needs work")
-      : score >= 85 ? "Excellent" : score >= 70 ? "Good" : score >= 50 ? "Fair" : "Needs work";
-    return { score, rating, parts };
-  }
-
-  function ratingClass(rating) {
-    return "rating-" + String(rating).split(" ")[0];
   }
 
   /* ------------------------------------------------ Python syntax colouring */
@@ -177,6 +142,6 @@
     steps: svg('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'),
   };
 
-  window.BugBash = { load, save, remove, savedKeys, escapeHtml, inlineMd, formatTime, rate, ratingClass, highlightPython,
+  window.BugBash = { load, save, remove, savedKeys, escapeHtml, inlineMd, highlightPython,
     applyTheme, themeToggleHtml, markActive, today, ICONS };
 })();

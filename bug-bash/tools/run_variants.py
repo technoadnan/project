@@ -1,7 +1,8 @@
 """Helper process for build_projects.py: runs many versions of one project.
 
 Reads {"slug", "public": [...], "hidden": {...}, "variants": [{"id", "files"}],
-"scripts": [...], "quality": {...}} on stdin and prints the results as JSON.
+"scripts": [{"id", "argv", "on": variant}], "quality": {...}} on stdin and prints
+the results as JSON.
 """
 
 import json
@@ -41,7 +42,7 @@ def main():
         entry = {}
         try:
             entry["public"] = runner.run_tests(job["slug"], variant["files"], job["public"])
-            entry["hidden"] = runner.run_hidden(job["slug"], variant["files"], job["hidden"])
+            entry["hidden"] = runner.run_hidden(job["slug"], variant["files"], job["hidden"], job["visible"])
             if job.get("extra"):
                 entry["extra"] = runner.run_hidden(job["slug"], variant["files"], job["extra"])
         except TimeUp:
@@ -50,14 +51,16 @@ def main():
             signal.setitimer(signal.ITIMER_REAL, 0)
         entry["seconds"] = round(time.time() - started, 2)
         out["variants"][variant["id"]] = entry
-    for name, argv in job.get("scripts", {}).items():
+    files = {variant["id"]: variant["files"] for variant in job["variants"]}
+    for script in job["scripts"]:
         signal.setitimer(signal.ITIMER_REAL, LIMIT, 1)
         try:
-            out["scripts"][name] = runner.run_script(job["slug"], job["solution"], argv)
+            ran = runner.run_script(job["slug"], files[script["on"]], script["argv"])
         except TimeUp:
-            out["scripts"][name] = {"code": 124, "output": "timed out"}
+            ran = {"code": 124, "output": "timed out"}
         finally:
             signal.setitimer(signal.ITIMER_REAL, 0)
+        out["scripts"][script["id"]] = {**ran, "on": script["on"]}
     if job.get("quality"):
         import quality
         out["quality"] = quality.grade(**job["quality"])

@@ -4,9 +4,11 @@ For each patterns/<id>.py this checks that:
 
   * every broken program passes at least one of its checks and fails another;
   * its solution passes all of them, and every replaced piece occurs once;
-  * every tag of the exercises belongs to exactly one pattern (the page's search
-    finds a pattern by its tags, too);
-  * the projects and rules it names exist.
+  * every tag belongs to exactly one pattern (the bugs of the exercises name a
+    tag, and the page's search finds a pattern by its tags, too);
+  * the projects and rules it names exist;
+  * every pattern comes back in an exercise and in a project, and every exercise
+    and every project has a pattern.
 
 Then writes assets/patterns/index.js (names and clues, for the home page) and
 assets/patterns/all.json (everything, for patterns.html).
@@ -25,7 +27,8 @@ ROOT = os.path.join(HERE, "..")
 sys.path[:0] = [HERE, os.path.join(ROOT, "projects", "_lib")]
 import practice  # noqa: E402
 import racecheck  # noqa: E402
-from build_projects import load as load_project  # noqa: E402
+import build_exercises  # noqa: E402
+import build_projects  # noqa: E402
 
 PATTERNS = os.path.join(ROOT, "patterns")
 OUT = os.path.join(ROOT, "assets", "patterns")
@@ -104,38 +107,34 @@ def pattern(id):
             "example": shown, "problems": problems}
 
 
-def exercises():
-    with open(os.path.join(ROOT, "assets", "exercises.js"), encoding="utf-8") as f:
-        text = f.read()
-    return json.loads(text[text.index("["):].rstrip().rstrip(";"))
-
-
 def places(patterns, everything):
-    """Where each pattern comes back: [slug, bug number] and project slugs."""
+    """Where each pattern comes back: exercises with the bug, and projects with the rule."""
     owner = {}
     for p in patterns:
         for tag in p["tags"]:
             need(tag not in owner, f"the tag {tag!r} belongs to {owner.get(tag)} and {p['id']}")
             owner[tag] = p["id"]
     bugs = {p["id"]: [] for p in patterns}
-    for exercise in exercises():
-        for number, bug in enumerate(exercise["bugs"]):
+    exercises, errors = build_exercises.load_all()
+    need(not errors, "\n".join(errors))
+    for exercise in exercises:
+        for bug, rule in zip(exercise["bugs"], exercise["rules"]):
             if bug["pattern"] in owner:
-                bugs[owner[bug["pattern"]]].append([exercise["slug"], number])
+                bugs[owner[bug["pattern"]]].append(dict(slug=exercise["slug"], id=rule["id"], text=bug["description"]))
             else:
-                need(not everything, f"no pattern has the tag {bug['pattern']!r}")
+                need(not everything, f"{exercise['slug']}: no pattern has the tag {bug['pattern']!r}")
     known = {}
     for p in patterns:
-        slugs = []
+        found = []
         for place in p.pop("rules"):
-            slug, _, rule = place.partition(":")
+            slug, _, name = place.partition(":")
             if slug not in known:
-                known[slug] = {r["id"] for r in load_project(slug)["rules"]}
-            need(rule in known[slug], f"{p['id']}: {slug} has no rule {rule!r}")
-            need(slug not in slugs, f"{p['id']}: {slug} is named twice")
-            slugs.append(slug)
-        need(len(slugs) <= 4, f"{p['id']}: at most four projects")
-        p["exercises"], p["projects"] = bugs[p["id"]], slugs
+                known[slug] = {r["id"]: r["text"] for r in build_projects.load(slug)["rules"]}
+            need(name in known[slug], f"{p['id']}: {slug} has no rule {name!r}")
+            need(slug not in [f["slug"] for f in found], f"{p['id']}: {slug} is named twice")
+            found.append(dict(slug=slug, id=name, text=known[slug][name]))
+        need(len(found) <= 4, f"{p['id']}: at most four projects")
+        p["exercises"], p["projects"] = bugs[p["id"]], found
 
 
 def write(name, text):

@@ -1,4 +1,4 @@
-/* "Rookie", the coding agent inside a project.
+/* "Rookie", the coding agent inside a project or an exercise.
  *
  * Rookie is limited on purpose. It does exactly what it is told: name a
  * function and the README rule it should follow, and it makes that change.
@@ -6,7 +6,7 @@
  * rule. Ask for "a fix" and it asks what you mean. It never says that a change
  * is right, only what it did: checking is your job, and part of the grade.
  *
- * Everything runs in the page from the project's own templates, no AI service
+ * Everything runs in the page from the templates in its files, no AI service
  * involved. respond() is pure; the workspace applies the edits.
  */
 import { render, mentions } from "./template.js";
@@ -14,16 +14,18 @@ import { merge3 } from "./diff.js";
 import { findFunction, outline, addImport, lineOf, replaceLines } from "./code.js";
 import { Likeness, specific } from "./likeness.js";
 import glossary from "./glossary.js";
+import { kindOf } from "./kinds.js";
 
 export const NAME = "Rookie";
 
 /* Function names that are also everyday words: only count them when the
  * message makes clear that code is meant. */
-const COMMON = new Set(("add all allow apply book build buy cancel check checkout clear close collect conditions convert count create " +
-  "delete divide edit evaluate fetch find follow follows fund get handle insert item items list lists load match merge move next open " +
-  "parse pay post prepare process query quote ranking read record redirect register remove rename render repair report request requested " +
-  "reserve reset resolve result results run save score send set settle show snapshot split start stats status stop submit sum summary " +
-  "sweep take tick total totals transfer update validate view watch write").split(" "));
+const COMMON = new Set(("add all allow apply block book build buy cancel candidates captures check checkout clear close collect conditions " +
+  "convert count create current delete divide dollars drop edit evaluate fee fetch find follow follows fund get guess handle insert " +
+  "invoice item items leave list lists load match merge move neighbors next normalize open parse pay plan play position post prepare process " +
+  "query quote rank ranking read receipt recommend record redirect register remove rename render repair report request requested reserve " +
+  "reset resolve result results reveal review run save score send set settle show snapshot split start stats status stop submit sum " +
+  "summary sweep take tick total totals transfer undo update validate value view watch winner won write").split(" "));
 
 const VERB = "implement|write|fix|change|update|make|add|rewrite|refactor|finish|complete|build|create|correct|repair|edit|code|do|handle|start with|work on|adjust|modify|patch";
 const ORDER = new RegExp(`\\b(${VERB})\\b`, "i");
@@ -62,6 +64,7 @@ export function told(rule, text) {
 export class Agent {
   constructor(project, secret, memory) {
     this.project = project;
+    this.kind = kindOf(project);
     this.rules = secret.rules;
     this.fixture = secret.fixture || { imports: [], setup: "" };
     this.templates = secret.templates;
@@ -240,7 +243,7 @@ export class Agent {
     if (/^(run|re-?run|execute|check|try|launch)\b.{0,24}\b(tests?|suite|it|again|unittest)\b/i.test(core) || /^(run|test it|run them)\W*$/i.test(core)) {
       return ctx.mode === "ask"
         ? say("chat", "I can't run anything in Ask mode. Click Run, or switch me to Agent.")
-        : say("run", "Running the public tests.", { run: true });
+        : say("run", `Running the ${this.kind.test}s.`, { run: true });
     }
     if (question || ctx.mode === "ask") {
       if (ctx.mode === "ask" && !question && (rules.length || units.length || new RegExp(`^(${VERB}|replace|rename|remove|delete)\\b`, "i").test(core))) {
@@ -449,7 +452,7 @@ export class Agent {
     const failing = (ctx.lastRun ? ctx.lastRun.tests : []).filter((t) => t.status === "failed" || t.status === "error");
     if (/\b(fail\w*|broken|red|error|traceback|not pass\w*|pass)\b/i.test(msg) && /\btests?\b|\bfail|\berror|traceback/i.test(msg)) {
       if (!ctx.lastRun) return ["No tests have run yet, so I can't say. Click Run, or tell me to run them.", {}];
-      if (!failing.length) return [`All ${ctx.lastRun.tests.length} public tests passed in the last run. They only cover the basics, so check the README rules they don't mention.`, {}];
+      if (!failing.length) return [`All ${ctx.lastRun.tests.length} ${this.kind.test}s passed in the last run. ${this.kind.beyond}`, {}];
       const named = failing.filter((t) => msg.includes(t.name));
       const rows = (named.length ? named : failing).slice(0, 3).map((t) => {
         const at = (t.frames || []).slice(-1)[0];
@@ -477,7 +480,7 @@ export class Agent {
     const weak = this.search(msg, 1.8);
     if (weak) return this.cite(weak);
     if (units.length) return this.explain(units[0], ctx);
-    return ["I don't know. I can explain a function in this project, look something up in the README, or explain a Python idea such as locks, copies or rounding.", {}];
+    return [`I don't know. I can explain a function in this ${this.kind.word}, look something up in the README, or explain a Python idea such as locks, copies or rounding.`, {}];
   }
 
   /* The rule a "should it...?" question is about: the one that covers most of
@@ -738,7 +741,8 @@ export class Agent {
   /* --------------------------------------------------------------- tests */
   writeTest(msg, core, rules, say, ctx) {
     if (!/^(write|add|create|make|generate|cover)\b.{0,40}\b(tests?|test case|regression)\b/i.test(core)) return null;
-    const path = "test_extra.py";
+    const path = this.kind.extra, pytest = this.kind.style === "pytest";
+    const equal = (a, b) => (pytest ? `assert ${a} == ${b}` : `self.assertEqual(${a}, ${b})`);
     const spans = spansOf(msg);
     let body = null, name = null;
     const raises = msg.match(/\brais\w+\s+`?(\w*(?:Error|Exception|\b[A-Z]\w+))`?/);
@@ -746,27 +750,28 @@ export class Agent {
     const code = Object.values(ctx.files).join("\n");
     const call = spans.find((s) => /\w\(.*\)/.test(s) && [...s.matchAll(/(\w+)\(/g)].some((m) => new RegExp(`^ *(def|class) ${m[1]}\\b`, "m").test(code)));
     if (call && raises) {
-      body = `with self.assertRaises(${raises[1]}):\n    ${call}`;
+      body = `with ${pytest ? "pytest.raises" : "self.assertRaises"}(${raises[1]}):\n    ${call}`;
     } else if (call && /==/.test(call)) {
       const [left, right] = call.split(/\s*==\s*/);
-      body = `self.assertEqual(${left}, ${right})`;
+      body = equal(left, right);
     } else if (call) {
       const value = spans.find((s) => s !== call) || (msg.match(/\b(?:returns?|equals?|is|gives?|be|==)\s+(-?[\d.]+|True|False|None|\[[^\]]*\]|\{[^}]*\}|"[^"]*"|'[^']*')/) || [])[1];
-      if (value) body = `self.assertEqual(${call}, ${value})`;
-    } else {
+      if (value) body = equal(call, value);
+    }
+    if (!body) {
       const [rule] = this.rules.filter((r) => r.test && (rules.includes(r) || this.given(msg).includes(r))).map((r) => [this.closeness(r, msg).score, r])
         .sort((a, b) => b[0] - a[0]).map((pair) => pair[1]);
       if (rule) { body = rule.test; name = rule.id; }
     }
     if (!body) {
-      return say("vague", "Give me the exact call and what it should return, for example: add a test that `f(2)` returns `4`. I'll put it in `test_extra.py`.", { vague: true });
+      return say("vague", `Give me the exact call and what it should return, for example: add a test that \`f(2)\` returns \`4\`. I'll put it in ${quote(path)}.`, { vague: true });
     }
     const setup = this.fixture.setup.replace(/^\n+|\n+$/g, "");
     const used = new Set([...`${setup}\n${body}`.matchAll(/[A-Za-z_]\w*/g)].map((m) => m[0]));
     const std = this.fixture.imports.filter((line) => used.has(line.match(/\w+$/)[0]));
     const imports = [];
     for (const [file, text] of Object.entries(ctx.files)) {
-      if (!file.endsWith(".py") || /(^|\/)test_|server\.py$/.test(file)) continue;
+      if (!file.endsWith(".py") || /(^|\/)(test_\w+|server|main|conftest)\.py$/.test(file)) continue;
       const names = [...text.matchAll(/^(?:class|def) (\w+)|^([A-Z][A-Z_]+|\w+) = /gm)].map((m) => m[1] || m[2]).filter((n) => used.has(n));
       if (names.length) imports.push(`from ${file.slice(0, -3).replace(/\//g, ".")} import ${[...new Set(names)].sort().join(", ")}`);
     }
@@ -774,14 +779,15 @@ export class Agent {
     const count = old ? (old.match(/def test_/g) || []).length + 1 : 1;
     const indent = (code) => code.split("\n").map((l) => (l ? "    " + l : "")).join("\n");
     const title = `test_${name || (call ? call.match(/(\w+)\(/)[1].toLowerCase() : "extra")}_${count}`;
-    const method = `${indent(`def ${title}(self):\n${indent(body)}`)}\n`;
+    const test = `def ${title}(${pytest ? "" : "self"}):\n${indent(body)}`;
+    const method = `${pytest ? test : indent(test)}\n`;
     let text = old;
     if (!text) {
-      const head = [...std, "import unittest"].sort().join("\n") + (imports.length ? `\n\n${imports.join("\n")}` : "");
-      text = `${head}\n\n\nclass ExtraTests(unittest.TestCase):\n${setup ? `${indent(setup)}\n\n` : ""}${method}`;
+      const head = [(pytest ? std : [...std, "import unittest"]).sort(), imports].filter((lines) => lines.length).map((lines) => lines.join("\n")).join("\n\n");
+      text = `${head}\n\n\n${pytest ? "" : `class ExtraTests(unittest.TestCase):\n${setup ? `${indent(setup)}\n\n` : ""}`}${method}`;
     } else {
       for (const line of [...std, ...imports]) text = addImport(text, line) || text;
-      text = `${text.trimEnd()}\n\n${method}`;
+      text = `${text.trimEnd()}${pytest ? "\n\n\n" : "\n\n"}${method}`;
     }
     return say("test", "I'll add that test.", {
       tools: [{ kind: old ? "edit" : "create", path }], edit: { files: { [path]: text } }, wroteTest: true,

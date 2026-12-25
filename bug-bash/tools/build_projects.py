@@ -162,21 +162,23 @@ def check_spec(p):
 # ---------------------------------------------------- tests the agent writes
 def extra_test(p, rules):
     """test_extra.py with one test per rule, exactly as the agent writes it."""
+    pytest = bool(p.get("exercise"))
     setup = p["fixture"]["setup"].strip("\n")
     used = set(re.findall(r"[A-Za-z_]\w*", setup + "\n" + "\n".join(r["test"] for r in rules)))
     std = [line for line in p["fixture"]["imports"] if re.search(r"\w+$", line)[0] in used]
     own = []
     files = version(p, [u["id"] for u in p["units"]], {})
     for path in sorted(files, key=lambda f: (f.count("/") == 0, f.lower())):
-        if not path.endswith(".py") or re.search(r"(^|/)test_|server\.py$", path):
+        if not path.endswith(".py") or re.search(r"(^|/)(test_\w+|server|main|conftest)\.py$", path):
             continue
         found = {a or b for a, b in re.findall(r"^(?:class|def) (\w+)|^([A-Z][A-Z_]+|\w+) = ", files[path], re.M)} & used
         if found:
             own.append(f"from {path[:-3].replace('/', '.')} import {', '.join(sorted(found))}")
-    methods = [setup] if setup else []
-    methods += [f"def test_{r['id']}_{i + 1}(self):\n" + indent(r["test"]) for i, r in enumerate(rules)]
-    head = "\n".join(sorted([*std, "import unittest"])) + "\n" + ("\n" + "\n".join(own) + "\n" if own else "")
-    return f"{head}\n\nclass ExtraTests(unittest.TestCase):\n" + "\n\n".join(indent(m) for m in methods) + "\n"
+    tests = [f"def test_{r['id']}_{i + 1}({'' if pytest else 'self'}):\n" + indent(r["test"]) for i, r in enumerate(rules)]
+    head = "\n\n".join("\n".join(part) for part in (sorted(std if pytest else [*std, "import unittest"]), own) if part) + "\n"
+    if pytest:
+        return head + "".join(f"\n\n{test}\n" for test in tests)
+    return f"{head}\n\nclass ExtraTests(unittest.TestCase):\n" + "\n\n".join(indent(t) for t in ([setup] if setup else []) + tests) + "\n"
 
 
 def indent(text):
@@ -211,14 +213,13 @@ def variants(p):
 
 
 def run(p, found, real_threads=False, python=sys.executable):
-    scripts = {}
-    if not real_threads:
-        scripts = {name: [name] for name in ("server.py", "test_client.py") if name in p["files"]}
+    scripts = [] if real_threads else p.get("scripts") or [
+        dict(id=name, argv=[name], on="solution") for name in ("server.py", "test_client.py") if name in p["files"]]
     tested = [r for r in p["rules"] if r["test"]]
     job = {"slug": p["slug"], "public": public_names(p), "hidden": p["hidden"], "real_threads": real_threads,
+           "visible": public_names(p) if p.get("exercise") else [],
            "extra": {"test_extra.py": extra_test(p, tested)} if tested else None,
            "variants": [{"id": k, "files": v} for k, v in found.items()], "scripts": scripts,
-           "solution": found.get("solution"),
            "quality": {"files": found["solution"], "starter": found["starter"], "modules": p["modules"], "checks": p["checks"]}
            if "starter" in found else None}
     proc = subprocess.run([python, "-I", os.path.join(HERE, "run_variants.py")], input=json.dumps(job),
@@ -288,11 +289,10 @@ def source_order(p, tests):
     """Hidden tests in the order they were written, not alphabetically."""
     at = {}
     for path, text in p["hidden"].items():
-        for cls in ast.parse(text).body:
-            if isinstance(cls, ast.ClassDef):
-                for fn in cls.body:
-                    if isinstance(fn, ast.FunctionDef):
-                        at[f"{path[:-3]}.{cls.name}.{fn.name}"] = (path, fn.lineno)
+        for node in ast.parse(text).body:
+            for fn in node.body if isinstance(node, ast.ClassDef) else [node]:
+                if isinstance(fn, ast.FunctionDef):
+                    at[".".join([path[:-3]] + ([node.name] if fn is not node else []) + [fn.name])] = (path, fn.lineno)
     return sorted(tests, key=lambda t: at.get(t["id"], ("~", 0)))
 
 
@@ -320,7 +320,7 @@ def verify(p, verbose=False):
             extra = unused_imports(found["naive"][path])
             if extra:
                 raise BuildError(f"[{p['slug']}] the naive version of {path} imports {', '.join(extra)} without using it")
-    result = run(p, found)
+    result = p["result"] = run(p, found)
     ran = result["variants"]
     problems = []
 
@@ -356,7 +356,7 @@ def verify(p, verbose=False):
             if r["test"] and not any(f".test_{r['id']}_" in t for t in failures(entry, "extra")):
                 problems.append(f"the regression test for {r['id']!r} passes {'with its bait fix' if kind == 'bait' else 'without it'}")
     for name, script in result["scripts"].items():
-        if script["code"]:
+        if script["code"] and script["on"] == "solution":
             problems.append(f"{name} fails on the solution:\n{script['output'][-1500:]}")
     quality = result["quality"]
     lost = [n for n in quality["notes"] if n["kind"] == "bad"]
@@ -395,7 +395,8 @@ def verify(p, verbose=False):
 
 
 # ----------------------------------------------------------------- bundling
-def bundle(p):
+def bundle(p, folder=OUT, extra=({}, {})):
+    """Writes a project for the page. `extra` has what only an exercise needs, for everybody and in secret."""
     first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
     starter = version(p, first, {})
     editable = set(p["templates"]) | {"test_client.py", "REFLECTION.essay"} | set(p.get("editable", ()))
@@ -403,11 +404,11 @@ def bundle(p):
              for path in sorted(starter, key=lambda f: (f.count("/") == 0, f.lower()))]
     secret = {"templates": p["templates"], "hidden": p["hidden"], "hiddenTests": p["hidden_tests"],
               "ruleTests": p["rule_tests"], "rules": p["rules"], "questions": p["questions"],
-              "followups": p["followups"], "checks": p["checks"], "fixture": p["fixture"]}
+              "followups": p["followups"], "checks": p["checks"], "fixture": p["fixture"], **extra[1]}
     packed = base64.b64encode(json.dumps(secret, ensure_ascii=False, separators=(",", ":")).encode()).decode()
     data = {**card(p), "modules": p["modules"], "publicTests": public_names(p), "publicTotal": p["public_total"],
-            "units": p["units"], "files": files, "secret": packed}
-    with open(os.path.join(OUT, p["slug"] + ".json"), "w", encoding="utf-8") as f:
+            "units": p["units"], "files": files, **extra[0], "secret": packed}
+    with open(os.path.join(folder, p["slug"] + ".json"), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
         f.write("\n")
 
@@ -430,6 +431,17 @@ def write_shared(all_projects):
         f.write("\n")
 
 
+def renders(p):
+    """Versions of the templates and the agent's tests, to compare with what the page makes of them."""
+    first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
+    jobs = [(first, {})] + [([u["id"]], {r["id"]: "on" for r in p["rules"]}) for u in p["units"]]
+    jobs += [([u["id"] for u in p["units"]], {**{r["id"]: "on" for r in p["rules"]}, **change})
+             for change in [{}] + [{r["id"]: state} for r in p["rules"] for state in ("off", "bait")]]
+    return {"versions": [{"units": units, "flags": flags, "files": {path: version(p, units, flags)[path] for path in p["templates"]}}
+                         for units, flags in jobs],
+            "tests": {r["id"]: extra_test(p, [r]) for r in p["rules"] if r["test"]}}
+
+
 def main(argv):
     verbose = "-v" in argv
     wanted = [a.strip("/").split("/")[-1] for a in argv if not a.startswith("-")]
@@ -438,17 +450,7 @@ def main(argv):
     if unknown:
         sys.exit(f"no such project: {', '.join(sorted(unknown))}")
     if "--renders" in argv:
-        out = {}
-        for slug in wanted or slugs:
-            p = load(slug)
-            first = [] if p["kind"] == "build" else [u["id"] for u in p["units"]]
-            jobs = [(first, {})] + [([u["id"]], {r["id"]: "on" for r in p["rules"]}) for u in p["units"]]
-            jobs += [([u["id"] for u in p["units"]], {**{r["id"]: "on" for r in p["rules"]}, **change})
-                     for change in [{}] + [{r["id"]: state} for r in p["rules"] for state in ("off", "bait")]]
-            out[slug] = {"versions": [{"units": units, "flags": flags, "files": {path: version(p, units, flags)[path] for path in p["templates"]}}
-                                      for units, flags in jobs],
-                         "tests": {r["id"]: extra_test(p, [r]) for r in p["rules"] if r["test"]}}
-        print(json.dumps(out))
+        print(json.dumps({slug: renders(load(slug)) for slug in wanted or slugs}))
         return
     os.makedirs(OUT, exist_ok=True)
     errors, projects = [], []

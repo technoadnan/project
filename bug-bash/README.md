@@ -5,8 +5,8 @@ Interview practice in the browser, on GitHub Pages and without a backend:
 * **33 projects**: a README with the rules, several files, public and hidden
   tests, an AI agent, and a report at the end. 21 are written from a spec and
   12 are broken and need repair.
-* **11 exercises**: a small Python module with a few bugs, and one failing test
-  for each of them.
+* **11 exercises**: a small program with two or three bugs, each with a ticket and
+  a failing test. They open in the same workspace and get the same kind of report.
 * **31 bug patterns**: what gives each one away, an example to follow step by
   step, and two short problems. Every solution waits behind a button.
 
@@ -17,7 +17,8 @@ in the browser's local storage.
 
 * `project.html?p=<slug>` is the workspace: explorer, editor, test results,
   terminal and the agent. Every pane can be resized, closed and reopened
-  (Ctrl/Cmd+B explorer, +J panel, +L agent, +Enter run).
+  (Ctrl/Cmd+B explorer, +J panel, +L agent, +Enter run). Tabs can be dragged along
+  their bar, or to a side of the editor to split it.
 * **Rookie**, the agent, isn't a language model. It is a program with fixed
   rules (`assets/studio/agent.js`) that is limited on purpose: it does what it
   is told, literally, and fills every gap with a naive guess that passes the
@@ -37,18 +38,39 @@ in the browser's local storage.
 
 ## Exercises
 
-* `play.html?ex=<slug>`: the workspace of an exercise. The activity bar on the left opens and closes the Question pane (Task spec and Steps), the Explorer (Ctrl/Cmd+B) and the Test results panel (Ctrl/Cmd+J). Drag a divider to resize a pane, drag it to the edge to close it, double-click it to reset. Below 1000px the Explorer, and below 760px the Question pane, open as drawers over the editor.
-* `exercises/<slug>/`: each exercise is a real Python project (with the bugs in it) plus `exercise.json` (spec, brief, quiz, bugs with pattern tags, hints, fixes).
-* `tools/build.py`: verifies every exercise with real pytest and writes `assets/exercises.js`.
+* `project.html?ex=<slug>` opens an exercise in the same workspace, with the same
+  agent, terminal and clock. `assets/studio/kinds.js` has what is different.
+* `BUGS.md` lists the tickets: one for each bug, with its failing test and two
+  hints. `QUESTIONS.quiz` asks how the code works. `assets/studio/exercise.js`
+  draws both.
+* `report.html?ex=<slug>` is the report. Code behavior is about the bugs, and each
+  has two tests: the one from its ticket, and a hidden one with other values. The
+  quiz takes the place of design reasoning, and a hint costs one point.
+* `exercises/<slug>/` is the source of an exercise, and `assets/exercises/` what
+  the site loads.
+* Exercises use pytest. `projects/_lib/pytestlike.py` is a small one for the
+  browser, and the build compares it with the real one.
 
 ### Adding or changing an exercise
 
-1. Edit the project files and `exercise.json` under `exercises/<slug>/`.
-2. Run `python3 bug-bash/tools/build.py`. For each exercise it checks that:
-   * the shipped code fails exactly the tests named by its bugs;
-   * with only one bug left in, only that bug's test fails;
-   * with every fix applied, all the tests pass.
-3. Commit the regenerated `assets/exercises.js`.
+1. `exercises/<slug>/` holds the program with its bugs, `main.py`, `conftest.py`,
+   `tests/`, and these three:
+
+   ```
+   exercise.json          the task, its rules, the quiz, and the bugs: ticket, hints, fix, pattern
+   agent.py               what Rookie knows: the functions, and the rule behind every bug
+   hidden/test_hidden.py  one more test for every bug, called test_<bug id>
+   ```
+
+2. Run `python3 bug-bash/tools/build_exercises.py`. It checks that:
+   * the program fails exactly the tests that its bugs name;
+   * with one bug left, exactly the two tests of that bug fail;
+   * with every fix, all tests pass and the code gets full marks for quality;
+   * the real pytest gives the same results.
+3. Run `node bug-bash/tools/check_studio.mjs <slug>`, which talks to Rookie about
+   every function and every rule.
+4. Run `python3 bug-bash/tools/build_patterns.py`, and commit what both builds
+   wrote to `assets/`.
 
 ## Bug patterns
 
@@ -56,8 +78,8 @@ in the browser's local storage.
   notice, the test that shows it, an example in four steps, two problems with an
   editor, and the exercises and projects where the pattern comes back.
 * A solution opens in a box of its own, never in the editor, and it isn't on the
-  page before its button is pressed. This also goes for the bugs of the
-  exercises. Projects are only linked, because their report covers them.
+  page before its button is pressed. For an exercise or a project it is made from
+  that program's own data: the code without the one rule, and with it.
 * `patterns/<id>.py` is the source of a pattern and `patterns/order.py` the list
   of groups. `assets/patterns/index.js` and `all.json` are generated.
 * `projects/_lib/practice.py` runs the checks, in the browser and in the build.

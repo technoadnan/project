@@ -1,11 +1,9 @@
 {
   "title": "Connect Four",
-  "tier": "free",
   "difficulty": "hard",
   "minutes": 40,
   "summary": "Moves, take-backs and wins on boards of any size and line length.",
   "brief": "A Connect Four engine that works on any board size and any winning line length. `board.py` drops pieces, keeps the move history and records a winner. `lines.py` checks whether the latest piece completed a line, measuring outwards from it in every direction. `game.py` handles whose turn it is and taking moves back. `main.py` is a two-player text front end.",
-  "entry": "lines.py",
   "quiz": [
     {
       "q": "Why does `is_winning_move` only look at lines through the piece that was just placed?",
@@ -46,7 +44,7 @@
       "title": "The other diagonal",
       "file": "lines.py",
       "test": "test_other_diagonal_win",
-      "description": "Four in a row going up and to the left isn't recognised as a win, while the up-and-right diagonal works. `test_other_diagonal_win` fails. Find and fix the bug.",
+      "description": "Four in a row going up and to the left isn't recognised as a win, while the other diagonal works.",
       "hints": [
         "Read the comment above `DIRECTIONS` and then count the directions listed.",
         "Up-and-right is `(1, 1)`. Add up-and-left, `(1, -1)`."
@@ -64,7 +62,7 @@
       "title": "Wrap-around wins",
       "file": "lines.py",
       "test": "test_line_does_not_wrap_around_the_edge",
-      "description": "Two pairs at opposite ends of the bottom row (columns 0-1 and 5-6) are being scored as a line of four. `test_line_does_not_wrap_around_the_edge` fails. Find and fix the bug.",
+      "description": "Two pairs at opposite ends of the bottom row (columns 0-1 and 5-6) are scored as a line of four.",
       "hints": [
         "Walk `run_length` left from column 0 by hand. What is `c`, and what does `grid[0][c]` return?",
         "The loop only checks the upper bounds. Python reads `grid[0][-1]` as the last column. Add `r >= 0` and `c >= 0`."
@@ -82,7 +80,7 @@
       "title": "Taking back a win",
       "file": "board.py",
       "test": "test_take_back_a_winning_move",
-      "description": "After taking back the move that won, the game should carry on as if it never happened. Instead it still reports a winner and refuses new moves. `test_take_back_a_winning_move` fails. Find and fix the bug.",
+      "description": "After the winning move is taken back, the game should carry on as if it never happened. Instead it still reports a winner and refuses new moves.",
       "hints": [
         "Which pieces of `Board` state does `drop` change? Which of them does `undo` put back?",
         "`undo` clears the cell but forgets the winner that this move may have set. Reset `self.winner`."

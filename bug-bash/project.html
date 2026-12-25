@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bug Bash project</title>
+  <title>Bug Bash</title>
   <script>try{var t=JSON.parse(localStorage.getItem("bugbash:v1:theme"));document.documentElement.dataset.theme=t||"dark"}catch(e){}</script>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/studio/studio.css">
@@ -11,12 +11,12 @@
 <body class="workspace studio">
   <header class="topbar">
     <div class="crumbs">
-      <a href="index.html#projects" id="back" title="All projects"></a>
-      <h1 id="title">Project</h1>
+      <a href="index.html#projects" id="back" title="Back"></a>
+      <h1 id="title"></h1>
       <span class="pill" id="level"></span>
     </div>
     <div class="top-actions">
-      <button class="top-run" id="run" disabled title="Run the public tests (Ctrl+Enter)"></button>
+      <button class="top-run" id="run" disabled title="Run the tests (Ctrl+Enter)"></button>
       <button class="top-submit" id="submit" disabled>Submit</button>
     </div>
     <div class="top-right">
@@ -94,7 +94,7 @@
     <span class="sb-item">Spaces: 4</span>
     <span class="sb-item">UTF-8</span>
     <span class="sb-item" id="sb-python">Python</span>
-    <button class="sb-item" id="restart" title="Throw away your work on this project">Start over</button>
+    <button class="sb-item" id="restart" title="Throw away your work and begin again">Start over</button>
   </footer>
 
   <div class="toast hidden" id="toast" role="status"></div>

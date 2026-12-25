@@ -1,11 +1,9 @@
 {
   "title": "Parking Garage Billing",
-  "tier": "free",
   "difficulty": "easy",
   "minutes": 20,
   "summary": "Exit-gate parking fees with free minutes, overnight stays and a day cap.",
   "brief": "The fee calculator behind a garage's exit gate. Tickets show only the entry time of day. `clock.py` turns gate times into a length of stay, `billing.py` applies the price rules (free grace period, $3 for each started hour, $20 cap), and `main.py` is the gate's prompt.",
-  "entry": "billing.py",
   "quiz": [
     {
       "q": "A car stays 61 minutes. What does `fee` charge, and why?",
@@ -35,7 +33,7 @@
       "title": "Grace period",
       "file": "billing.py",
       "test": "test_exactly_fifteen_minutes_is_free",
-      "description": "Drivers who leave after exactly 15 minutes are being charged $3. `test_exactly_fifteen_minutes_is_free` fails. Find and fix the bug.",
+      "description": "Drivers who leave after exactly 15 minutes are charged $3.",
       "hints": [
         "The comment next to `FREE_MINUTES` says \"up to 15 minutes\". Does the code include 15?",
         "Change the strict `<` to `<=`."
@@ -53,7 +51,7 @@
       "title": "Overnight stays",
       "file": "clock.py",
       "test": "test_overnight_stay",
-      "description": "A car in at 23:30 and out at 01:00 parked for an hour and a half, but the gate charges it the daily cap. `test_overnight_stay` fails. Find and fix the bug in `clock.py`.",
+      "description": "A car that came at 23:30 and left at 01:00 was parked for an hour and a half, but it's charged the daily cap.",
       "hints": [
         "Work out `stay_minutes(\"23:30\", \"01:00\")` by hand. Where does 1350 come from?",
         "`abs()` measures backwards across the same day. When exit is earlier than entry, add a day (`MINUTES_PER_DAY`) to the exit first."
