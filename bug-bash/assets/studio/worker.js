@@ -1,11 +1,12 @@
-/* Runs a project's Python in Pyodide, off the main thread.
+/* Runs Python in Pyodide, off the main thread.
  *
  * In:  {id, name, args}            name is a function in projects/_lib/runner.py
  * Out: {type: "ready", python}     once Python is up
- *      {type: "result", id, value} or {type: "result", id, error}
+ *      {type: "result", id, value} or {type: "result", id, error}, with `dead`
+ *                                 if Python has crashed
  *      {type: "fatal", message}    if Python can't start
  *
- * The page terminates and restarts this worker when a run hangs.
+ * The page terminates and restarts this worker when a run hangs or crashes.
  */
 const VERSION = "314.0.8";    // Python 3.14 with sqlite3 built in
 const SOURCES = [
@@ -48,6 +49,6 @@ onmessage = async ({ data: { id, name, args } }) => {
   try {
     postMessage({ type: "result", id, value: JSON.parse(call(name, JSON.stringify(args))) });
   } catch (err) {
-    postMessage({ type: "result", id, error: String((err && err.message) || err) });
+    postMessage({ type: "result", id, error: String((err && err.message) || err), dead: !!(err && err.pyodide_fatal_error) });
   }
 };

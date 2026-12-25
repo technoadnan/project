@@ -1,19 +1,22 @@
 /* The pattern page. The overview lists the common bug patterns. Each pattern
- * has an example to follow, two problems to solve, and the exercises and
- * projects where it comes back.
+ * has an example to follow, two problems to solve, and then the exercises and
+ * the projects where it comes back.
  *
  * A solution opens in a box of its own when its button is pressed. It isn't in
  * the page before that, and it is never written into the editor. */
 import { Editor } from "../studio/editor.js";
 import { Python } from "../studio/python.js";
 import { hunks } from "../studio/diff.js";
+import { render } from "../studio/template.js";
+import { fromBase64 } from "../studio/session.js";
+import { KINDS, address } from "../studio/kinds.js";
 
 const { load, save, escapeHtml, inlineMd, highlightPython, themeToggleHtml, applyTheme, markActive, ICONS } = window.BugBash;
 const groups = window.BUGBASH_PATTERNS;
 const order = groups.flatMap((g) => g.patterns.map((p) => ({ ...p, group: g.name })));
-const exercises = Object.fromEntries(window.BUG_BASH_EXERCISES.map((e) => [e.slug, e]));
-const projects = Object.fromEntries(window.BUGBASH_PROJECTS.map((p) => [p.slug, p]));
-const contents = fetch(new URL("all.json", import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+const known = Object.fromEntries([...window.BUGBASH_EXERCISES, ...window.BUGBASH_PROJECTS].map((e) => [e.slug, e]));
+const fetched = (path) => fetch(new URL(path, import.meta.url)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))));
+const contents = fetched("all.json");
 contents.catch(() => {});    // shown when a pattern is opened
 const $ = (id) => document.getElementById(id);
 
@@ -57,8 +60,8 @@ function renderSidebar(current) {
   };
   const list = $("pt-nav"), scroll = list ? list.scrollTop : 0;
   $("sidebar").innerHTML = `
-    <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
-    <div class="pt-side"><a class="btn small" href="index.html">${ICONS.back}Projects and exercises</a>${themeToggleHtml()}</div>
+    <div class="side-top"><a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>${themeToggleHtml()}</div>
+    <a class="btn small pt-back" href="index.html">${ICONS.back}Projects and exercises</a>
     <nav class="card nav pt-nav" id="pt-nav" aria-label="Bug patterns">
       <a href="#"${current ? "" : ' class="on" aria-current="page"'}>${ICONS.shape}All patterns<span class="count">${order.filter((p) => solvedIn(p) === p.problems).length}/${order.length}</span></a>
       ${groups.map((g) => `<span class="nav-label">${escapeHtml(g.name)}</span>${g.patterns.map(link).join("")}`).join("")}
@@ -83,7 +86,7 @@ function renderOverview() {
     <section class="hero pt-hero">
       <div>
         <h1 id="top" tabindex="-1">Know the <em>pattern</em></h1>
-        <p>Most bugs are old friends. See what each one looks like, follow it once step by step, then solve two problems yourself. So, what do you see?</p>
+        <p>Most bugs are old friends. See what each one looks like, follow it once step by step, and solve two problems. Then meet it again in an exercise and a project. So, what do you see?</p>
         <label class="search">${ICONS.search}<span class="sr-only">Search the patterns by what you see</span>
           <input id="q" type="search" placeholder="missing, twice, midnight…" autocomplete="off" value="${escapeHtml(query)}"></label>
       </div>
@@ -229,8 +232,8 @@ function renderPattern(p, c, tab) {
       ${before ? `<a class="card" href="#${before.id}"><small>Before</small>${escapeHtml(before.name)}</a>` : '<a class="card" href="#"><small>Back to</small>All patterns</a>'}
       ${after ? `<a class="card next" href="#${after.id}"><small>Next pattern</small>${escapeHtml(after.name)}</a>` : '<a class="card next" href="#"><small>Back to</small>All patterns</a>'}
     </nav>`;
-  view.editor = new Editor({ onInput: keep, onCursor() {} });
-  freeTab($("editor"));
+  view.editor = new Editor({ box: $("editor"), onInput: keep, onCursor() {} });
+  $("editor").addEventListener("focusin", wakePython);
   renderSteps();
   renderProblem();
 }
@@ -263,31 +266,42 @@ function buttonHtml(id, open) {
   return `<button class="btn pt-solve" data-solution="${id}" aria-expanded="${!!open}" aria-controls="box-${id}">${EYE}${open ? "Hide solution" : "Solution"}</button>`;
 }
 
-/* The text of a solution, or "" to close its box. */
-function solutionOf(id) {
-  const { c, tab } = view;
-  if (id === "example") return solutionHtml(c.example.file, c.example.code, c.example.solution, c.example.why);
-  if (id === "problem") return solutionHtml(c.problems[tab].file, c.problems[tab].code, c.problems[tab].solution, c.problems[tab].why);
-  const [slug, n] = c.exercises[+id.slice(1)], bug = exercises[slug].bugs[n], file = exercises[slug].files[bug.file];
-  return solutionHtml(bug.file, file, bug.fix.reduce((text, f) => text.replace(f.find, () => f.replace), file), bug.explain);
-}
-
 function showSolution(id, open) {
-  $("box-" + id).innerHTML = open ? solutionOf(id) : "";
+  const { c, tab } = view, { file, code, solution, why } = id === "example" ? c.example : c.problems[tab];
+  $("box-" + id).innerHTML = open ? solutionHtml(file, code, solution, why) : "";
 }
 
-function toggleSolution(button) {
+/* What an exercise or a project looks like without this one thing, and with it. */
+async function placeSolution(sort, { slug, id }) {
+  const item = await fetched(`../${sort}/${slug}.json`), secret = JSON.parse(fromBase64(item.secret));
+  const units = item.units.map((u) => u.id), right = Object.fromEntries(secret.rules.map((r) => [r.id, "on"]));
+  const code = (tree, state) => render(tree, units, { ...right, [id]: state });
+  const [file, tree] = Object.entries(secret.templates).find(([, t]) => code(t, "off") !== code(t, "on"));
+  const rule = secret.rules.find((r) => r.id === id), bug = (secret.bugs || [])[(item.bugs || []).findIndex((b) => b.id === id)];
+  return solutionHtml(file, code(tree, "off"), code(tree, "on"), bug ? bug.explain : `The old code ${rule.naive}. The new code ${rule.say}.`);
+}
+
+async function togglePlace(id, open) {
+  const [sort, i] = id.split("-"), box = $("box-" + id);
+  box.innerHTML = open ? '<p class="pt-loading">Loading…</p>' : "";
+  if (!open) return;
+  const html = await placeSolution(sort, view.c[sort][i]).catch(() => '<p class="pt-loading">The solution could not be loaded. Check your connection, then close and open it again.</p>');
+  if (box.innerHTML) box.innerHTML = html;    // unless it was closed again
+}
+
+async function toggleSolution(button) {
   const id = button.dataset.solution, open = button.getAttribute("aria-expanded") !== "true";
   if (id === "example") {
     view.open = open;
     renderSteps();
   } else {
-    if (id === "problem" && open) change(view.p.id, (s) => { s.problems[view.tab].seen = true; });
-    showSolution(id, open);
     button.outerHTML = buttonHtml(id, open);
+    if (id === "problem" && open) change(view.p.id, (s) => { s.problems[view.tab].seen = true; });
+    if (id === "problem") showSolution(id, open);
   }
   document.querySelector(`[data-solution="${id}"]`).focus({ preventScroll: true });
-  if (open) $("box-" + id).scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (id.includes("-")) await togglePlace(id, open);
+  if (open && $("box-" + id)) $("box-" + id).scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 /* ------------------------------------------------------------- problems */
@@ -307,8 +321,8 @@ function renderProblem() {
   $("help").innerHTML = `<span>Stuck?</span><button class="btn" data-hint aria-expanded="false" aria-controls="hint">Hint</button>${buttonHtml("problem", false)}`;
   $("hint").innerHTML = "";
   showSolution("problem", false);
-  editor.show(q.file, code, false);
-  $("editor").scrollTop = $("editor").scrollLeft = 0;
+  editor.show(`${tab}/${q.file}`, code, false);
+  editor.restore();
   renderChecks();
 }
 
@@ -374,30 +388,34 @@ async function run() {
   status(value.error ? "The code can't start." : good ? "All checks pass." : `${failed} of ${value.rows.length} fail.`, good ? "good" : "bad");
 }
 
-/* Tab indents in the editor. After Escape it moves on, as everywhere else. */
-function freeTab(box) {
-  let free = false;
-  box.addEventListener("keydown", (e) => {
-    if (e.key === "Tab" && free) e.stopPropagation();
-    else if (e.key !== "Shift") free = e.key === "Escape";
-  }, true);
-  box.addEventListener("focusin", () => { free = false; wakePython(); });
+/* --------------------------------------------------------------- places */
+const NOTES = {
+  exercises: "A small program with two or three bugs. This is one of them, and it has a ticket and a failing test.",
+  projects: "A bigger program with a README full of rules. This is one of them, and only the report tells you whether you got it right.",
+};
+
+/* How it went: a bug that is fixed, or a rule that the last report counts as kept or missed. */
+function standing({ slug, id }) {
+  const { fixed } = load("project:" + slug, null) || {}, { met, missed } = (load("report:" + slug, null) || {}).behaviour || {};
+  if (Array.isArray(fixed) && fixed.includes(id)) return '<span class="ok">✓ Fixed</span>';
+  if (Array.isArray(met) && met.includes(id)) return '<span class="ok">✓ Right in your last report</span>';
+  if (Array.isArray(missed) && missed.some((r) => r && r.id === id)) return '<span class="bad">✕ Missed in your last report</span>';
+  return "";
 }
 
-/* --------------------------------------------------------------- places */
 function placesHtml(c) {
-  if (!c.exercises.length && !c.projects.length) return "";
+  const group = ([sort, title, kind]) => `<div class="pt-places">
+    <h3>${c[sort].length === 1 ? title : title + "s"}</h3>
+    <p>${NOTES[sort]}</p>
+    ${c[sort].map((place, i) => `<article class="card pt-place"><div class="top">
+        <div><h4>${escapeHtml(known[place.slug].title)} <span class="pill ${known[place.slug].difficulty}">${known[place.slug].difficulty}</span>${standing(place)}</h4>
+          <p>${inlineMd(place.text)}</p></div>
+        <a class="btn" href="${address("project", kind, place.slug)}">Open the ${kind.word}</a>${buttonHtml(`${sort}-${i}`, false)}</div>
+      <div class="pt-box" id="box-${sort}-${i}"></div></article>`).join("")}
+  </div>`;
   return `<section id="places">
-    <div class="section-head"><h2>Where it comes back</h2></div>
-    ${c.exercises.map(([slug, n], i) => {
-      const e = exercises[slug], bug = e.bugs[n];
-      return `<article class="card pt-place"><div class="top">
-          <div><h3>${escapeHtml(bug.title)}</h3><span>Exercise: ${escapeHtml(e.title)}, ${e.difficulty}</span></div>
-          <a class="btn" href="play.html?ex=${encodeURIComponent(slug)}">Open the exercise</a>${buttonHtml("e" + i, false)}</div>
-        <div class="pt-box" id="box-e${i}"></div></article>`;
-    }).join("")}
-    ${c.projects.length ? `<p class="section-note">${c.exercises.length ? "It matters in these projects, too." : "It matters in these projects."} Your report tells you if you missed it.</p>
-      <div class="chips">${c.projects.map((slug) => `<a class="chip" href="project.html?p=${encodeURIComponent(slug)}">${escapeHtml(projects[slug].title)}</a>`).join("")}</div>` : ""}
+    <div class="section-head"><h2>Now in a whole program</h2></div>
+    ${[["exercises", "Exercise", KINDS.exercise], ["projects", "Project", KINDS.project]].map(group).join("")}
   </section>`;
 }
 
@@ -434,12 +452,11 @@ document.addEventListener("click", (e) => {
     $("editor").scrollIntoView({ block: "nearest", behavior: "smooth" });
   } else if (at("#reset")) {
     const q = view.c.problems[view.tab];
-    view.editor.show(q.file, q.code, false);
-    keep(null, q.code);
+    view.editor.rewrite(q.code);
     Object.assign(view, { rows: q.rows, ran: false, error: null });
     renderChecks();
     status("");
-    view.editor.area.focus();
+    view.editor.focus();
   } else if (at("#run")) run();
 });
 

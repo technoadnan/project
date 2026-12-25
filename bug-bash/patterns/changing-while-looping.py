@@ -7,7 +7,7 @@ clues = [
 ]
 test = "Put two matches next to each other."
 tags = ["remove", "delete"]
-rules = []
+rules = ["transactions-list:only_hides"]
 
 example = dict(
     file="posts.py",

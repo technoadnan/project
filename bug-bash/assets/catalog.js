@@ -1,6 +1,6 @@
 (function () {
-  const { load, escapeHtml, inlineMd, ratingClass, highlightPython, themeToggleHtml, applyTheme, ICONS, today } = window.BugBash;
-  const exercises = window.BUG_BASH_EXERCISES;
+  const { load, escapeHtml, inlineMd, highlightPython, themeToggleHtml, applyTheme, ICONS } = window.BugBash;
+  const exercises = window.BUGBASH_EXERCISES || [];
   const projects = window.BUGBASH_PROJECTS || [];
   const patterns = window.BUGBASH_PATTERNS || [];
   const allPatterns = patterns.flatMap((g) => g.patterns);
@@ -31,19 +31,10 @@
       test: "assert fewest_steps(city, \"A\", \"D\") == 2\n  left: 5" },
   ];
 
-  const attemptsOf = (slug) => load("attempts:" + slug, []);
-  const stateOf = (slug) => load("state:" + slug, null);
-  const isDone = (slug) => attemptsOf(slug).some((a) => a.fixed === a.total);
-  const lastAttempt = (slug) => attemptsOf(slug).slice(-1)[0] || null;
-  const fixedIn = (ex) => {
-    const st = stateOf(ex.slug);
-    return st && st.passing ? ex.bugs.filter((b) => st.passing[b.test]).length : 0;
-  };
-
-  /* What has happened in a project so far, from its session and its reports. */
+  /* What has happened in a project or exercise so far, from its session and its reports. */
   function progressOf(slug) {
     const session = load("project:" + slug, null);
-    const history = load("report-history:" + slug, []);
+    const history = listOf(load("report-history:" + slug, []));
     const last = history[history.length - 1];
     return {
       best: history.length ? Math.max(...history.map((h) => h.total)) : null,
@@ -53,7 +44,24 @@
       touchedAt: session && session.events && session.events.length ? session.events[session.events.length - 1].t : 0,
     };
   }
-  const progress = Object.fromEntries(projects.map((p) => [p.slug, progressOf(p.slug)]));
+
+  /* How many bugs of an exercise are gone. `state` and `attempts` are from the
+   * time when exercises had a page of their own. */
+  function fixedIn({ slug, bugs }) {
+    const session = load("project:" + slug, null) || {}, old = load("state:" + slug, null) || {};
+    const counts = [...listOf(load("report-history:" + slug, [])), ...listOf(load("attempts:" + slug, []))].map((a) => a && +a.fixed || 0);
+    return Math.min(bugs.length, Math.max(0, listOf(session.fixed).length, Object.values(old.passing || {}).filter(Boolean).length, ...counts));
+  }
+  const listOf = (saved) => (Array.isArray(saved) ? saved : []);
+  const everything = [...projects, ...exercises];
+  const progress = Object.fromEntries(everything.map((p) => [p.slug, progressOf(p.slug)]));
+  for (const e of exercises) {
+    const mine = progress[e.slug];
+    mine.fixed = fixedIn(e);
+    if (mine.fixed < e.bugs.length && load("state:" + e.slug, null)) mine.open = true;
+  }
+  const isDone = (e) => progress[e.slug].fixed === e.bugs.length;
+  const address = (page, e) => `${page}.html?${e.bugs ? "ex" : "p"}=${encodeURIComponent(e.slug)}`;
   const scoreClass = (total) => "rating-" + (total >= 85 ? "Excellent" : total >= 70 ? "Good" : total >= 50 ? "Fair" : "Needs");
 
   let tier = "all";
@@ -62,24 +70,15 @@
 
   /* ----------------------------------------------------------- sidebar */
   function renderSidebar() {
-    const now = new Date();
-    const date = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-    const hour = now.getHours();
-    const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-    const count = (k) => [...projects, ...exercises].filter((e) => e.difficulty === k).length;
+    const count = (k) => everything.filter((e) => e.difficulty === k).length;
     document.getElementById("sidebar").innerHTML = `
-      <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
-      <div class="card welcome">
-        <div class="welcome-top"><span class="avatar">🐞</span>${themeToggleHtml()}</div>
-        <small>${escapeHtml(date)}</small>
-        <h2>${greet}.<br>Ready to squash some bugs?</h2>
-      </div>
+      <div class="side-top"><a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>${themeToggleHtml()}</div>
       <nav class="card nav" aria-label="Contents">
         <a href="#projects">${ICONS.folder}Projects<span class="count">${projects.length}</span></a>
         <a href="#exercises">${ICONS.bug}Exercises<span class="count">${exercises.length}</span></a>
         <a href="patterns.html">${ICONS.shape}Bug patterns<span class="count">${allPatterns.length}</span></a>
         <span class="nav-label">Level</span>
-        <a href="#" data-tier="all" class="on">${ICONS.grid}All levels<span class="count">${projects.length + exercises.length}</span></a>
+        <a href="#" data-tier="all" class="on">${ICONS.grid}All levels<span class="count">${everything.length}</span></a>
         ${TIERS.map(([k, label, icon]) => `<a href="#" data-tier="${k}">${icon}${label}<span class="count">${count(k)}</span></a>`).join("")}
         <span class="nav-label">Good to know</span>
         <a href="#how">${ICONS.book}How it works</a>
@@ -129,10 +128,10 @@
         <div class="card info-card">
           <h3>How an exercise works</h3>
           <ol>
-            <li><strong>Read the task.</strong> Each exercise comes with a spec: what it should do, rule by rule.</li>
-            <li><strong>Code comprehension.</strong> Answer a few questions about how the code works. Editing unlocks after.</li>
-            <li><strong>Fix the bugs.</strong> Each bug has one failing test. Find the root cause in the source; the tests are locked.</li>
-            <li><strong>Report.</strong> A rating from bugs fixed, hints used, first-try answers and time.</li>
+            <li><strong>Read the tickets.</strong> The program already runs, but it has a few bugs. Each has a ticket and a failing test.</li>
+            <li><strong>Fix the cause.</strong> The README has the rules. If you're stuck, a ticket has two hints, for one point each.</li>
+            <li><strong>Answer the questions.</strong> A short quiz shows whether you really read the code.</li>
+            <li><strong>Submit.</strong> More tests try the same rules with other values, and you get the same kind of report as for a project.</li>
           </ol>
         </div>
         <div class="card info-card">
@@ -176,12 +175,9 @@
   /* -------------------------------------------------------------- bento */
   function renderBento() {
     // Whatever was left half done comes first, then the warm-up and the next project.
-    const open = projects.filter((p) => progress[p.slug].open).sort((a, b) => progress[b.slug].touchedAt - progress[a.slug].touchedAt)[0];
-    const half = exercises.find((e) => !isDone(e.slug) && stateOf(e.slug));
-    const fresh = projects.find((p) => progress[p.slug].best === null);
-    const next = open || half || fresh || exercises.find((e) => !isDone(e.slug)) || exercises[0];
-    const isProject = projects.includes(next);
-    const solved = exercises.reduce((n, e) => n + fixedIn(e), 0);
+    const open = everything.filter((p) => progress[p.slug].open).sort((a, b) => progress[b.slug].touchedAt - progress[a.slug].touchedAt)[0];
+    const next = open || projects.find((p) => progress[p.slug].best === null) || exercises.find((e) => !isDone(e)) || everything[0];
+    const solved = exercises.reduce((n, e) => n + progress[e.slug].fixed, 0);
 
     // This week's activity: Monday .. Sunday.
     const now = new Date();
@@ -196,16 +192,16 @@
     }).join("");
     const pos = ((dow + 0.5) / 7) * 100;
 
-    const reported = projects.filter((p) => progress[p.slug].best !== null);
+    const reported = everything.filter((p) => progress[p.slug].best !== null);
     const latest = [...reported].sort((a, b) => progress[b.slug].reportedAt - progress[a.slug].reportedAt)[0];
     const average = Math.round(reported.reduce((n, p) => n + progress[p.slug].best, 0) / (reported.length || 1));
 
     document.getElementById("bento").innerHTML = `
-      <a class="tile lime" href="${isProject ? "project.html?p=" : "play.html?ex="}${encodeURIComponent(next.slug)}">
-        <h3>${open || half ? "Continue" : next.warmup ? "Start here" : "Next up"}</h3>
+      <a class="tile lime" href="${address("project", next)}">
+        <h3>${open ? "Continue" : next.warmup ? "Start here" : "Next up"}</h3>
         <span class="corner icon-btn">${ICONS.arrow}</span>
         <div class="big-title">${escapeHtml(next.title)}</div>
-        <div class="sub">${isProject ? (next.warmup ? "Warm-up project" : "Project") : `${next.bugs.length} bugs`} · ~${next.minutes} min · ${next.difficulty}</div>
+        <div class="sub">${next.bugs ? "Exercise" : next.warmup ? "Warm-up project" : "Project"} · ~${next.minutes} min · ${next.difficulty}</div>
       </a>
       <div class="tile glow">
         <h3>Bugs fixed</h3>
@@ -215,12 +211,12 @@
           <div class="week-days">${days}</div>
         </div>
       </div>
-      <a class="tile" href="${latest ? `report.html?p=${encodeURIComponent(latest.slug)}` : "#projects"}">
+      <a class="tile" href="${latest ? address("report", latest) : "#projects"}">
         <h3>Reports</h3>
         <span class="corner icon-btn">${ICONS.arrow}</span>
-        <div class="big-num"><b>${reported.length}</b><span>of ${projects.length}</span></div>
+        <div class="big-num"><b>${reported.length}</b><span>of ${everything.length}</span></div>
         <div class="stat-foot">${latest ? `Your best scores average ${average} of 100. Last report: ${escapeHtml(latest.title)}, ${progress[latest.slug].last}.`
-          : "Submit a project to get a report like the one an interviewer would read."}</div>
+          : "Submit a project or an exercise to get a report like the one an interviewer would read."}</div>
       </a>`;
   }
 
@@ -234,58 +230,45 @@
   const matchesProject = (p) => finds(p, p.title, p.summary, p.kind, p.difficulty, ...p.topics)
     && (kind === "all" || (kind === "open" ? progress[p.slug].best === null : p.kind === kind));
 
-  function projectCard(p) {
-    const { best, last, open } = progress[p.slug];
-    const more = p.topics.length - 3;
-    return `<article class="ex-card pr-card${p.warmup ? " warmup" : ""}">
-      <div class="top"><span class="no">${p.warmup ? "Warm-up" : p.order}</span><span class="pill ${p.difficulty}">${p.difficulty}</span><span class="pill">${p.kind}</span>
-        ${best !== null ? `<a class="score ${scoreClass(best)}" href="report.html?p=${encodeURIComponent(p.slug)}" title="Best ${best}, last ${last}. Open the last report">${best}<small>/100</small></a>`
-          : open ? '<span class="going">In progress</span>' : ""}</div>
-      <h3><a class="cover" href="project.html?p=${encodeURIComponent(p.slug)}">${escapeHtml(p.title)}</a></h3>
+  /* The score of the last report, or how far it got. */
+  function standing(p) {
+    const { best, last, open, fixed } = progress[p.slug];
+    if (best !== null) return `<a class="score ${scoreClass(best)}" href="${address("report", p)}" title="Best ${best}, last ${last}. Open the last report">${best}<small>/100</small></a>`;
+    if (p.bugs && fixed) return `<span class="going">${fixed === p.bugs.length ? "✓ All fixed" : `${fixed} of ${p.bugs.length} fixed`}</span>`;
+    return open ? '<span class="going">In progress</span>' : "";
+  }
+
+  function card(p, pills, tags, foot) {
+    const more = tags.length - 3;
+    return `<article class="ex-card${p.warmup ? " warmup" : ""}">
+      <div class="top"><span class="no">${p.warmup ? "Warm-up" : p.order}</span><span class="pill ${p.difficulty}">${p.difficulty}</span>${pills}${standing(p)}</div>
+      <h3><a class="cover" href="${address("project", p)}">${escapeHtml(p.title)}</a></h3>
       <p>${inlineMd(p.summary)}</p>
-      <div class="tags">${p.topics.slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}${more > 0 ? `<span class="tag more" title="${escapeHtml(p.topics.slice(3).join(", "))}">+${more}</span>` : ""}</div>
-      <div class="foot"><span>~${p.minutes} min</span><span>${p.rules} rules in the README</span></div>
+      <div class="tags">${tags.slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}${more > 0 ? `<span class="tag more" title="${escapeHtml(tags.slice(3).join(", "))}">+${more}</span>` : ""}</div>
+      <div class="foot"><span>~${p.minutes} min</span>${foot}</div>
     </article>`;
   }
-
-  function card(e) {
-    const att = lastAttempt(e.slug);
-    const fixed = fixedIn(e);
-    const pats = [...new Set(e.bugs.map((b) => b.pattern))];
-    return `<a class="ex-card" href="play.html?ex=${encodeURIComponent(e.slug)}">
-      <div class="top"><span class="pill ${e.difficulty}">${e.difficulty}</span>${isDone(e.slug) ? '<span class="done">✓ Done</span>' : ""}</div>
-      <h3>${escapeHtml(e.title)}</h3>
-      <p>${escapeHtml(e.summary)}</p>
-      <div class="tags">${pats.map((p) => `<span class="tag">${escapeHtml(p)}</span>`).join("")}</div>
-      <div class="foot"><span>${e.bugs.length} bugs</span><span>~${e.minutes} min</span>${fixed && !isDone(e.slug) ? `<span>${fixed}/${e.bugs.length} fixed</span>` : ""}
-        ${att ? `<span class="last ${ratingClass(att.rating)}" title="Latest attempt, ${new Date(att.date).toLocaleDateString()}">${escapeHtml(att.rating)}</span>` : ""}</div>
-    </a>`;
-  }
-
-  /* First-try comprehension accuracy across every exercise started. */
-  function readingScore() {
-    const quizzes = exercises.map((e) => stateOf(e.slug)).filter((st) => st && st.quiz).flatMap((st) => Object.values(st.quiz));
-    return quizzes.length ? Math.round((100 * quizzes.filter((q) => q.firstCorrect).length) / quizzes.length) : null;
-  }
+  const projectCard = (p) => card(p, `<span class="pill">${p.kind}</span>`, p.topics, `<span>${p.rules} rules in the README</span>`);
+  const exerciseCard = (e) => card(e, "", [...new Set(e.bugs.map((b) => b.pattern))], `<span>${e.bugs.length} bugs</span><span>${e.questions} questions</span>`);
 
   function renderLists() {
-    const shown = projects.filter(matchesProject), drills = TIERS.flatMap(([k]) => exercises.filter((e) => e.difficulty === k && matches(e)));
+    const shown = projects.filter(matchesProject), drills = exercises.filter(matches);
     const nothing = (what) => `<p class="empty-search">No ${what} matches${query ? ` “${escapeHtml(query)}”` : " these filters"}.${query ? " Try a topic such as <code>concurrency</code> or a pattern such as <code>rounding</code>." : ""}</p>`;
-    const submitted = projects.filter((p) => progress[p.slug].best !== null).length, read = readingScore();
+    const submitted = projects.filter((p) => progress[p.slug].best !== null).length;
     document.getElementById("projects").innerHTML = `
       <div class="section-head"><h2>Projects</h2><span>${submitted} of ${projects.length} submitted</span>
         <div class="kinds" role="group" aria-label="Kind of project">${KINDS.map(([k, label]) => `<button data-kind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${label}</button>`).join("")}</div></div>
       <p class="section-note">Like the project round of an interview: a README with the rules, several files, hidden tests and a report. Rookie, the AI agent in the workspace, is junior on purpose, so what counts is what you ask for and how you check it.</p>
-      ${shown.length ? `<div class="ex-grid pr-grid">${shown.map(projectCard).join("")}</div>` : nothing("project")}`;
+      ${shown.length ? `<div class="ex-grid">${shown.map(projectCard).join("")}</div>` : nothing("project")}`;
     document.getElementById("exercises").innerHTML = `
-      <div class="section-head"><h2>Exercises</h2><span>${exercises.filter((e) => isDone(e.slug)).length} of ${exercises.length} done${read === null ? "" : ` · ${read}% of questions right first time`}</span></div>
-      <p class="section-note">Shorter: one small module, a few bugs, and one failing test for each of them.</p>
-      ${drills.length ? `<div class="ex-grid">${drills.map(card).join("")}</div>` : nothing("exercise")}`;
+      <div class="section-head"><h2>Exercises</h2><span>${exercises.filter(isDone).length} of ${exercises.length} done</span></div>
+      <p class="section-note">Shorter: a small program with two or three bugs, each with a ticket and a failing test. The workspace, Rookie and the report are the same as in a project.</p>
+      ${drills.length ? `<div class="ex-grid">${drills.map(exerciseCard).join("")}</div>` : nothing("exercise")}`;
     const groups = patterns.map((g) => ({ name: g.name, patterns: g.patterns.filter((p) => mentions(p.name, p.idea, g.name, ...p.clues, ...p.tags)) })).filter((g) => g.patterns.length);
     const solved = allPatterns.reduce((n, p) => n + solvedIn(p), 0), all = allPatterns.reduce((n, p) => n + p.problems, 0);
     document.getElementById("patterns").innerHTML = `
       <div class="section-head"><h2>Bug patterns</h2><span>${solved} of ${all} problems solved</span><a class="btn small" href="patterns.html">See all patterns</a></div>
-      <p class="section-note">Most bugs are one of these. For each pattern you see what gives it away, follow one example step by step and solve two short problems. The solutions stay behind a button.</p>
+      <p class="section-note">Most bugs are one of these. For each pattern you see what gives it away, follow one example step by step and solve two short problems. Then it comes back in an exercise and in a project. The solutions stay behind a button.</p>
       ${groups.length ? `<div class="pattern-grid">${groups.map((g) => `<div class="card pattern-group"><h3>${escapeHtml(g.name)}</h3>
         ${g.patterns.map((p) => `<a href="patterns.html#${p.id}">${escapeHtml(p.name)}${solvedIn(p) === p.problems ? '<span title="Solved">✓</span>' : ""}</a>`).join("")}</div>`).join("")}</div>` : nothing("pattern")}`;
     document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.chip === query));

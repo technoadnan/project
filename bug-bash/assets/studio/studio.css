@@ -4,7 +4,8 @@ body.studio { --orange: #ffa116; }
 [data-theme="light"] body.studio { --orange: #b45f06; }
 
 /* Show "!=" and "<=" as typed. */
-.studio pre, .studio code, .report pre, .report code, .diff, .shell, .path { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+/* A rule that sets `font` would switch them on again. */
+.studio pre, .studio code, .report pre, .report code, .diff, .shell, .path { font-variant-ligatures: none !important; font-feature-settings: "liga" 0, "calt" 0 !important; }
 
 /* ------------------------------------------------------------ top bar */
 .studio .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
@@ -19,6 +20,12 @@ body.studio { --orange: #ffa116; }
 .countdown { font: 650 14px var(--mono); color: var(--orange); font-variant-numeric: tabular-nums; font-variant-ligatures: none; }
 .countdown.low { color: var(--amber); }
 .countdown.over { color: var(--red); }
+.clock { display: inline-flex; align-items: center; gap: 3px; }
+.clock-reset { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.clock-reset:hover { background: var(--ide-row); color: var(--text); }
+.clock-reset svg.i { width: 15px; height: 15px; flex-basis: 15px; }
+.toast { position: fixed; left: 50%; bottom: 40px; z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 16px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; }
+.toast .link-btn { font-size: 13.5px; font-weight: 650; }
 
 /* ----------------------------------------------------------- explorer */
 .tree { flex: 1 1 60%; }
@@ -60,6 +67,37 @@ body.studio { --orange: #ffa116; }
 .essay-q textarea:focus { outline: none; border-color: var(--ide-sel-line); }
 .essay-q small { display: block; color: var(--muted); margin-top: 5px; font-size: 12.5px; }
 
+/* The bug tickets and the questions of an exercise */
+.sheet { max-width: 780px; padding: 10px 34px 60px; font-size: 15px; line-height: 1.6; }
+.sheet h1 { font-size: 25px; margin: 14px 0 4px; letter-spacing: -0.02em; }
+.sheet p { margin: 8px 0; }
+.sheet a { color: var(--accent-text); }
+.sheet .ic { flex: 0 0 18px; width: 18px; text-align: center; font-weight: 800; color: var(--muted); }
+.ticket { margin-top: 16px; padding: 14px 18px 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--ide-side); }
+.ticket h2 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 17px; line-height: 1.35; }
+.ticket .state { margin-left: auto; padding-left: 10px; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.ticket.open .ic, .ticket.open .state { color: var(--red); }
+.ticket.fixed .ic, .ticket.fixed .state { color: var(--green); }
+.ticket > p, .ticket > .explain { margin-left: 26px; }
+.ticket .by code { font-size: 13px; color: var(--muted); background: none; overflow-wrap: anywhere; }
+.ticket small { color: var(--muted); margin-left: 6px; }
+.sheet .hint, .sheet .explain { padding: 9px 13px; border-radius: 9px; font-size: 14.5px; }
+.sheet .explain { background: var(--green-soft); margin-top: 10px; }
+.sheet .hint b { margin-right: 4px; }
+.sheet .explain b, .q-explain.good b { color: var(--green); margin-right: 2px; }
+.sheet .question { margin-top: 26px; }
+.sheet .q { font-weight: 650; margin-bottom: 6px; }
+.sheet .q b { color: var(--accent-text); margin-right: 6px; }
+.option { display: flex; align-items: baseline; gap: 6px; width: 100%; margin: 7px 0; padding: 9px 14px 9px 8px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--ide-side); text-align: left; font-size: 14.5px; line-height: 1.5; cursor: pointer; }
+.option:hover:not([aria-disabled]) { border-color: var(--muted); }
+.option:focus-visible { outline: none; border-color: var(--ide-sel-line); }
+.option[aria-disabled] { cursor: default; }
+.option.right { border-color: var(--green); background: var(--green-soft); }
+.option.wrong { border-color: var(--red); background: var(--red-soft); }
+.sheet .option.right .ic { color: var(--green); }
+.sheet .option.wrong .ic { color: var(--red); }
+.q-explain { min-height: 1.6em; color: var(--muted); font-size: 14.5px; }
+
 /* -------------------------------------------------------------- diffs */
 .diff { font: 12.5px/1.55 var(--mono); font-variant-ligatures: none; overflow-x: auto; color: var(--code-text); }
 .dl { display: flex; white-space: pre; min-width: max-content; padding-right: 12px; }
@@ -73,6 +111,7 @@ body.studio { --orange: #ffa116; }
 /* -------------------------------------------------------------- panel */
 .panel-tabs .count:empty { display: none; }
 .studio .line-flash { background: var(--accent-soft); border-left-color: var(--accent); }
+.studio .tree .file { touch-action: pan-y; -webkit-touch-callout: none; }
 .panel-note { color: var(--muted); font-size: 13px; margin: 0; padding: 0 20px 14px; max-width: 760px; }
 .res-head[data-open], .res-head[data-test] { cursor: pointer; }
 .dim-out { border-top: 1px solid var(--line); margin-top: 6px; color: var(--muted); }
@@ -81,6 +120,13 @@ body.studio { --orange: #ffa116; }
 .shell .bad { color: var(--red); }
 #cmd-form { display: flex; gap: 8px; }
 #cmd-form .prompt { flex: 0 0 auto; }
+#cmd-form .asks { flex: 0 1 auto; white-space: pre-wrap; }
+#cmd-form .link-btn { margin-left: auto; font: inherit; color: var(--muted); }
+.said { margin: 2px 0 8px 29px; font: 12.5px/1.55 var(--mono); }
+.said span { color: var(--muted); font: 11.5px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.said pre { margin: 1px 0 0; padding-left: 10px; max-height: 9.3em; overflow: auto; border-left: 2px solid var(--line-strong); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--code-text); }
+.tb .said { margin: 0 14px 10px; }
+.tb .said pre { padding: 0 0 0 10px; }
 #cmd { flex: 1; min-width: 0; border: 0; outline: none; padding: 0; background: transparent; color: var(--text); font: inherit; font-variant-ligatures: none; }
 
 /* -------------------------------------------------------------- agent */
@@ -144,7 +190,7 @@ details.tool pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--lin
 .intro h2 { font-size: 24px; letter-spacing: -0.02em; }
 .intro ul { padding-left: 18px; margin: 14px 0 0; color: var(--muted); font-size: 14.5px; }
 .intro li { margin: 8px 0; }
-.intro li b { color: var(--text); }
+.intro li strong { color: var(--text); }
 .checks { list-style: none; padding: 0; margin: 14px 0 0; }
 .checks li { padding: 5px 0 5px 26px; position: relative; }
 .checks li::before { position: absolute; left: 2px; font-weight: 800; }
@@ -158,9 +204,19 @@ details.tool pre { margin: 0; padding: 8px 10px; border-top: 1px solid var(--lin
   .studio .topbar { grid-template-columns: minmax(0, 1fr) auto auto; }
   .studio .topbar #level, .studio .top-right #theme { display: none; }
   .top-run, .top-submit { padding: 0 10px; }
-  .md, .essay { padding-left: 18px; padding-right: 18px; }
+  .md, .essay, .sheet { padding-left: 18px; padding-right: 18px; }
+  .ticket { padding: 12px 14px 10px; }
+  .ticket > p, .ticket > .explain { margin-left: 0; }
+}
+@media (max-width: 360px) {
+  /* The terminal shows the same output. */
+  .studio #raw-toggle { display: none; }
 }
 @media (max-width: 520px) { .studio .panel-tabs .summary { display: none; } }
+/* Safari on phones zooms in on fields with smaller text. */
+@media (pointer: coarse) {
+  .studio .gutter, .studio .code pre, .studio textarea, .studio select, .studio input { font-size: 16px; }
+}
 
 /* ============================================================== report */
 body.report-page { height: auto; min-height: 100vh; overflow: auto; display: block; background: var(--bg); --orange: #ffa116; --ide-ed: var(--card); --ide-side: var(--card-2); }
@@ -222,6 +278,9 @@ body.report-page { height: auto; min-height: 100vh; overflow: auto; display: blo
 .case .ic { font-weight: 800; flex: 0 0 14px; } .case.pass .ic { color: var(--green); } .case.fail .ic { color: var(--red); }
 .case .why { margin: 6px 0 4px; padding: 8px 12px; border-radius: 8px; background: var(--red-soft); color: var(--text); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .report .md-code { background: var(--card-2); }
+.bug-note { margin: 8px 0 4px 24px; font-size: 14.5px; line-height: 1.6; }
+.bug-note a { color: var(--accent-text); }
+.bug-note.open { padding: 9px 13px; border-radius: 9px; background: var(--amber-soft); }
 .missed { background: var(--amber-soft); border-radius: 10px; padding: 11px 15px; margin-bottom: 12px; font-size: 14.5px; }
 .missed ul { margin: 6px 0 0; padding-left: 18px; }
 .notes, .points { list-style: none; padding: 0; margin: 0; }
@@ -244,7 +303,7 @@ body.report-page { height: auto; min-height: 100vh; overflow: auto; display: blo
 .lane { display: grid; grid-template-columns: 200px minmax(0, 1fr) 46px; align-items: center; gap: 14px; font-size: 14px; }
 .lane b { text-align: right; font-variant-numeric: tabular-nums; }
 .meter { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 28px; }
 .asks { margin: 0; padding-left: 20px; } .asks li { margin: 6px 0; line-height: 1.55; }
 .file { border-top: 1px solid var(--line); padding: 9px 0; }
 .file summary code { background: none; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; }

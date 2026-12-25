@@ -1,6 +1,8 @@
-/* One learner's work on one project: files, chat, and a log of what happened.
- * The log is what the report is written from. Kept in localStorage. */
+/* One learner's work on one project or exercise: files, chat, and a log of what
+ * happened. The log is what the report is written from. Kept in localStorage. */
+import { kindOf } from "./kinds.js";
 const { load, save, remove, savedKeys } = window.BugBash;
+const ESSAY = "REFLECTION.essay";
 
 export function fromBase64(text) {
   return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
@@ -9,21 +11,47 @@ export function fromBase64(text) {
 export class Session {
   constructor(project) {
     this.project = project;
+    this.kind = kindOf(project);
     this.key = "project:" + project.slug;
     this.starter = Object.fromEntries(project.files.map((f) => [f.path, f.text]));
     this.lockedPaths = new Set(project.files.filter((f) => f.locked).map((f) => f.path));
     const saved = load(this.key, null);
-    this.data = Object.assign(this.fresh(), saved && saved.v === 1 ? saved : {});
+    const data = this.data = Object.assign(this.fresh(), saved && saved.v === 1 ? saved : {});
+    // Before the editor could be split, there was only one row of tabs.
+    if (data.tabs) data.groups = [{ tabs: data.tabs, open: data.openFile }];
+    delete data.tabs;
+    delete data.openFile;
     this.data.edits = Object.fromEntries(Object.entries(this.data.edits).filter(([p]) => !this.lockedPaths.has(p)));
+    if (project.exercise && !saved) this.takeOver("state:" + project.slug);
   }
 
   fresh() {
     return {
       v: 1, edits: {}, answers: {}, events: [], memory: null, startedAt: null, elapsedMs: 0,
-      sessions: [{ at: null, messages: [] }], tabs: ["OVERVIEW.md"], openFile: "OVERVIEW.md", source: {}, folded: {},
+      sessions: [{ at: null, messages: [] }], groups: [{ tabs: [...this.kind.tabs], open: this.kind.tabs[0] }], focus: 0, split: 0.5, source: {}, folded: {},
       mode: "agent", approve: "manual", panel: "tests", raw: false, lastRun: null, shell: [], history: [],
       open: { files: true, agent: true, panel: true },
+      ...(this.project.exercise ? { quiz: {}, hints: {}, fixed: [] } : {}),
     };
+  }
+
+  /* Exercises had a page of their own once. What was done there goes on here. */
+  takeOver(key) {
+    const { data, project } = this, old = load(key, null);
+    if (!old || typeof old !== "object") return;
+    const { edits, quiz, hints, passing, elapsedMs } = old;
+    for (const [path, text] of Object.entries(edits || {})) if (path in this.starter && !this.lockedPaths.has(path) && typeof text === "string") this.setText(path, text);
+    project.quiz.forEach((q, i) => {
+      const { tried, choice } = (quiz || {})[i] || {};
+      const chosen = (Array.isArray(tried) ? tried : [choice]).filter((n) => q.options[n] !== undefined);
+      if (chosen.length) data.quiz[`q${i + 1}`] = chosen;
+    });
+    project.bugs.forEach((bug, i) => {
+      if (+(hints || {})[i] > 0) data.hints[bug.id] = Math.min(2, +hints[i]);
+      if ((passing || {})[bug.test]) data.fixed.push(bug.id);
+    });
+    data.elapsedMs = +elapsedMs || 0;
+    if (save(this.key, data)) remove(key);
   }
 
   save() {
@@ -43,14 +71,14 @@ export class Session {
 
   /* Every file as it is now, essay included. */
   files() {
-    return { ...this.starter, ...this.data.edits, "REFLECTION.essay": this.essay() };
+    return { ...this.starter, ...this.data.edits, ...(ESSAY in this.starter ? { [ESSAY]: this.essay() } : {}) };
   }
 
-  text(path) { return path === "REFLECTION.essay" ? this.essay() : path in this.data.edits ? this.data.edits[path] : this.starter[path]; }
+  text(path) { return path === ESSAY ? this.essay() : path in this.data.edits ? this.data.edits[path] : this.starter[path]; }
   exists(path) { return path in this.starter || path in this.data.edits; }
   isLocked(path) { return this.lockedPaths.has(path); }
   isNew(path) { return !(path in this.starter); }
-  editable() { return Object.keys(this.files()).filter((p) => !this.isLocked(p) && p !== "REFLECTION.essay"); }
+  editable() { return Object.keys(this.files()).filter((p) => !this.isLocked(p) && p !== this.kind.sheet); }
 
   changed() {
     const files = this.files();
@@ -64,7 +92,7 @@ export class Session {
   }
 
   essay() {
-    const base = JSON.parse(this.starter["REFLECTION.essay"]);
+    const base = JSON.parse(this.starter[ESSAY]);
     base.questions.forEach((q) => { q.answer = this.data.answers[q.id] || ""; });
     return JSON.stringify(base, null, 2) + "\n";
   }
@@ -80,6 +108,12 @@ export class Session {
   }
 
   get chat() { return this.data.sessions[this.data.sessions.length - 1]; }
+
+  /* The file in front, in the half of the editor that was used last. */
+  get openFile() {
+    const { open } = this.data.groups[this.data.focus] || {};
+    return open ? open.replace(/^diff:/, "") : null;
+  }
 }
 
 /* The browser gives a site about 5 MB. When they are used up, other projects
@@ -93,10 +127,11 @@ function makeRoom(except) {
   }
 }
 
-/* Finished reports: one full report per project, plus a short score history. */
+/* Finished reports: the last one in full, plus a short score history. */
 export function saveReport(slug, report) {
   const history = load("report-history:" + slug, []);
-  history.push({ at: report.submittedAt, total: report.total, grade: report.fluency.grade, timeMs: report.timeMs });
+  const { bugs } = report.behaviour, fixed = bugs && { fixed: bugs.filter((b) => b.state === "fixed").length };
+  history.push({ at: report.submittedAt, total: report.total, grade: report.fluency.grade, timeMs: report.timeMs, ...fixed });
   save("report-history:" + slug, history.slice(-20));
   if (save("report:" + slug, report)) return;
   makeRoom("project:" + slug);

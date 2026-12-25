@@ -92,8 +92,8 @@ export class Chat {
     await new Promise((done) => setTimeout(done, 350 + Math.min(700, text.length * 6)));
     const files = this.session.files();
     this.agent.sync(files, this.session.starter);
-    const open = data.openFile && files[data.openFile] !== undefined && data.openFile.endsWith(".py") ? data.openFile : this.project.modules[0];
-    const reply = this.agent.respond(text, { mode: data.mode, files, editable: this.session.editable(), openFile: open, lastRun: data.lastRun, message: text });
+    const { openFile } = this.session;
+    const reply = this.agent.respond(text, { mode: data.mode, files, editable: this.session.editable(), openFile: openFile && openFile.endsWith(".py") ? openFile : this.project.modules[0], lastRun: data.lastRun, message: text });
     const message = { role: "agent", at: Date.now(), intent: reply.intent, text: reply.text, tools: reply.tools, told: reply.told, naive: reply.naive, bait: reply.bait, units: reply.units };
     if (reply.undo) message.text = this.undoLast();
     if (reply.run) await this.runTests(message);
@@ -109,11 +109,11 @@ export class Chat {
   async runTests(message) {
     const result = await this.hooks.runTests();
     if (!result) { message.text = "Python isn't ready yet. Try again in a moment."; return; }
-    message.tools = [{ kind: "run", cmd: "python -m unittest", code: result.ok ? 0 : 1, output: result.text.trimEnd().slice(-2500) }];
+    message.tools = [{ kind: "run", cmd: this.session.kind.command, code: result.ok ? 0 : 1, output: result.text.trimEnd().slice(-2500) }];
     const failed = result.tests.filter((t) => t.status === "failed" || t.status === "error");
     message.text = result.timeout ? "The run was stopped because it took too long. There may be a loop that never ends."
-      : failed.length ? `${result.tests.length - failed.length} of ${result.tests.length} public tests pass. \`${failed[0].name}\` fails with \`${(failed[0].message || "").split("\n")[0].slice(0, 140)}\`. Tell me what to change.`
-        : `All ${result.tests.length} public tests pass. I can't tell you whether that covers the README.`;
+      : failed.length ? `${result.tests.length - failed.length} of ${result.tests.length} ${this.session.kind.test}s pass. \`${failed[0].name}\` fails with \`${(failed[0].message || "").split("\n")[0].slice(0, 140)}\`. Tell me what to change.`
+        : `All ${result.tests.length} ${this.session.kind.test}s pass. I can't tell you whether that covers the README.`;
   }
 
   /* Turns the agent's edit into a reviewable diff. */

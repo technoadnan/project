@@ -175,19 +175,33 @@
    }
   ],
   "exercises": [
-   [
-    "minesweeper",
-    0
-   ],
-   [
-    "card-game",
-    1
-   ]
+   {
+    "slug": "minesweeper",
+    "id": "last_row",
+    "text": "Opening an empty corner should open the board and nothing else, but afterwards `board.revealed` has cells in it that don't exist."
+   },
+   {
+    "slug": "card-game",
+    "id": "whole_table",
+    "text": "Playing a 5 onto a table with a 7 and a 3 should take both cards for a sweep, but nothing is captured."
+   }
   ],
   "projects": [
-   "shipping-cost",
-   "issue-service",
-   "return-approval"
+   {
+    "slug": "shipping-cost",
+    "id": "no_overlaps",
+    "text": "Each tier starts right after the one before it. A gap is a mistake, and an overlap too."
+   },
+   {
+    "slug": "issue-service",
+    "id": "true_end",
+    "text": "`next` is `None` as soon as nothing follows, also when the last page is full."
+   },
+   {
+    "slug": "return-approval",
+    "id": "line_numbers",
+    "text": "Lines are counted from 1. Blank lines count too, although they have no result."
+   }
   ]
  },
  "boundary": {
@@ -382,28 +396,48 @@
    }
   ],
   "exercises": [
-   [
-    "parking-garage-billing",
-    0
-   ],
-   [
-    "word-game",
-    1
-   ],
-   [
-    "course-planner",
-    1
-   ],
-   [
-    "subscription-billing",
-    0
-   ]
+   {
+    "slug": "parking-garage-billing",
+    "id": "grace",
+    "text": "Drivers who leave after exactly 15 minutes are charged $3."
+   },
+   {
+    "slug": "word-game",
+    "id": "six_guesses",
+    "text": "After six wrong guesses the game should be over, but it still accepts a seventh."
+   },
+   {
+    "slug": "course-planner",
+    "id": "full_term",
+    "text": "With a limit of 6 credits, two 3-credit courses should fit in one term, but the planner puts only one in."
+   },
+   {
+    "slug": "subscription-billing",
+    "id": "last_day",
+    "text": "A customer who cancels on April 15th should be billed through the 15th, which is 15 of 30 days. The invoice bills only 14."
+   }
   ],
   "projects": [
-   "rate-limiter",
-   "return-risk",
-   "password-reset",
-   "event-recommendation"
+   {
+    "slug": "rate-limiter",
+    "id": "expire_at_edge",
+    "text": "A request leaves the window as soon as it is `window` seconds old."
+   },
+   {
+    "slug": "return-risk",
+    "id": "value_edges",
+    "text": "A limit belongs to the higher tier: a value of exactly 50 scores 15 and exactly 200 scores 30."
+   },
+   {
+    "slug": "password-reset",
+    "id": "exact_edge",
+    "text": "A code works for 30 seconds. At exactly 30 seconds it has expired."
+   },
+   {
+    "slug": "event-recommendation",
+    "id": "really_under",
+    "text": "Under means less than: a ticket for exactly the price isn't under it."
+   }
   ]
  },
  "empty-input": {
@@ -585,11 +619,29 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "no_games",
+    "text": "In August nobody has played yet, and the front page crashes with a `ZeroDivisionError`."
+   }
+  ],
   "projects": [
-   "payments-api",
-   "url-shortener",
-   "sales-reporting"
+   {
+    "slug": "payments-api",
+    "id": "zero_balance",
+    "text": "An account without payments has a balance of 0. In SQL, the sum of nothing is `NULL`."
+   },
+   {
+    "slug": "url-shortener",
+    "id": "stats_zero",
+    "text": "Without any links both numbers are 0."
+   },
+   {
+    "slug": "sales-reporting",
+    "id": "zero_not_none",
+    "text": "Without any sales all totals are 0. In SQL, the sum of nothing is `NULL`."
+   }
   ]
  },
  "out-of-bounds": {
@@ -768,17 +820,23 @@
    }
   ],
   "exercises": [
-   [
-    "maze-solver",
-    2
-   ],
-   [
-    "connect-four",
-    1
-   ]
+   {
+    "slug": "maze-solver",
+    "id": "ragged",
+    "text": "Floor plans aren't padded to the same width. On a plan whose first row is short, the solver crashes or can't reach the goal."
+   },
+   {
+    "slug": "connect-four",
+    "id": "no_wrap",
+    "text": "Two pairs at opposite ends of the bottom row (columns 0-1 and 5-6) are scored as a line of four."
+   }
   ],
   "projects": [
-   "return-approval"
+   {
+    "slug": "return-approval",
+    "id": "unfinished",
+    "text": "A line that ends too early raises `ParseError` like any other mistake."
+   }
   ]
  },
  "stops-too-early": {
@@ -962,19 +1020,38 @@
    }
   ],
   "exercises": [
-   [
-    "restaurant-seating",
-    0
-   ],
-   [
-    "restaurant-seating",
-    1
-   ]
+   {
+    "slug": "restaurant-seating",
+    "id": "best_fit",
+    "text": "A party of 3 is put at the 8-seat table even though a 4-seat table is free."
+   },
+   {
+    "slug": "restaurant-seating",
+    "id": "keep_looking",
+    "text": "A party of 6 is at the front of the line, and only a table for 2 is free. The party of 2 behind them should be seated now, but nobody is."
+   }
   ],
   "projects": [
-   "payment-reconciliation",
-   "movie-recommendation",
-   "file-dedup"
+   {
+    "slug": "payment-reconciliation",
+    "id": "steps",
+    "text": "An exact amount comes before one that is only close: `memo`, then `exact`, then `close`, each over all invoices."
+   },
+   {
+    "slug": "feature-flags",
+    "id": "all_hold",
+    "text": "A rule applies when all of its conditions hold, and the first rule that applies decides."
+   },
+   {
+    "slug": "movie-recommendation",
+    "id": "cut_last",
+    "text": "`limit` is applied at the very end, after all movies were ranked."
+   },
+   {
+    "slug": "file-dedup",
+    "id": "isolated",
+    "text": "A file that fails while it is sampled or hashed is recorded once, with its stage, and left out; all other files are still handled."
+   }
   ]
  },
  "shared-by-accident": {
@@ -1128,12 +1205,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "own_table",
+    "text": "The table of the first weekend is saved for later. After the second weekend, the saved one shows the new points."
+   }
+  ],
   "projects": [
-   "comments-replies",
-   "loan-lifecycle",
-   "image-pipeline",
-   "return-risk"
+   {
+    "slug": "comments-replies",
+    "id": "snapshot",
+    "text": "Everything a call returns is a copy, nested replies included: changing it changes nothing in the service."
+   },
+   {
+    "slug": "loan-lifecycle",
+    "id": "snapshots",
+    "text": "Every loan the service returns is a copy, the list of payments included."
+   },
+   {
+    "slug": "image-pipeline",
+    "id": "own_copy",
+    "text": "The steps work on a copy, so the caller's image never changes."
+   },
+   {
+    "slug": "return-risk",
+    "id": "detached",
+    "text": "The `input` in the result is a deep copy, so nothing is shared with the caller's data."
+   }
   ]
  },
  "overwrite-or-add": {
@@ -1292,16 +1391,33 @@
    }
   ],
   "exercises": [
-   [
-    "expense-approval",
-    1
-   ]
+   {
+    "slug": "expense-approval",
+    "id": "add_up",
+    "text": "Two $40 meals on the same day add up to $80, which is over the $75 limit for meals, but nothing is flagged."
+   }
   ],
   "projects": [
-   "shopping-cart",
-   "shipping-cost",
-   "loan-lifecycle",
-   "aggregate-transactions"
+   {
+    "slug": "shopping-cart",
+    "id": "grows",
+    "text": "Adding something that is in the cart already raises the quantity of its line, and the line keeps its place. A new line goes to the end."
+   },
+   {
+    "slug": "shipping-cost",
+    "id": "merged",
+    "text": "A product that is in an order twice counts once, with the sum of its quantities, at its first place."
+   },
+   {
+    "slug": "loan-lifecycle",
+    "id": "sum_decides",
+    "text": "A loan is repaid as soon as all payments together reach the amount."
+   },
+   {
+    "slug": "aggregate-transactions",
+    "id": "three_things",
+    "text": "All transactions with the same merchant, card type and payout date are one receivable. Its amount is their sum."
+   }
   ]
  },
  "change-before-check": {
@@ -1481,16 +1597,33 @@
    }
   ],
   "exercises": [
-   [
-    "course-planner",
-    0
-   ]
+   {
+    "slug": "course-planner",
+    "id": "earlier_term",
+    "text": "The planner puts CS201 in the same term as its prerequisite CS101."
+   }
   ],
   "projects": [
-   "loan-lifecycle",
-   "currency-conversion",
-   "banking-ledger",
-   "actor-follows"
+   {
+    "slug": "loan-lifecycle",
+    "id": "check_first",
+    "text": "A call that raises changes nothing: every check comes before the first change."
+   },
+   {
+    "slug": "currency-conversion",
+    "id": "whole_batch",
+    "text": "A batch is registered completely or not at all. One invalid line raises `InvalidRate`, and all rates stay as they were."
+   },
+   {
+    "slug": "banking-ledger",
+    "id": "whole_batch",
+    "text": "The transfers of a batch run one after the other and count completely or not at all: if one fails, no balance, no spending and no history changes."
+   },
+   {
+    "slug": "actor-follows",
+    "id": "valid_first",
+    "text": "A movie with a mistake raises `Invalid` and leaves nothing behind, so the corrected one can be added."
+   }
   ]
  },
  "left-over": {
@@ -1646,16 +1779,33 @@
    }
   ],
   "exercises": [
-   [
-    "connect-four",
-    2
-   ]
+   {
+    "slug": "connect-four",
+    "id": "undo_win",
+    "text": "After the winning move is taken back, the game should carry on as if it never happened. Instead it still reports a winner and refuses new moves."
+   }
   ],
   "projects": [
-   "payment-validation",
-   "keyword-blocking",
-   "payments-api",
-   "stack-trace-processor"
+   {
+    "slug": "payment-validation",
+    "id": "everything_new",
+    "text": "`reset` makes the form like new: no values, nothing valid, nothing touched."
+   },
+   {
+    "slug": "keyword-blocking",
+    "id": "clean_slate",
+    "text": "Unblocking sets the strikes back to 0. Otherwise the next small mistake would block the user again."
+   },
+   {
+    "slug": "payments-api",
+    "id": "fresh_balance",
+    "text": "The balance is read from the database for every call. Another process may have added payments, and two files have nothing in common."
+   },
+   {
+    "slug": "stack-trace-processor",
+    "id": "in_a_row",
+    "text": "A frame that is missing in one sample starts counting from zero again."
+   }
   ]
  },
  "counted-twice": {
@@ -1850,16 +2000,33 @@
    }
   ],
   "exercises": [
-   [
-    "word-game",
-    0
-   ]
+   {
+    "slug": "word-game",
+    "id": "used_up",
+    "text": "The guess has a letter twice that the secret has only once, and both copies are coloured."
+   }
   ],
   "projects": [
-   "payment-reconciliation",
-   "file-dedup",
-   "actor-follows",
-   "event-recommendation"
+   {
+    "slug": "payment-reconciliation",
+    "id": "once",
+    "text": "An invoice is settled at most once, also by two payments in the same batch."
+   },
+   {
+    "slug": "file-dedup",
+    "id": "same_file_once",
+    "text": "A file reached twice, through folders that overlap or through a hard link, counts once, under its alphabetically first path."
+   },
+   {
+    "slug": "actor-follows",
+    "id": "one_message",
+    "text": "Everybody gets one message per movie, however many of its actors they follow. `actors` lists all of these, in the order of the movie."
+   },
+   {
+    "slug": "event-recommendation",
+    "id": "once",
+    "text": "An event appears once, in the first tier that it matches."
+   }
   ]
  },
  "missing-case": {
@@ -2039,20 +2206,38 @@
    }
   ],
   "exercises": [
-   [
-    "minesweeper",
-    1
-   ],
-   [
-    "connect-four",
-    0
-   ]
+   {
+    "slug": "minesweeper",
+    "id": "flags_stay",
+    "text": "A flagged cell should stay closed when an empty area spreads over it, but it's opened anyway."
+   },
+   {
+    "slug": "connect-four",
+    "id": "both_diagonals",
+    "text": "Four in a row going up and to the left isn't recognised as a win, while the other diagonal works."
+   }
   ],
   "projects": [
-   "loan-lifecycle",
-   "issue-service",
-   "comment-moderation",
-   "return-risk"
+   {
+    "slug": "loan-lifecycle",
+    "id": "pending_only",
+    "text": "Only a pending loan can be funded: `WrongState`."
+   },
+   {
+    "slug": "issue-service",
+    "id": "moves",
+    "text": "Allowed moves are `open` to `doing`, `doing` to `done` or back to `open`, and `done` to `open`. Anything else raises `BadMove`."
+   },
+   {
+    "slug": "comment-moderation",
+    "id": "blocked_edit",
+    "text": "A blocked user can't edit either."
+   },
+   {
+    "slug": "return-risk",
+    "id": "missing",
+    "text": "A missing field raises `InvalidReturn` with its name, like any other wrong input."
+   }
   ]
  },
  "one-way-check": {
@@ -2235,15 +2420,28 @@
    }
   ],
   "exercises": [
-   [
-    "friend-recommender",
-    1
-   ]
+   {
+    "slug": "friend-recommender",
+    "id": "either_way",
+    "text": "If Cy has blocked Ana, Cy shouldn't be suggested to Ana, but is. Blocking in the other direction works."
+   }
   ],
   "projects": [
-   "loan-lifecycle",
-   "currency-conversion",
-   "actor-follows"
+   {
+    "slug": "loan-lifecycle",
+    "id": "both_roles",
+    "text": "A user's loans are the ones they borrowed and the ones they funded, oldest first."
+   },
+   {
+    "slug": "currency-conversion",
+    "id": "one_way",
+    "text": "Rates work in one direction. A rate for EUR/USD says nothing about USD/EUR."
+   },
+   {
+    "slug": "actor-follows",
+    "id": "same_name_unfollow",
+    "text": "Unfollowing compares names in the same way: `KAY LUND` ends what `Kay Lund` began."
+   }
   ]
  },
  "wrong-variable": {
@@ -2410,11 +2608,29 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "both_sides",
+    "text": "City lose 2-1 at Rovers. Their row should say 1 goal scored and 2 conceded, but it says 1 and 1."
+   }
+  ],
   "projects": [
-   "comment-moderation",
-   "aggregate-transactions",
-   "watchlists"
+   {
+    "slug": "comment-moderation",
+    "id": "new_text",
+    "text": "An edit is moderated on the new text."
+   },
+   {
+    "slug": "aggregate-transactions",
+    "id": "of_the_original",
+    "text": "A percentage always means the original amount of the receivable, not what earlier contracts have left."
+   },
+   {
+    "slug": "watchlists",
+    "id": "this_list",
+    "text": "Takes the movie off this list only. Other lists keep it."
+   }
   ]
  },
  "zero-or-nothing": {
@@ -2596,12 +2812,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "zero_price",
+    "text": "A customer got a pen for free, so the line says `pen; 1; 0`. The import counts it with the full price of 120 cents."
+   }
+  ],
   "projects": [
-   "aggregate-transactions",
-   "shopping-cart",
-   "url-shortener",
-   "sales-reporting"
+   {
+    "slug": "aggregate-transactions",
+    "id": "zero_stays",
+    "text": "Refunds are negative transactions. A receivable that adds up to 0 is a receivable too."
+   },
+   {
+    "slug": "shopping-cart",
+    "id": "zero_removes",
+    "text": "A quantity of 0 removes the line. If the product is added again, it is a new line at the end."
+   },
+   {
+    "slug": "url-shortener",
+    "id": "ttl_positive",
+    "text": "`ttl` is a whole number of seconds, at least 1, or `None` for a link that never expires. Zero is invalid."
+   },
+   {
+    "slug": "sales-reporting",
+    "id": "empty_filter",
+    "text": "A filter that is missing or `None` doesn't filter. `region` and `item` are texts, and an empty text is a mistake."
+   }
   ]
  },
  "queue-or-stack": {
@@ -2773,13 +3011,18 @@
    }
   ],
   "exercises": [
-   [
-    "maze-solver",
-    0
-   ]
+   {
+    "slug": "maze-solver",
+    "id": "breadth_first",
+    "text": "The goal is two steps below the dock, but the solver reports the 14-step way around."
+   }
   ],
   "projects": [
-   "stack-trace-processor"
+   {
+    "slug": "stack-trace-processor",
+    "id": "inner_first",
+    "text": "Frames end from the inside out: the innermost first."
+   }
   ]
  },
  "visited-marks": {
@@ -2935,13 +3178,18 @@
    }
   ],
   "exercises": [
-   [
-    "maze-solver",
-    1
-   ]
+   {
+    "slug": "maze-solver",
+    "id": "with_keys",
+    "text": "The key card is behind the dock, so the robot has to fetch it and walk back past the dock to the door. The solver says the goal can't be reached."
+   }
   ],
   "projects": [
-   "currency-conversion"
+   {
+    "slug": "currency-conversion",
+    "id": "any_length",
+    "text": "The best route can be of any length, but it never visits a currency twice."
+   }
   ]
  },
  "sort-order": {
@@ -3108,20 +3356,38 @@
    }
   ],
   "exercises": [
-   [
-    "friend-recommender",
-    0
-   ],
-   [
-    "subscription-billing",
-    1
-   ]
+   {
+    "slug": "friend-recommender",
+    "id": "ties",
+    "text": "People with the same number of mutual friends should be listed alphabetically, but they come in the reverse order."
+   },
+   {
+    "slug": "subscription-billing",
+    "id": "latest_price",
+    "text": "After an old price is back-filled into the history, July is charged the January price instead of the higher one from June."
+   }
   ],
   "projects": [
-   "movie-recommendation",
-   "banking-ledger",
-   "shipping-cost",
-   "sales-reporting"
+   {
+    "slug": "movie-recommendation",
+    "id": "ties",
+    "text": "Equal scores are ordered by popularity, the highest first, and then by id, the lowest first."
+   },
+   {
+    "slug": "banking-ledger",
+    "id": "due_order",
+    "text": "Payments run in the order of their due time. Those due at the same time run in the order in which they were scheduled."
+   },
+   {
+    "slug": "shipping-cost",
+    "id": "any_order",
+    "text": "The lines of a schedule can come in any order."
+   },
+   {
+    "slug": "sales-reporting",
+    "id": "ties",
+    "text": "Equal values are sorted by name, and equal names by id. So a report looks the same every time."
+   }
   ]
  },
  "money": {
@@ -3304,20 +3570,38 @@
    }
   ],
   "exercises": [
-   [
-    "expense-approval",
-    0
-   ],
-   [
-    "subscription-billing",
-    2
-   ]
+   {
+    "slug": "expense-approval",
+    "id": "every_cent",
+    "text": "Some typed amounts come out one cent short: `19.99` becomes 1998."
+   },
+   {
+    "slug": "subscription-billing",
+    "id": "half_up",
+    "text": "Two days of a $10.00 plan in April come to 66.67 cents, so the line should be 67 cents. The invoice says 66."
+   }
   ],
   "projects": [
-   "split-the-bill",
-   "payment-reconciliation",
-   "shopping-cart",
-   "aggregate-transactions"
+   {
+    "slug": "split-the-bill",
+    "id": "half_up",
+    "text": "The tip is `percent` percent of the subtotal, rounded half up to a whole cent."
+   },
+   {
+    "slug": "payment-reconciliation",
+    "id": "exact_cents",
+    "text": "An amount is text like `120` or `19.99`: digits, and at most a dot with exactly two more digits. It becomes whole cents without a rounding error. `0`, `-5`, `1e3`, `12.345` and `1,000.00` are invalid."
+   },
+   {
+    "slug": "shopping-cart",
+    "id": "exact_totals",
+    "text": "Totals are exact whole cents, however large they get."
+   },
+   {
+    "slug": "aggregate-transactions",
+    "id": "exact",
+    "text": "It is calculated with whole numbers only. Floats lose cents when amounts are large."
+   }
   ]
  },
  "mixed-units": {
@@ -3484,14 +3768,23 @@
    }
   ],
   "exercises": [
-   [
-    "expense-approval",
-    2
-   ]
+   {
+    "slug": "expense-approval",
+    "id": "cents_and_dollars",
+    "text": "A $60 report should go to a manager, who can approve up to $500, but it's sent to a director. Very large reports correctly go to the VP."
+   }
   ],
   "projects": [
-   "password-reset",
-   "aggregate-transactions"
+   {
+    "slug": "password-reset",
+    "id": "total_age",
+    "text": "An old code stays expired, also after days."
+   },
+   {
+    "slug": "aggregate-transactions",
+    "id": "rounded_down",
+    "text": "A percentage is given in hundredths of a percent: 1250 is 12.5%. The result is rounded down to a whole cent."
+   }
   ]
  },
  "wrap-around": {
@@ -3674,13 +3967,18 @@
    }
   ],
   "exercises": [
-   [
-    "parking-garage-billing",
-    1
-   ]
+   {
+    "slug": "parking-garage-billing",
+    "id": "overnight",
+    "text": "A car that came at 23:30 and left at 01:00 was parked for an hour and a half, but it's charged the daily cap."
+   }
   ],
   "projects": [
-   "event-recommendation"
+   {
+    "slug": "event-recommendation",
+    "id": "current_weekend",
+    "text": "\"This weekend\" belongs to the week from Monday to Sunday. On a Sunday it is the weekend that is running, not the next one."
+   }
   ]
  },
  "parsing": {
@@ -3851,20 +4149,38 @@
    }
   ],
   "exercises": [
-   [
-    "card-game",
-    0
-   ],
-   [
-    "course-planner",
-    2
-   ]
+   {
+    "slug": "card-game",
+    "id": "two_digits",
+    "text": "A 5 should capture a 10 from the table, but no capture is found."
+   },
+   {
+    "slug": "course-planner",
+    "id": "spaces",
+    "text": "A course with two prerequisites in the catalog file is reported as needing an unknown course."
+   }
   ],
   "projects": [
-   "payment-reconciliation",
-   "shipping-cost",
-   "payment-validation",
-   "password-reset"
+   {
+    "slug": "payment-reconciliation",
+    "id": "memo_commas",
+    "text": "A line is `id,amount,memo`, and only the first two commas separate. The memo can contain more of them."
+   },
+   {
+    "slug": "shipping-cost",
+    "id": "strict_lines",
+    "text": "A line has exactly five columns, separated by spaces, and the kind is `each` or `fixed`."
+   },
+   {
+    "slug": "payment-validation",
+    "id": "single_spaces",
+    "text": "People type the number in groups, so single spaces between digits are fine. Spaces at the beginning or the end, two in a row, and hyphens aren't."
+   },
+   {
+    "slug": "password-reset",
+    "id": "url_as_is",
+    "text": "The address is used as it is configured: scheme, port and path stay. Only slashes at the end are dropped."
+   }
   ]
  },
  "mutable-default": {
@@ -4031,13 +4347,18 @@
    }
   ],
   "exercises": [
-   [
-    "card-game",
-    2
-   ]
+   {
+    "slug": "card-game",
+    "id": "own_table",
+    "text": "A brand-new `Game` already has cards on its table. They come from an earlier game."
+   }
   ],
   "projects": [
-   "loan-lifecycle"
+   {
+    "slug": "loan-lifecycle",
+    "id": "own_state",
+    "text": "Every service has its own loans. Two services share nothing."
+   }
   ]
  },
  "changing-while-looping": {
@@ -4192,8 +4513,20 @@
     ]
    }
   ],
-  "exercises": [],
-  "projects": []
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "all_due",
+    "text": "Ana and Bo both want a reminder for 9:00. Ana gets hers. Bo's comes a minute late."
+   }
+  ],
+  "projects": [
+   {
+    "slug": "transactions-list",
+    "id": "only_hides",
+    "text": "A filter only hides. With the next one, everything that matches it is there again."
+   }
+  ]
  },
  "same-or-equal": {
   "id": "same-or-equal",
@@ -4363,16 +4696,33 @@
    }
   ],
   "exercises": [
-   [
-    "restaurant-seating",
-    2
-   ]
+   {
+    "slug": "restaurant-seating",
+    "id": "two_smiths",
+    "text": "Two different parties are both called Smith. When the first is seated, the second disappears from the waitlist too."
+   }
   ],
   "projects": [
-   "movie-recommendation",
-   "return-risk",
-   "keyword-blocking",
-   "http-redirects"
+   {
+    "slug": "movie-recommendation",
+    "id": "text_keys",
+    "text": "The ratings come from JSON, where keys are always text: `\"7\"` is the rating of movie 7."
+   },
+   {
+    "slug": "return-risk",
+    "id": "no_bools",
+    "text": "`True` and `False` are not numbers here, although Python counts them as integers."
+   },
+   {
+    "slug": "keyword-blocking",
+    "id": "any_case",
+    "text": "A keyword matches anywhere in the text, also inside a word, and upper or lower case doesn't matter. `Straße` and `STRASSE` are the same."
+   },
+   {
+    "slug": "http-redirects",
+    "id": "any_case",
+    "text": "The names of headers can be written in any case. `authorization` is the same header as `Authorization`."
+   }
   ]
  },
  "late-binding": {
@@ -4526,9 +4876,19 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "own_channel",
+    "text": "The service has mail and SMS. Ana wants a mail, but gets a text message. With only one channel, everything works."
+   }
+  ],
   "projects": [
-   "event-recommendation"
+   {
+    "slug": "event-recommendation",
+    "id": "every_category",
+    "text": "With several names, an event of any of them matches."
+   }
   ]
  },
  "read-once": {
@@ -4683,12 +5043,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "any_sales",
+    "text": "With a list of sales, `summarize` is right. With the sales straight from `read_sales`, it finds 2 sales, but 0 pieces and no revenue."
+   }
+  ],
   "projects": [
-   "return-risk",
-   "aggregate-transactions",
-   "image-pipeline",
-   "stack-trace-processor"
+   {
+    "slug": "return-risk",
+    "id": "one_pass",
+    "text": "The input can be any iterable and is read only once, so a generator works."
+   },
+   {
+    "slug": "aggregate-transactions",
+    "id": "read_once",
+    "text": "`contracts` can be an iterator that is read only once, and very long. So the contracts are sorted into a dict first, in a single pass."
+   },
+   {
+    "slug": "image-pipeline",
+    "id": "lazy",
+    "text": "The input is read lazily: apart from the images in flight, at most one image has been taken from it."
+   },
+   {
+    "slug": "stack-trace-processor",
+    "id": "lazy",
+    "text": "Reads one sample at a time and yields its events before it reads the next one. A recording may not fit into memory."
+   }
   ]
  },
  "check-then-act": {
@@ -4855,12 +5237,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "seats_first",
+    "text": "Ana buys the last five seats. While she is looking for her card, Bo buys the same five. Both have paid, and there are -5 seats left."
+   }
+  ],
   "projects": [
-   "rate-limiter",
-   "url-shortener",
-   "reservation-incident",
-   "inventory-api"
+   {
+    "slug": "rate-limiter",
+    "id": "atomic",
+    "text": "Deciding a request and updating state and statistics is one atomic step."
+   },
+   {
+    "slug": "url-shortener",
+    "id": "unique_insert",
+    "text": "The database decides who gets a code: when two requests want the same one, exactly one succeeds and the other raises `Taken`."
+   },
+   {
+    "slug": "reservation-incident",
+    "id": "one_transaction",
+    "text": "Checking for a free place, storing the reservation and changing the counter happen in one transaction."
+   },
+   {
+    "slug": "inventory-api",
+    "id": "version_checked",
+    "text": "An update names the version it is based on. Checking the version and raising it by one is a single step in the database, so only one of two updates with the same version succeeds."
+   }
   ]
  },
  "done-twice": {
@@ -5027,12 +5431,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "once_per_key",
+    "text": "The network was slow, so the app sent the same request again. Now Ana has two reminders for one appointment."
+   }
+  ],
   "projects": [
-   "payment-reconciliation",
-   "issue-service",
-   "tool-calling-agent",
-   "password-reset"
+   {
+    "slug": "payment-reconciliation",
+    "id": "replay",
+    "text": "The same key with the same lines returns the first results again and settles nothing."
+   },
+   {
+    "slug": "issue-service",
+    "id": "replay",
+    "text": "The same key with the same data returns the issue as it was first returned, with `created` false, however often it is sent."
+   },
+   {
+    "slug": "tool-calling-agent",
+    "id": "replay",
+    "text": "An id that was seen before in this run gets the saved result, and the tool doesn't run again."
+   },
+   {
+    "slug": "password-reset",
+    "id": "one_time",
+    "text": "A code works once. After that it is deleted."
+   }
   ]
  },
  "swallowed-error": {
@@ -5187,12 +5613,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "reported",
+    "text": "A line with a mistake in it isn't imported, which is right. But nobody finds out: the list of problems stays empty."
+   }
+  ],
   "projects": [
-   "comment-moderation",
-   "inventory-api",
-   "image-pipeline",
-   "tool-calling-agent"
+   {
+    "slug": "comment-moderation",
+    "id": "fail_closed",
+    "text": "When the checker raises or answers anything but `True` or `False`, the call raises `CheckerDown`: nothing is published and nobody gets a strike."
+   },
+   {
+    "slug": "inventory-api",
+    "id": "stored",
+    "text": "201 means that the item is stored. If the database refuses it, the answer is an error."
+   },
+   {
+    "slug": "image-pipeline",
+    "id": "isolated",
+    "text": "When a step fails, the image gets a result with `ok` false, the name of the step and the error; its later steps don't run, and other images aren't affected."
+   },
+   {
+    "slug": "tool-calling-agent",
+    "id": "errors_are_results",
+    "text": "A tool that fails gives a result with `ok` false and the error as text, such as `ValueError: no such city`. A tool that doesn't exist does too. The loop goes on."
+   }
   ]
  },
  "whose-is-it": {
@@ -5371,12 +5819,34 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "own_order",
+    "text": "Bo types in the number of Ana's order and gets a refund for it."
+   }
+  ],
   "projects": [
-   "url-shortener",
-   "reservation-incident",
-   "watchlists",
-   "comment-moderation"
+   {
+    "slug": "url-shortener",
+    "id": "owner_only",
+    "text": "Only the owner may delete a link; anyone else gets `Forbidden`."
+   },
+   {
+    "slug": "reservation-incident",
+    "id": "own_only",
+    "text": "People can cancel only their own reservations; anybody else's id raises `NotFound`."
+   },
+   {
+    "slug": "watchlists",
+    "id": "owner_only",
+    "text": "Only the owner can read or change a list. For everybody else it raises `NotFound`, as if there were no such list."
+   },
+   {
+    "slug": "comment-moderation",
+    "id": "owner_only",
+    "text": "Only the author can edit a review: `NotAllowed`, before the checker is asked."
+   }
   ]
  },
  "join-doubles": {
@@ -5543,9 +6013,19 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "counted_once",
+    "text": "Ana buys 2 tickets, a programme and the coat check. The report says that 4 tickets were sold. Without extras, or with only one, it is right."
+   }
+  ],
   "projects": [
-   "sales-reporting"
+   {
+    "slug": "sales-reporting",
+    "id": "counts_once",
+    "text": "A customer with several sales counts once."
+   }
   ]
  }
 }

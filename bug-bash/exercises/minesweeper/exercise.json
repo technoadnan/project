@@ -1,11 +1,9 @@
 {
   "title": "Minesweeper",
-  "tier": "free",
   "difficulty": "easy",
   "minutes": 20,
   "summary": "Revealing, flagging and opening empty areas on a minefield.",
   "brief": "The game logic for Minesweeper. `board.py` holds the minefield: its size, the mines, which cells are open or flagged, and the neighbour counts. `game.py` has the player's actions: reveal a cell (opening empty areas as it spreads), toggle a flag, and check for a win. `main.py` is a small text front end.",
-  "entry": "game.py",
   "quiz": [
     {
       "q": "When `reveal` opens a cell with no neighbouring mines, how does it open the empty area around it?",
@@ -35,7 +33,7 @@
       "title": "Edge of the field",
       "file": "board.py",
       "test": "test_flood_fill_stays_on_board",
-      "description": "Opening an empty corner should open the board and nothing else, but `test_flood_fill_stays_on_board` finds extra cells in `board.revealed`. Find the bug that lets cells outside the board count as neighbours.",
+      "description": "Opening an empty corner should open the board and nothing else, but afterwards `board.revealed` has cells in it that don't exist.",
       "hints": [
         "Print `board.revealed` after the reveal. Which cells are there that shouldn't be?",
         "Valid rows are `0 .. rows - 1`. Look at the comparison operators in `in_bounds`."
@@ -53,7 +51,7 @@
       "title": "Flags in the flood",
       "file": "game.py",
       "test": "test_flood_does_not_open_flagged_cells",
-      "description": "A flagged cell should stay closed even when an empty area spreads over it. `test_flood_does_not_open_flagged_cells` shows the flood opening it anyway. Find and fix the bug in `game.py`.",
+      "description": "A flagged cell should stay closed when an empty area spreads over it, but it's opened anyway.",
       "hints": [
         "`reveal` checks flags for the cell you click. Does the spreading loop check them too?",
         "In the `while stack` loop, skip a cell if it is already revealed *or* flagged."

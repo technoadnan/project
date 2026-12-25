@@ -1,0 +1,107 @@
+{
+  "title": "Ticket Office",
+  "difficulty": "hard",
+  "minutes": 40,
+  "summary": "Sells tickets from a database, gives money back, and counts what was sold.",
+  "brief": "The ticket office of a small theatre, with its data in SQLite. `office.py` sells tickets and takes them back, `report.py` counts tickets and extras such as a programme or the coat check, and `db.py` has the tables. Many customers use the website at the same time. `main.py` plays an evening before the show.",
+  "quiz": [
+    {
+      "q": "Bo asks for the refund of Ana's order. Why does the answer say that there is no such order, and not that it belongs to somebody else?",
+      "options": [
+        "Because the order is deleted when Bo asks for it",
+        "Because SQLite can't tell the two cases apart",
+        "Because otherwise Bo would learn which orders exist",
+        "Because `NotFound` is faster than another check"
+      ],
+      "answer": 2,
+      "explain": "An answer such as \"this order isn't yours\" confirms that the number is a real order. With the same answer in both cases, trying out numbers tells nobody anything."
+    },
+    {
+      "q": "What does `sales` say about a show that nobody has bought a ticket for?",
+      "options": [
+        "Nothing, the show is missing",
+        "Its title, with 0 tickets and 0 for extras",
+        "Its title, with `None` twice",
+        "It raises `NotFound`"
+      ],
+      "answer": 1,
+      "explain": "`LEFT JOIN` keeps shows without orders, and `COALESCE` turns the `NULL` of an empty sum into 0."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Five seats, ten tickets",
+      "file": "office.py",
+      "test": "test_two_customers_want_the_last_seats",
+      "description": "Ana buys the last five seats. While she is looking for her card, Bo buys the same five. Both have paid, and there are -5 seats left.",
+      "hints": [
+        "Write down in which order `buy` checks the seats, takes the money and takes the seats. What can another customer do in between?",
+        "Take the seats first, with the check and the change in one statement: `UPDATE shows SET seats_left = seats_left - ? WHERE id = ? AND seats_left >= ?`. If its `rowcount` is 0, there weren't enough. If paying fails, give them back."
+      ],
+      "explain": "Between the check and the `UPDATE`, the customer pays, and that can take a minute. Everybody who asks in that minute sees free seats. One `UPDATE` with the condition in its `WHERE` checks and takes the seats in a single step, before anybody pays. If the payment fails, the seats have to go back.",
+      "fix": [
+        {
+          "find": "    if show[\"seats_left\"] < tickets:\n        raise SoldOut(f\"there are no {tickets} seats left for {show['title']}\")\n    pay(amount)\n    db.execute(\"UPDATE shows SET seats_left = seats_left - ? WHERE id = ?\", (tickets, show_id))\n",
+          "replace": "    taken = db.execute(\n        \"UPDATE shows SET seats_left = seats_left - ? WHERE id = ? AND seats_left >= ?\",\n        (tickets, show_id, tickets),\n    )\n    if not taken.rowcount:\n        raise SoldOut(f\"there are no {tickets} seats left for {show['title']}\")\n    try:\n        pay(amount)\n    except Exception:\n        db.execute(\"UPDATE shows SET seats_left = seats_left + ? WHERE id = ?\", (tickets, show_id))\n        raise\n"
+        }
+      ],
+      "pattern": "race condition"
+    },
+    {
+      "title": "Money for Bo",
+      "file": "office.py",
+      "test": "test_refund_for_somebody_else",
+      "description": "Bo types in the number of Ana's order and gets a refund for it.",
+      "hints": [
+        "`refund` gets the customer. Where does it use the name?",
+        "Search for the order with both: `WHERE id = ? AND customer = ? AND state = 'paid'`."
+      ],
+      "explain": "The code looked for a paid order with this number, but never asked whose it is. Order numbers are easy to guess, so the customer belongs in the `WHERE`, too. For everybody else, there is no such order.",
+      "fix": [
+        {
+          "find": "        \"SELECT * FROM orders WHERE id = ? AND state = 'paid'\",\n        (order_id,),\n",
+          "replace": "        \"SELECT * FROM orders WHERE id = ? AND customer = ? AND state = 'paid'\",\n        (order_id, customer),\n"
+        }
+      ],
+      "pattern": "authorization"
+    },
+    {
+      "title": "More tickets with extras",
+      "file": "report.py",
+      "test": "test_sales_with_two_extras",
+      "description": "Ana buys 2 tickets, a programme and the coat check. The report says that 4 tickets were sold. Without extras, or with only one, it is right.",
+      "hints": [
+        "Run the query without `SUM` and `GROUP BY`. How many rows does Ana's order have?",
+        "Add up the extras of each order before the join, so that there is one row for each order: `LEFT JOIN (SELECT order_id, SUM(price) AS price FROM extras GROUP BY order_id) AS extras`."
+      ],
+      "explain": "The join makes a row for every extra, and each of these rows has the tickets of the whole order in it. `SUM(orders.tickets)` counts them all. If the extras are added up in a subquery first, every order stays a single row. `DISTINCT` inside the `SUM` would be wrong as well: two orders of the same size would count as one.",
+      "fix": [
+        {
+          "find": "        LEFT JOIN extras ON extras.order_id = orders.id\n",
+          "replace": "        LEFT JOIN (SELECT order_id, SUM(price) AS price FROM extras GROUP BY order_id) AS extras\n            ON extras.order_id = orders.id\n"
+        }
+      ],
+      "pattern": "SQL"
+    }
+  ],
+  "spec": {
+    "task": "Sell the tickets of a small theatre, take them back, and count what was sold.",
+    "rules": [
+      "Tickets are never sold twice. The seats are taken before the customer pays, so nobody pays for a seat that is gone. If the payment fails, they are free again.",
+      "Customers pay for their tickets and extras in one amount, in cents.",
+      "A refund is only for the customer who has bought the tickets, and only once. Everybody else gets `NotFound`, as if there was no such order.",
+      "After a refund, the seats are free again.",
+      "`sales` counts every ticket once, however many extras an order has. Refunded orders don't count. A show without orders is in the list, too."
+    ],
+    "example": {
+      "call": "buy(db, \"ana\", show, 2, pay, extras=[\"programme\"])\nsales(db)",
+      "result": "[(\"Magic Show\", 2, 500)]"
+    },
+    "files": {
+      "db.py": "The tables, and small helpers for them",
+      "office.py": "Selling tickets and giving money back",
+      "report.py": "Counts what was sold",
+      "main.py": "Plays an evening before the show (not tested)"
+    }
+  }
+}

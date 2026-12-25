@@ -1,0 +1,108 @@
+{
+  "title": "League Table",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "The table of a football league: goals, points and a few numbers about the season.",
+  "brief": "The website of a small football league shows its table after every weekend. `results.py` reads the results, `table.py` counts games, goals and points, and `stats.py` has a few numbers for the front page. `main.py` prints the table of a short season.",
+  "quiz": [
+    {
+      "q": "Two teams have the same points and the same goal difference. Which one is higher in `standings()`?",
+      "options": [
+        "The one that has scored more goals",
+        "The one whose name comes first in the alphabet",
+        "The one that won their last game",
+        "The one that was added to the league first"
+      ],
+      "answer": 0,
+      "explain": "The key goes through points, goal difference, goals scored and name, in this order. The name only decides if the first three are equal."
+    },
+    {
+      "q": "What does `biggest_win([])` do?",
+      "options": [
+        "It returns `None`",
+        "It raises `ValueError`",
+        "It returns an empty tuple",
+        "It returns 0"
+      ],
+      "answer": 0,
+      "explain": "`max` raises `ValueError` for an empty list, unless it gets a `default`. Here that is `None`."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Goals against the guests",
+      "file": "table.py",
+      "test": "test_goals_of_the_away_team",
+      "description": "City lose 2-1 at Rovers. Their row should say 1 goal scored and 2 conceded, but it says 1 and 1.",
+      "hints": [
+        "The home team is right. Read the lines for `host` and for `guest` side by side.",
+        "Say what `away_goals` is in the last line for `guest`: the guests' own goals. They concede what the home team scores."
+      ],
+      "explain": "The lines for `guest` were copied from those for `host`, and one name was left as it was. The guests concede `home_goals`, not their own `away_goals`.",
+      "fix": [
+        {
+          "find": "        guest[\"conceded\"] += away_goals\n",
+          "replace": "        guest[\"conceded\"] += home_goals\n"
+        }
+      ],
+      "pattern": "copy and paste"
+    },
+    {
+      "title": "Last week's table",
+      "file": "table.py",
+      "test": "test_saved_table_stays_the_same",
+      "description": "The table of the first weekend is saved for later. After the second weekend, the saved one shows the new points.",
+      "hints": [
+        "`sorted` makes a new list. But what is in it?",
+        "The rows in the new list are the same dicts that `add` changes. Give the caller copies: `dict(row)`."
+      ],
+      "explain": "`sorted` returns a new list, but with the same dicts in it, and `add` goes on changing those. `standings` has to copy every row: `rows = [dict(row) for row in self.rows.values()]`.",
+      "fix": [
+        {
+          "find": "        rows = self.rows.values()\n",
+          "replace": "        rows = [dict(row) for row in self.rows.values()]\n"
+        }
+      ],
+      "pattern": "aliasing"
+    },
+    {
+      "title": "Before the first game",
+      "file": "stats.py",
+      "test": "test_goals_per_game_before_the_season",
+      "description": "In August nobody has played yet, and the front page crashes with a `ZeroDivisionError`.",
+      "hints": [
+        "What is `len(games)` before the first game?",
+        "Answer that case first: return 0 if there are no games."
+      ],
+      "explain": "Without a game, `len(games)` is 0, and nothing can be divided by 0. The empty season needs an answer of its own: `if not games: return 0`.",
+      "fix": [
+        {
+          "find": "    goals = sum(home_goals + away_goals for _, home_goals, away_goals, _ in games)\n",
+          "replace": "    if not games:\n        return 0\n    goals = sum(home_goals + away_goals for _, home_goals, away_goals, _ in games)\n"
+        }
+      ],
+      "pattern": "edge case"
+    }
+  ],
+  "spec": {
+    "task": "The table of a football league, and a few numbers about the season.",
+    "rules": [
+      "A win is worth 3 points and a draw 1.",
+      "A game counts for both teams: what one of them scores, the other one concedes.",
+      "The table is sorted by points, then by goal difference, then by goals scored, and then by name.",
+      "`standings` returns a table that stays as it is. Later games don't change it, and changing it doesn't change the league.",
+      "`goals_per_game` is rounded to one decimal. As long as nobody has played, it is 0.",
+      "`biggest_win` is the game with the largest difference, and the first one of several. Without a game it is `None`."
+    ],
+    "example": {
+      "call": "league.add(\"Rovers\", 2, 1, \"City\")\nleague.standings()[0]",
+      "result": "{\"team\": \"Rovers\", \"played\": 1, \"scored\": 2, \"conceded\": 1, \"points\": 3}"
+    },
+    "files": {
+      "results.py": "Reads a line such as `Rovers 2-1 City`",
+      "table.py": "The table with games, goals and points",
+      "stats.py": "Numbers about the season",
+      "main.py": "Prints the table of a short season (not tested)"
+    }
+  }
+}

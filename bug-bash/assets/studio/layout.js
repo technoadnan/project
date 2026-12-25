@@ -27,7 +27,8 @@ export class Layout {
     this.apply();
   }
 
-  isDrawer(which) { return which in DRAWER_BELOW && window.innerWidth < DRAWER_BELOW[which]; }
+  /* Not innerWidth: on a phone that grows with anything that sticks out. */
+  isDrawer(which) { return which in DRAWER_BELOW && document.documentElement.clientWidth < DRAWER_BELOW[which]; }
   shown(which) { return this.isDrawer(which) ? this.drawer === which : this.open[which]; }
 
   toggle(which, force) {

@@ -1,11 +1,12 @@
-/* Checks the browser side of the projects without a browser.
+/* Checks the browser side of the projects and exercises without a browser.
  *
  *  1. template.js renders exactly what projectkit.py renders;
  *  2. merge, diff, markdown and source helpers do what they promise;
- *  3. in every project the agent recognises each function and each rule: told
+ *  3. everywhere, the agent recognises each function and each rule: told
  *     everything, it ends at the solution; told nothing, at the naive version;
  *  4. it understands rules in everyday words, also in words it hasn't seen, and
- *     takes no vague request for a rule.
+ *     takes no vague request for a rule;
+ *  5. whatever somebody did, the report adds up and has something to say.
  *
  * Usage: node bug-bash/tools/check_studio.mjs [slug ...]
  */
@@ -20,6 +21,7 @@ import { findFunction, addImport, outline } from "../assets/studio/code.js";
 import { Agent, freshMemory } from "../assets/studio/agent.js";
 import { Likeness } from "../assets/studio/likeness.js";
 import { grade, gradeAnswer } from "../assets/studio/grade.js";
+import { kindOf } from "../assets/studio/kinds.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const problems = [];
@@ -42,6 +44,16 @@ const VAGUE = [
   "find the root cause", "review your code and correct it", "be careful with the details", "use best practices",
   "I don't understand this project"
 ];
+// Sentences that look like something else, and what has to come of them: a rule, a new line, or an answer.
+const TRICKY = {
+  "league-table": [["what does add do?", { says: /`add` counts a game/ }], ["explain add", { says: /`add` counts a game/ }]],
+  "reminder-service": [["both jobs have to run when they are due at the same time", { told: "all_due" }], ["at what time does a job run?", { says: /`run_due`/ }],
+    ["what is a closure?", { says: /looks variables up/ }], ["import functools", { adds: "import functools" }], ["add `import json`", { adds: "import json" }]],
+  "sales-import": [["the import should tell us which lines were skipped", { told: "reported" }], ["summarize should go through the sales only once", { told: "any_sales" }],
+    ["summarize the README", { says: /README/ }], ["What is a generator?", { says: /one at a time/ }], ["the import is broken", { adds: null }], ["the import fails in some cases", { adds: null }],
+    ["add an import for json", { adds: "import json" }], ["from collections import Counter, deque at the top of summary.py", { adds: "from collections import Counter, deque" }]],
+  "ticket-office": [["what is a race condition?", { says: /who gets there first/ }], ["connect the extras to the orders in a subquery, with one row per order", { told: "counted_once" }]],
+};
 const check = (ok, message) => { checks++; if (!ok) problems.push(message); };
 const same = (a, b, message) => check(a === b, `${message}\n    got      ${JSON.stringify(a).slice(0, 300)}\n    expected ${JSON.stringify(b).slice(0, 300)}`);
 
@@ -67,18 +79,22 @@ check(markdown("- a\n  b\n- c\n\n1. d").startsWith("<ul><li>a b</li><li>c</li></
 check(!markdown("<img onerror=x>").includes("<img"), "Markdown escapes HTML");
 same(markdown("**a *b* c** **d**"), "<p><strong>a <em>b</em> c</strong> <strong>d</strong></p>", "italics inside bold");
 
-/* --------------------------------------------------------------- projects */
+/* ------------------------------------------------- projects, exercises */
+globalThis.window = { BugBash: {} };
+const { order } = await import("../assets/studio/exercise.js");
 const wanted = process.argv.slice(2);
-const renders = JSON.parse(execFileSync("python3", [join(here, "build_projects.py"), "--renders", ...wanted], { maxBuffer: 1 << 28 }));
-const folder = join(here, "..", "assets", "projects");
-const slugs = readdirSync(folder).filter((f) => f.endsWith(".json") && f !== "lib.json").map((f) => f.slice(0, -5))
-  .filter((s) => !wanted.length || wanted.includes(s));
-for (const slug of slugs) {
-  const p = JSON.parse(readFileSync(join(folder, slug + ".json"), "utf8"));
+const everything = [["projects", "build_projects.py"], ["exercises", "build_exercises.py"]].flatMap(([name, tool]) => {
+  const folder = join(here, "..", "assets", name);
+  const slugs = readdirSync(folder).filter((f) => f.endsWith(".json") && f !== "lib.json").map((f) => f.slice(0, -5))
+    .filter((s) => !wanted.length || wanted.includes(s));
+  const renders = slugs.length ? JSON.parse(execFileSync("python3", [join(here, tool), "--renders", ...slugs], { maxBuffer: 1 << 28 })) : {};
+  return slugs.map((slug) => ({ slug, p: JSON.parse(readFileSync(join(folder, slug + ".json"), "utf8")), render: renders[slug] }));
+});
+const places = [];
+for (const { slug, p, render: verified } of everything) {
   const secret = JSON.parse(Buffer.from(p.secret, "base64").toString("utf8"));
   const say = (message) => `[${slug}] ${message}`;
-  if (!renders[slug]) continue;
-  for (const { units, flags, files } of renders[slug].versions) {
+  for (const { units, flags, files } of verified.versions) {
     for (const [path, text] of Object.entries(files)) {
       same(render(secret.templates[path], units, flags), text, say(`${path} renders differently for ${JSON.stringify({ units: units.length, flags })}`));
     }
@@ -122,6 +138,11 @@ for (const slug of slugs) {
     const { score, feedback } = gradeAnswer(q, q.model);
     check(score === 100, say(`the model answer to question ${i + 1} gets ${score}: ${feedback}`));
     check(gradeAnswer(q, "I did it because it works well for me and the tests pass now.").score < 50, say(`an empty phrase gets half the points for question ${i + 1}`));
+  });
+  // The options of a question come in an order of its own, and none gets lost.
+  (p.quiz || []).forEach((q, i) => {
+    same([...order(q)].sort().join(), q.options.map((_, n) => n).join(), say(`the options of question ${i + 1}`));
+    places.push(order(q).indexOf(secret.quiz[i].answer));
   });
   // A message about one function leaves the others alone, whatever words they share.
   for (const r of secret.rules) {
@@ -170,7 +191,14 @@ for (const slug of slugs) {
   for (const r of secret.rules.filter((x) => x.test)) {
     const reply = talk([`Write a regression test: ${r.text}`]).replies[0];
     check(reply.wroteTest, say(`asking for a test of ${r.id} got: ${reply.text}`));
-    if (reply.wroteTest) same(reply.edit.files["test_extra.py"], renders[slug].tests[r.id], say(`the test for ${r.id} differs from the one that was verified`));
+    if (reply.wroteTest) same(reply.edit.files[kindOf(p).extra], verified.tests[r.id], say(`the test for ${r.id} differs from the one that was verified`));
+  }
+  for (const [message, want] of TRICKY[slug] || []) {
+    const { files, replies: [reply] } = talk([message]), got = say(`"${message}" got: ${reply.told.join(", ") || "no rule"}, ${reply.text}`);
+    if (want.told) check(reply.told.join() === want.told, got);
+    if (want.says) check(want.says.test(reply.text) && !reply.edit, got);
+    const added = Object.keys(files).flatMap((path) => diffLines(starter[path], files[path]).filter((l) => l.t === "+" && l.text).map((l) => l.text));
+    if ("adds" in want) check(want.adds ? added.join() === want.adds : !added.length, `${got} ${added}`);
   }
   // Whatever way somebody worked, every part of the report has something to say.
   const best = { ...starter, ...Object.fromEntries(Object.entries(secret.templates).map(([path, nodes]) => [path, render(nodes, all, on)])) };
@@ -183,7 +211,8 @@ for (const slug of slugs) {
     const chat = messages.flatMap((text, i) => [{ role: "user", at: i, text }, { role: "agent", at: i, ...replies[i], edit: replies[i].edit && { status: "accepted", files: [] } }]);
     const ran = secret.hiddenTests.map((t, i) => ({ ...t, status: i < ratio * secret.hiddenTests.length ? "passed" : "failed", seconds: 0, message: "" }));
     const r = grade({ project: p, secret, files: ratio ? best : starter, starter, own: [], now: 9, hidden: { tests: ran }, quality: { score: 20, notes: [], grade: "A", minutes: 1 },
-      session: { events: [{ k: "run", t: 1, passed: 1, total: 2, hash: "x" }, { k: "edit", t: 2, path: p.modules[0] }], sessions: [{ messages: chat }], answers: {}, finalHash: "y" } });
+      session: { events: [{ k: "run", t: 1, passed: 1, total: 2, hash: "x" }, { k: "edit", t: 2, path: p.modules[0] }], sessions: [{ messages: chat }], answers: {}, finalHash: "y",
+        quiz: Object.fromEntries((p.quiz || []).map((q, i) => [`q${i + 1}`, order(q).slice(0, Math.round(ratio * 4))])), hints: p.exercise && ratio ? { [rule.id]: ratio * 2 } : {} } });
     const parts = [r.behaviour, r.quality, r.direction, r.verification, r.reasoning];
     check(r.total === parts.reduce((n, part) => n + part.score, 0) && parts.every((part) => part.score >= 0 && part.score <= part.max), say(`${way}, ${ratio}: the points don't add up`));
     check(r.direction.notes.length && r.verification.notes.length && r.assessor.asks.length, say(`${way}, ${ratio}: a part of the report is empty`));
@@ -194,9 +223,12 @@ for (const slug of slugs) {
   talk([p.summary, "go", ...secret.rules.slice(0, 2).map((r) => r.text), "go"], "plan");
 }
 check(unseen.understood >= 0.85 * unseen.all, `only ${unseen.understood} of ${unseen.all} unseen wordings were understood`);
+if (places.length > 30) {
+  for (const n of [0, 1, 2, 3]) check(places.filter((at) => at === n).length > places.length / 8, `the right answer is rarely option ${n + 1}: ${places.join(" ")}`);
+}
 if (problems.length) {
   console.log(problems.slice(0, 25).join("\n"));
   console.log(`\n${problems.length} of ${checks} checks failed`);
   process.exit(1);
 }
-console.log(`ok  ${checks} checks on ${slugs.length} projects, ${unseen.understood} of ${unseen.all} unseen wordings understood`);
+console.log(`ok  ${checks} checks on ${everything.length} projects and exercises, ${unseen.understood} of ${unseen.all} unseen wordings understood`);

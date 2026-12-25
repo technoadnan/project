@@ -1,11 +1,9 @@
 {
   "title": "Restaurant Seating",
-  "tier": "free",
   "difficulty": "hard",
   "minutes": 40,
   "summary": "A host stand seating parties from a VIP-first waitlist.",
   "brief": "The software at a restaurant's host stand. `models.py` defines parties and tables. `waitlist.py` keeps waiting parties in order: VIPs first, then by arrival. `host.py` seats the next party that fits, at the smallest suitable table, and frees tables when guests leave. `main.py` runs a short demo evening.",
-  "entry": "host.py",
   "quiz": [
     {
       "q": "`Party` is a `@dataclass`. When are two `Party` objects `==` to each other?",
@@ -35,7 +33,7 @@
       "title": "Best fit",
       "file": "host.py",
       "test": "test_smallest_table_that_fits",
-      "description": "A party of 3 is put at the 8-seat table even though a 4-seat table is free. `test_smallest_table_that_fits` fails. Find and fix the bug in `host.py`.",
+      "description": "A party of 3 is put at the 8-seat table even though a 4-seat table is free.",
       "hints": [
         "Compare the `best_table` docstring with what it returns. What order is `fits` in?",
         "`fits` is in table-number order, so `fits[0]` is the *first* fit, not the best one. Use `min(fits, key=lambda t: (t.seats, t.number))`."
@@ -53,7 +51,7 @@
       "title": "Stuck behind a big party",
       "file": "host.py",
       "test": "test_later_party_seated_when_front_does_not_fit",
-      "description": "A party of 6 is at the front of the line and only a 2-top is free. The party of 2 behind them should be seated now, but nobody is. `test_later_party_seated_when_front_does_not_fit` fails. Find and fix the bug.",
+      "description": "A party of 6 is at the front of the line, and only a table for 2 is free. The party of 2 behind them should be seated now, but nobody is.",
       "hints": [
         "Read the second paragraph of the `seat_next` docstring, then follow the loop for the first party.",
         "Returning `None` inside the loop gives up after the first party. `continue` to the next one instead."
@@ -71,7 +69,7 @@
       "title": "Two Smiths",
       "file": "waitlist.py",
       "test": "test_same_name_parties_are_different_parties",
-      "description": "Two different parties are both called Smith. When the first is seated, the second disappears from the waitlist too. `test_same_name_parties_are_different_parties` fails. Find and fix the bug.",
+      "description": "Two different parties are both called Smith. When the first is seated, the second disappears from the waitlist too.",
       "hints": [
         "How does `Waitlist.remove` decide which entries to drop?",
         "Compare by identity (`is`), not by name, and not with `==` either: two Smith parties of 2 are equal dataclasses."

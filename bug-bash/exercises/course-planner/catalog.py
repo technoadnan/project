@@ -1,5 +1,5 @@
 def parse_catalog(text):
-    """Read a catalog file. One course per line:
+    """Read a catalog file with one course per line.
 
         CODE | CREDITS | PREREQ, PREREQ, ...
 

@@ -1,5 +1,7 @@
-/* Talks to the Python worker, one call at a time. A call that runs too long
- * kills the worker, and a fresh one starts in its place. */
+/* Talks to the Python worker, one call at a time. When a call runs too long or
+ * crashes Python, a fresh worker starts in place of the old one. */
+const CRASHED = "Python ran out of stack and had to start again. Is there a function that calls itself without an end, or data nested thousands of levels deep?";
+
 export class Python {
   constructor(onStatus) {
     this.onStatus = onStatus;
@@ -20,10 +22,16 @@ export class Python {
         else if (this.waiting && data.id === this.waiting.id) {
           const { done } = this.waiting;
           this.waiting = null;
-          done(data);
+          if (data.dead) this.restart();
+          done(data.dead ? { error: CRASHED } : data);
         }
       };
     });
+  }
+
+  restart() {
+    this.worker.terminate();
+    this.start();
   }
 
   /* Resolves to {value}, {error} or {timeout: true}. */
@@ -34,8 +42,7 @@ export class Python {
         const id = ++this.seq;
         const timer = setTimeout(() => {
           this.waiting = null;
-          this.worker.terminate();
-          this.start();
+          this.restart();
           resolve({ timeout: true });
         }, limit);
         this.waiting = { id, done: (data) => { clearTimeout(timer); resolve(data); } };

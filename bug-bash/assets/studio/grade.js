@@ -4,9 +4,11 @@
  * the syntax tree, and the log of what was asked, run and changed. There is no
  * AI judge, so the same work always gets the same score. The split follows the
  * published one for this kind of assessment: 50 behaviour, 20 quality, and 10
- * each for direction, verification and reasoning.
+ * each for direction, verification and reasoning. In an exercise, behaviour is
+ * about its bugs, and the reasoning is a quiz about the code.
  */
 import { diffLines, counts } from "./diff.js";
+import { kindOf, everyBug } from "./kinds.js";
 
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const quote = (s) => "`" + s + "`";
@@ -15,6 +17,7 @@ const list = (parts) => (parts.length < 2 ? parts[0] || ""
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const passed = (t) => t.status === "passed" || t.status === "skipped";
+const TRIES = [100, 50, 25];    // what a right answer in the quiz is worth, by the number of tries
 
 /* A short fingerprint of the learner's modules, to tell if a run is stale. */
 export function fingerprint(files, modules) {
@@ -48,7 +51,7 @@ export function gradeAnswer(question, answer) {
   return { score: clamp(score, 0, 100), question: question.text, answer: text, model, checks: checks.map(({ label, ok }) => ({ label, ok })), feedback: notes.join(" ") };
 }
 
-function behaviour(secret, hidden) {
+function behaviour(project, secret, hidden) {
   const ran = new Map(((hidden && hidden.tests) || []).map((t) => [t.id, t]));
   const broken = ((hidden && hidden.tests) || []).find((t) => t.broken);
   const tests = secret.hiddenTests.map((t) => {
@@ -62,8 +65,20 @@ function behaviour(secret, hidden) {
   const missed = secret.rules.filter((r) => failing.has(r.id) && (secret.ruleTests[r.id] || []).every((id) => !passed(tests.find((t) => t.id === id) || {})));
   const missedIds = new Set(missed.map((r) => r.id));
   const met = secret.rules.filter((r) => (secret.ruleTests[r.id] || []).every((id) => passed(tests.find((t) => t.id === id) || {})));
-  const score = ok === tests.length ? 50 : Math.min(49, Math.round((50 * ok) / tests.length));
-  return { score, max: 50, tests, passed: ok, total: tests.length, met, missed, unsure: secret.rules.filter((r) => !missedIds.has(r.id) && !met.includes(r)), ratio: ok / tests.length };
+  // An exercise is about its bugs. What worked before only counts if it is broken now.
+  const about = project.exercise ? tests.filter((t) => t.rules.length) : tests;
+  const broke = project.exercise ? tests.filter((t) => !t.rules.length && !passed(t)) : [];
+  const ratio = clamp((about.filter(passed).length - broke.length) / about.length, 0, 1);
+  const score = ok === tests.length ? 50 : Math.min(49, Math.round(50 * ratio));
+  return { score, max: 50, tests, passed: ok, total: tests.length, met, missed, unsure: secret.rules.filter((r) => !missedIds.has(r.id) && !met.includes(r)), ratio, broke,
+    bugs: project.exercise ? project.bugs.map((bug, i) => bugState(bug, secret.bugs[i], secret.rules[i], tests)) : null };
+}
+
+/* Every bug has two tests: the one from its ticket, and one with other values. */
+function bugState({ id, title, test }, { file, explain, pattern }, rule, tests) {
+  const own = tests.filter((t) => t.rules.includes(id)), right = own.filter(passed);
+  const state = right.length === own.length ? "fixed" : !right.length ? "open" : right.some((t) => t.id.endsWith(`.${test}`)) ? "narrow" : "partly";
+  return { id, title, file, state, rule: rule.text, ...(state === "fixed" ? { explain, pattern } : {}) };
 }
 
 function talk(session) {
@@ -89,7 +104,7 @@ function direction(project, secret, session, b) {
   const landed = work.filter((t) => t.reply.edit && t.reply.edit.status === "accepted");
   if (landed.every((t) => t.reply.intent === "test")) {
     const runs = session.events.filter((e) => e.k === "run").length;
-    const readFirst = session.events.some((e) => e.k === "open" && e.path === "README.md");
+    const readFirst = session.events.some((e) => e.k === "open" && ["README.md", "BUGS.md"].includes(e.path));
     let score = 5 + (runs >= 2 ? 1 : 0) + (runs >= 4 ? 1 : 0) + (readFirst ? 1 : 0) + (b.ratio === 1 ? 1 : 0) + (landed.length ? 1 : 0) - (vague ? 1 : 0);
     if (b.ratio < 0.5) score = Math.min(score, 4);
     notes.push(landed.length ? "You wrote the code yourself and had Rookie write tests, so this score comes from how you worked by hand."
@@ -163,13 +178,13 @@ function verification(project, session, own, now, b) {
   const last = runs[runs.length - 1];
   const final = last && last.hash === session.finalHash;
   if (final) score += last.passed === last.total ? 3 : 2;
-  notes.push(final ? (last.passed === last.total ? "The last run was on the code you submitted, with every public test passing."
+  notes.push(final ? (last.passed === last.total ? `The last run was on the code you submitted, with every ${kindOf(project).test} passing.`
     : `The last run was on the code you submitted, and ${plural(last.total - last.passed, "test")} still failed.`)
     : last ? "You changed the code after your last test run, so you submitted something you hadn't checked." : "You never ran the tests.");
 
   const mine = (own || []).filter((t) => t.status === "passed");
   const catching = mine.filter((t) => t.catches);
-  const poked = events.some((e) => e.k === "curl" || (e.k === "script" && /test_client|-c\b/.test(e.cmd || "")));
+  const poked = events.some((e) => e.k === "curl" || (e.k === "script" && /test_client|main\.py|-c\b/.test(e.cmd || "")));
   if (catching.length) {
     score += 2;
     notes.push(`${catching.length === 1 ? "Your own test" : `${catching.length} of your own tests`} ${catching.length === 1 ? "fails" : "fail"} on the original code and ${catching.length === 1 ? "passes" : "pass"} on yours: a regression test that proves something.`);
@@ -179,7 +194,8 @@ function verification(project, session, own, now, b) {
   } else if (poked) {
     score += 1.5;
     notes.push("You also tried the code by hand from the terminal.");
-  } else notes.push("You relied on the public tests alone. They only cover the basics.");
+  } else notes.push(project.exercise ? "You relied on the tests that were there. A test of your own shows whether the repair also holds for other values."
+    : "You relied on the public tests alone. They only cover the basics.");
   if (b.ratio < 1) {
     // Checking is worth what it finds.
     score *= 0.55 + 0.45 * b.ratio;
@@ -188,10 +204,19 @@ function verification(project, session, own, now, b) {
   return { score: clamp(Math.round(score), 0, 10), max: 10, notes, runs: runs.length, baseline, share, final: !!final, own: mine.length, catching: catching.length };
 }
 
-function reasoning(secret, session) {
+function reasoning(project, secret, session) {
+  if (project.exercise) return quiz(project, secret, session);
   const answers = secret.questions.map((q, i) => gradeAnswer(q, (session.answers || {})[`q${i + 1}`]));
   const mean = answers.length ? answers.reduce((n, a) => n + a.score, 0) / answers.length : 100;
   return { score: Math.round(mean / 10), max: 10, answers };
+}
+
+function quiz(project, secret, session) {
+  const answers = project.quiz.map((q, i) => {
+    const { answer, explain } = secret.quiz[i], tried = (session.quiz || {})[`q${i + 1}`] || [], at = tried.indexOf(answer);
+    return { question: q.q, tried: tried.map((n) => ({ text: q.options[n], right: n === answer })), score: at < 0 ? 0 : TRIES[at] || 0, explain: at < 0 ? null : explain };
+  });
+  return { score: Math.round(answers.reduce((n, a) => n + a.score, 0) / answers.length / 10), max: 10, answers, quiz: true };
 }
 
 function fileChanges(starter, files) {
@@ -240,38 +265,44 @@ function fluency(d, v, b) {
 }
 
 function assessor(project, secret, b, d, v, q, r, author, session) {
-  const strengths = [], concerns = [];
+  const strengths = [], concerns = [], { exercise } = project;
   const label = (rule) => `“${rule.text}”`;
-  if (b.ratio === 1) strengths.push("The code meets every rule in the README, including the ones the public tests don't mention.");
+  if (exercise && b.ratio === 1) strengths.push("Repaired every bug at its cause: the same rules hold for other values, too.");
+  else if (b.ratio === 1) strengths.push("The code meets every rule in the README, including the ones the public tests don't mention.");
+  else if (exercise && b.met.length) strengths.push(`Found and repaired ${plural(b.met.length, "bug")}, for example “${b.met[0].title}”.`);
   else if (b.met.length) strengths.push(`Found and handled ${plural(b.met.length, "README rule")}, for example ${label(b.met[0])}`);
   if (v.baseline && v.final && v.share === 1) strengths.push("Tested before, during and after the work.");
   if (v.catching) strengths.push("Left regression tests that fail on the original code.");
   if (d.caught && d.caught.length) strengths.push("Read the agent's output critically and corrected it.");
   if (q.grade === "A" && b.ratio > 0.7) strengths.push("Clean code that a reviewer could merge.");
-  if (r.score >= 8) strengths.push("Explains the reasoning behind the design in plain words.");
+  if (r.score >= 8) strengths.push(exercise ? "Reads code closely: the answers about it are right." : "Explains the reasoning behind the design in plain words.");
+  if (b.broke.length) concerns.push(`Broke something that worked: ${quote(b.broke[0].id.split(".").pop())} passed at the start.`);
+  if (b.bugs) b.bugs.filter((x) => x.state === "narrow").slice(0, 1).forEach((x) => concerns.push(`Repaired what the test shows and not the cause: “${x.title}” comes back with other values.`));
   b.missed.slice(0, 2).forEach((rule) => concerns.push(`Missed a stated rule: ${label(rule)}`));
   if (!v.final) concerns.push("Submitted code that was never run in its final form.");
   if (d.gaps && d.gaps.length > d.caught.length) concerns.push("Trusted the agent's summary instead of comparing the diff with the README.");
   if (d.work.length && d.specificity < 0.5) concerns.push("Left the decisions to the agent: most requests gave no rule.");
   if (author.share > 0.85 && author.agent > 8) concerns.push("Nearly every changed line came from the agent. Expect to be asked to explain them.");
-  if (r.score < 5) concerns.push("The written answers don't show why the design is the way it is.");
+  if (r.score < 5) concerns.push(!exercise ? "The written answers don't show why the design is the way it is."
+    : r.answers.some((a) => a.tried.length) ? "The answers about the code were mostly guesses. Read it once more, function by function." : "Skipped the questions about the code, so it isn't clear how much of it was understood.");
   if (q.grade === "C") concerns.push("The code works against the next person who has to change it.");
   const asks = [...secret.followups];
   b.missed.slice(0, 2).reverse().forEach((rule) => asks.unshift(rule.ask));
   return { strengths: strengths.slice(0, 4), concerns: concerns.slice(0, 4), asks: asks.slice(0, 4) };
 }
 
-function summary(secret, b, d, v, q) {
+function summary(project, secret, b, d, v, q) {
   const name = (rule) => quote(rule.unit.split(".").pop());
   const said = (rules) => {
     const byUnit = new Map();
     rules.forEach((r) => { if (!byUnit.has(r.unit)) byUnit.set(r.unit, r); });
     return list([...byUnit.values()].slice(0, 2).map((r) => `${name(r)} ${r.say}`));
   };
-  let text = b.ratio === 1 ? `Every hidden test passes: ${said(b.met)}.`
-    : b.passed === 0 ? "None of the hidden tests pass yet."
-      : `${b.passed} of ${b.total} hidden tests pass.`;
-  if (b.missed.length) text += ` Still missing: ${b.missed.slice(0, 2).map((r) => `“${r.text.replace(/\.$/, "")}”`).join(" and ")}${b.missed.length > 2 ? `, and ${plural(b.missed.length - 2, "more rule")}` : ""}.`;
+  let text = project.exercise ? bugSummary(b, said)
+    : b.ratio === 1 ? `Every hidden test passes: ${said(b.met)}.`
+      : b.passed === 0 ? "None of the hidden tests pass yet."
+        : `${b.passed} of ${b.total} hidden tests pass.`;
+  if (b.missed.length && !project.exercise) text += ` Still missing: ${b.missed.slice(0, 2).map((r) => `“${r.text.replace(/\.$/, "")}”`).join(" and ")}${b.missed.length > 2 ? `, and ${plural(b.missed.length - 2, "more rule")}` : ""}.`;
   if (d.work.length) {
     text += d.score >= 8 ? " You led Rookie well: your requests named the rule to follow" : d.score >= 5 ? " You gave Rookie direction some of the time" : " You left most decisions to Rookie";
   } else text += " You did the work by hand";
@@ -280,24 +311,36 @@ function summary(secret, b, d, v, q) {
   return text;
 }
 
+function bugSummary(b, said) {
+  const by = (state) => b.bugs.filter((x) => x.state === state).map((x) => `“${x.title}”`);
+  const n = b.bugs.length, fixed = by("fixed").length, half = [...by("narrow"), ...by("partly")], open = by("open");
+  let text = fixed === n ? `${everyBug(n)} fixed: ${said(b.met)}.` : fixed ? `${fixed} of ${n} bugs ${fixed === 1 ? "is" : "are"} fixed.` : `None of the ${n} bugs is fixed yet.`;
+  if (open.length && fixed) text += ` Still open: ${list(open)}.`;
+  if (half.length) text += ` ${list(half)} ${half.length === 1 ? "is" : "are"} only half done: one test passes, the other one fails.`;
+  if (b.broke.length) text += ` ${cap(plural(b.broke.length, "test"))} that passed at the start now ${b.broke.length === 1 ? "fails" : "fail"}.`;
+  return text;
+}
+
 export function grade({ project, secret, session, hidden, quality, own, files, starter, now }) {
-  const b = behaviour(secret, hidden);
+  const b = behaviour(project, secret, hidden);
   const touched = project.modules.some((m) => files[m] !== starter[m]);
   const scale = touched ? Math.min(1, 0.25 + 0.85 * b.ratio) : 0;
   const q = { score: Math.round(quality.score * scale), max: 20, notes: quality.notes, grade: touched ? quality.grade : "NA", minutes: quality.minutes, raw: quality.score };
   if (!touched) q.notes = [{ kind: "bad", text: "Nothing was changed, so there is no code to assess." }];
-  else if (scale < 1) q.notes = [...q.notes, { kind: "bad", text: `Scaled down because only ${b.passed} of ${b.total} hidden tests pass: tidy code that doesn't work yet earns part of the points.` }];
+  else if (scale < 1) q.notes = [...q.notes, { kind: "bad", text: `Scaled down because only ${b.passed} of ${b.total} ${project.exercise ? "tests" : "hidden tests"} pass: tidy code that doesn't work yet earns part of the points.` }];
   const d = direction(project, secret, session, b);
   const v = verification(project, session, own, now, b);
-  const r = reasoning(secret, session);
+  const r = reasoning(project, secret, session);
+  const hints = Object.values(session.hints || {}).reduce((n, used) => n + used, 0);
+  if (hints) Object.assign(d, { score: clamp(d.score - hints, 0, 10), notes: [...d.notes, `You took ${plural(hints, "hint")}, for ${hints === 1 ? "one point" : "one point each"}.`] });
   if (!touched) Object.assign(d, { score: 0, notes: ["Nothing was changed, so there is no way of working to assess."] });
   const author = authorship(session, starter, files, project.modules);
   const sections = { behaviour: b, quality: q, direction: d, verification: v, reasoning: r };
   const total = b.score + q.score + d.score + v.score + r.score;
   return {
-    total, summary: touched ? summary(secret, b, d, v, q) : "The code is the same as at the start. Change something, run the tests, and submit again.",
+    total, summary: touched ? summary(project, secret, b, d, v, q) : "The code is the same as at the start. Change something, run the tests, and submit again.",
     behaviour: { score: b.score, max: 50, passed: b.passed, total: b.total, tests: b.tests,
-      met: b.met.map((x) => x.id), missed: b.missed.map((x) => ({ id: x.id, text: x.text, unit: x.unit })) },
+      met: b.met.map((x) => x.id), missed: b.missed.map((x) => ({ id: x.id, text: x.text, unit: x.unit })), ...(b.bugs ? { bugs: b.bugs, broke: b.broke.length } : {}) },
     quality: q,
     direction: { score: d.score, max: 10, notes: d.notes },
     verification: { score: v.score, max: 10, notes: v.notes, runs: v.runs },

@@ -1,0 +1,107 @@
+{
+  "title": "Sales Import",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Reads the sales of a shop from a text file and adds them up.",
+  "brief": "Every evening, a shop sends a text file with its sales, one in each line. `reader.py` reads the lines one by one and looks up missing prices in the catalog. `summary.py` adds up what was sold. `main.py` prints the numbers of a small day.",
+  "quiz": [
+    {
+      "q": "`sales = read_sales(lines, catalog, problems)` has just run, and nobody has looped over `sales` yet. What has happened so far?",
+      "options": [
+        "Nothing: the first line is read when the loop asks for the first sale",
+        "All lines were read, and the sales are waiting in memory",
+        "The first line was read",
+        "The bad lines are in `problems` already, only the sales are missing"
+      ],
+      "answer": 0,
+      "explain": "`read_sales` contains `yield`, so calling it only makes a generator. Its body starts to run with the first step of a loop."
+    },
+    {
+      "q": "What does `parse_sale(\"scarf; 1;\", catalog)` do if the catalog has no scarf?",
+      "options": [
+        "It returns a sale with the price `None`",
+        "It returns a sale with the price 0",
+        "It raises `BadLine`",
+        "It raises `KeyError`"
+      ],
+      "answer": 2,
+      "explain": "`catalog.get` returns `None` for an unknown product. Then the line has no price at all, and that is a `BadLine`."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "A pen for free",
+      "file": "reader.py",
+      "test": "test_free_pen",
+      "description": "A customer got a pen for free, so the line says `pen; 1; 0`. The import counts it with the full price of 120 cents.",
+      "hints": [
+        "Which prices make the code look into the catalog? Go through the line with an empty price, and then with 0.",
+        "`or` can't tell 0 from nothing. Ask for the empty text instead: `int(price) if price else catalog.get(product)`."
+      ],
+      "explain": "`or` takes the right side for everything that counts as false, and 0 does. Only an empty price should lead to the catalog: `int(price) if price else catalog.get(product)`. Here `price` is still a text, and the text `\"0\"` counts as true.",
+      "fix": [
+        {
+          "find": "    price = int(price or 0) or catalog.get(product)\n",
+          "replace": "    price = int(price) if price else catalog.get(product)\n"
+        }
+      ],
+      "pattern": "falsy"
+    },
+    {
+      "title": "Lines that vanish",
+      "file": "reader.py",
+      "test": "test_bad_lines_are_listed",
+      "description": "A line with a mistake in it isn't imported, which is right. But nobody finds out: the list of problems stays empty.",
+      "hints": [
+        "`parse_sale` raises an error with a good reason in it. Who catches it, and what happens to the reason?",
+        "In the `except`, keep the error and note it down: `problems.append((number, str(error)))`."
+      ],
+      "explain": "The `except` caught the error and went on without a word. The import may go on, but it has to say what is missing: catch the error with `as error`, and append its line number and `str(error)` to `problems`.",
+      "fix": [
+        {
+          "find": "        except BadLine:\n",
+          "replace": "        except BadLine as error:\n            problems.append((number, str(error)))\n"
+        }
+      ],
+      "pattern": "try except"
+    },
+    {
+      "title": "Many sales, no revenue",
+      "file": "summary.py",
+      "test": "test_summary_while_reading",
+      "description": "With a list of sales, `summarize` is right. With the sales straight from `read_sales`, it finds 2 sales, but 0 pieces and no revenue.",
+      "hints": [
+        "How many times does `summarize` go through the sales, and how many times does a generator let you?",
+        "Go through them once and count everything on the way, or start with `sales = list(sales)`."
+      ],
+      "explain": "`read_sales` is a generator. The first `sum` used it up, and the other two found nothing, without an error. Keep the sales with `sales = list(sales)`, or add up all three numbers in one loop, which also works for files that don't fit into memory.",
+      "fix": [
+        {
+          "find": "    return {\n        \"sales\": sum(1 for _ in sales),\n        \"pieces\": sum(sale[\"pieces\"] for sale in sales),\n        \"revenue\": sum(sale[\"pieces\"] * sale[\"price\"] for sale in sales),\n    }\n",
+          "replace": "    total = {\"sales\": 0, \"pieces\": 0, \"revenue\": 0}\n    for sale in sales:\n        total[\"sales\"] += 1\n        total[\"pieces\"] += sale[\"pieces\"]\n        total[\"revenue\"] += sale[\"pieces\"] * sale[\"price\"]\n    return total\n"
+        }
+      ],
+      "pattern": "generator"
+    }
+  ],
+  "spec": {
+    "task": "Import the sales of a shop from a text file, and add them up.",
+    "rules": [
+      "A line has three columns, separated by `;`: the product, the number of pieces, and the price of one piece in cents. Spaces around them don't matter.",
+      "Without a price on the line, the price from the catalog counts. 0 is a price: the customer got it for free.",
+      "A line without a usable price or number of pieces, or with more or fewer columns, is a `BadLine`.",
+      "A bad line doesn't stop the import. It is added to `problems`, with its line number and the reason.",
+      "Blank lines are skipped, but they count for the line numbers.",
+      "`summarize` and `by_product` take any sales that can be looped over: a list, or the ones that are just being read."
+    ],
+    "example": {
+      "call": "summarize(read_sales([\"pen; 3; 120\", \"cup; 1; 900\"], catalog, problems))",
+      "result": "{\"sales\": 2, \"pieces\": 4, \"revenue\": 1260}"
+    },
+    "files": {
+      "reader.py": "Reads the lines, one sale after the other",
+      "summary.py": "Adds up the sales",
+      "main.py": "Prints the numbers of a small day (not tested)"
+    }
+  }
+}

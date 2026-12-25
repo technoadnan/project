@@ -76,7 +76,7 @@ PROJECT = dict(
         rule("only_hides", "TransactionList.show",
              "A filter only hides. With the next one, everything that matches it is there again.",
              say="remembers the filter and leaves the list alone",
-             naive="removes everything that doesn't match from the list",
+             naive="removes what doesn't match from the list, in a loop over that same list",
              match=[r"only hides?", r"there again", r"(leav|keep)\w* the list", r"(delet|remov|los|throw)\w* .{0,40}(match|list|transactions?|filter)", r"\bdestructive\b", r"(show|come) (everything|all) again", r"back to `?all`? (shows|and)"],
              ask="Are the hidden transactions still there after switching back to `all`?"),
         rule("full_counts", "TransactionList.snapshot",
