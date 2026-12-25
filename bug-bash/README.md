@@ -7,6 +7,8 @@ Interview practice in the browser, on GitHub Pages and without a backend:
   12 are broken and need repair.
 * **11 exercises**: a small Python module with a few bugs, and one failing test
   for each of them.
+* **31 bug patterns**: what gives each one away, an example to follow step by
+  step, and two short problems. Every solution waits behind a button.
 
 Python runs in [Pyodide](https://pyodide.org) in a Web Worker. Progress is kept
 in the browser's local storage.
@@ -47,3 +49,28 @@ in the browser's local storage.
    * with only one bug left in, only that bug's test fails;
    * with every fix applied, all the tests pass.
 3. Commit the regenerated `assets/exercises.js`.
+
+## Bug patterns
+
+* `patterns.html` is the overview and `patterns.html#<id>` one pattern: what you
+  notice, the test that shows it, an example in four steps, two problems with an
+  editor, and the exercises and projects where the pattern comes back.
+* A solution opens in a box of its own, never in the editor, and it isn't on the
+  page before its button is pressed. This also goes for the bugs of the
+  exercises. Projects are only linked, because their report covers them.
+* `patterns/<id>.py` is the source of a pattern and `patterns/order.py` the list
+  of groups. `assets/patterns/index.js` and `all.json` are generated.
+* `projects/_lib/practice.py` runs the checks, in the browser and in the build.
+  It is part of `assets/projects/lib.json`, which `tools/build_projects.py`
+  writes.
+
+### Adding or changing a pattern
+
+1. Edit `patterns/<id>.py`. The last line of a check says what has to come out:
+   `call == value` or `call raises SomeError`. `at_once(f, g)` runs two calls as
+   if two people had made them at the same moment, and gives back both results.
+   `fix` lists the pieces to replace. Lines have at most 78 characters.
+2. Run `python3 bug-bash/tools/build_patterns.py`. It checks that every broken
+   program passes at least one check and fails another, that every solution
+   passes all of them, and that the exercises and projects it points to exist.
+3. Commit the regenerated files in `assets/patterns/`.

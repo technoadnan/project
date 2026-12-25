@@ -163,6 +163,23 @@ function editHtml(m) {
 }
 
 /* ---------------------------------------------------------- interaction */
+/* Browsers offer the clipboard only over https. The old way works without. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.cssText = "position: fixed; opacity: 0";
+    document.body.append(box);
+    box.select();
+    const copied = document.execCommand("copy");
+    box.remove();
+    return copied;
+  }
+}
+
 function wire() {
   const box = document.querySelector(".tip-box"), figure = document.querySelector(".radar");
   figure.addEventListener("pointermove", (e) => {
@@ -192,8 +209,7 @@ function wire() {
     }
     const copy = e.target.closest("[data-copy]");
     if (copy) {
-      await navigator.clipboard.writeText(report.changes[+copy.dataset.copy].diff).catch(() => {});
-      copy.textContent = "Copied";
+      copy.textContent = (await copyText(report.changes[+copy.dataset.copy].diff)) ? "Copied" : "Couldn't copy";
       setTimeout(() => { copy.textContent = "Copy"; }, 1500);
       return;
     }

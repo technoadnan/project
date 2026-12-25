@@ -310,6 +310,9 @@ def call(name, payload):
     if name == "quality":
         import quality
         return json.dumps(quality.grade(**args))
+    if name == "practice":
+        import practice
+        return json.dumps(practice.run(**args))
     return json.dumps(globals()[name](**args))
 
 

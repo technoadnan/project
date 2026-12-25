@@ -38,11 +38,10 @@
     return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  /* `code` spans in plain text from exercise.json -> safe HTML. */
+  /* `code` and *emphasis* in plain text -> safe HTML. A star in code stays a star. */
   function inlineMd(text) {
-    return escapeHtml(text)
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*([^*\s][^*]*)\*/g, "<em>$1</em>");
+    return escapeHtml(text).replace(/`([^`]+)`|\*([^*\s][^*]*)\*/g,
+      (_, code, stressed) => (code ? `<code>${code}</code>` : `<em>${stressed}</em>`));
   }
 
   function formatTime(ms) {
