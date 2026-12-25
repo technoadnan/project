@@ -100,6 +100,37 @@
     },
     events: function () { return load("bd-log", []); }
   };
+  /* ---------- spaced repetition store (the Review page) ----------
+     Each card's state: i = interval in days (0 = still learning, comes back this session),
+     e = ease, d = the day it is due, r = reviews, l = lapses (forgotten after it was learned). */
+  function dayNo() { var d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5); }
+  var S = BD.srs = {
+    all: function () { return load("bd-srs", {}); },
+    next: function (s, g) { // SM-2 style: 1 again, 2 hard, 3 good, 4 easy
+      s = Object.assign({ i: 0, e: 2.5, r: 0, l: 0 }, s || {});
+      var learning = !s.i;
+      if (g === 1) { if (!learning) s.l += 1; s.e = Math.max(1.3, s.e - 0.2); s.i = 0; }
+      else if (learning) { s.i = g === 2 ? 0 : g === 3 ? 1 : 4; if (g === 4) s.e += 0.15; }
+      else if (g === 2) { s.e = Math.max(1.3, s.e - 0.15); s.i = Math.max(s.i + 1, Math.round(s.i * 1.2)); }
+      else if (g === 3) s.i = Math.max(s.i + 1, Math.round(s.i * s.e));
+      else { s.e += 0.15; s.i = Math.max(s.i + 2, Math.round(s.i * s.e * 1.3)); }
+      s.i = Math.min(s.i, 365);
+      s.r += 1; s.d = dayNo() + s.i; s.t = Date.now();
+      return s;
+    },
+    grade: function (key, g) { var all = this.all(); all[key] = this.next(all[key], g); save("bd-srs", all); return all[key]; },
+    level: function (s) { return !s ? "new" : s.i >= 21 ? "mastered" : "learning"; },
+    due: function (prefix) { var t = dayNo(), a = this.all(); return Object.keys(a).filter(function (k) { return a[k].d <= t && (!prefix || k.indexOf(prefix) === 0); }).length; },
+    day: function (deck) { var l = load("bd-srs-day", {}); return l.d === dayNo() && l[deck] ? l[deck] : { n: 0, r: 0, x: 0 }; },
+    bump: function (deck, field, n) {
+      var l = load("bd-srs-day", {});
+      if (l.d !== dayNo()) l = { d: dayNo() };
+      l[deck] = Object.assign({ n: 0, r: 0, x: 0 }, l[deck]);
+      l[deck][field] += n;
+      save("bd-srs-day", l);
+    }
+  };
+  function when(days) { return days <= 0 ? "soon" : days < 14 ? days + "d" : days < 60 ? Math.round(days / 7) + "w" : days < 365 ? Math.round(days / 30) + "mo" : "1y"; }
   /* ---------- practice store (exercises live in practice-index.js) ---------- */
   var EXS = window.BD_PRACTICE || [];
   var X = BD.practice = {
@@ -133,7 +164,6 @@
     return LESSONS.filter(function (l) { return seen[l.id] && d.indexOf(l.id) === -1; })
       .sort(function (a, b) { return seen[b.id].t - seen[a.id].t; })[0];
   }
-  function missedCount() { var q = P.quiz(); return Object.keys(q).filter(function (k) { return q[k].g === 0; }).length; }
 
   /* ---------- theme ---------- */
   function effectiveTheme() {
@@ -169,11 +199,8 @@
     var sb = $("#sidebar");
     if (!sb) return;
     var done = P.done(), cur = lessonId && byId(lessonId), nx = inProgress() || nextLesson();
-    var hr = new Date().getHours();
-    var hi = hr < 5 ? "Burning the midnight oil" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
-    var week = weekCounts();
-    var sub = done.length ? done.length + " of " + LESSONS.length + " lessons done" + (week.added ? " · " + week.added + " this week" : "") : LESSONS.length + " lessons, " + Math.round(hours(LESSONS.reduce(function (a, l) { return a + secs(l.dur); }, 0))) + " hours of video";
-    var due = missedCount();
+    var pct = Math.round((done.length / LESSONS.length) * 100);
+    var due = S.due();
     var nav = [
       ["home", "index.html", "Dashboard", page === "home"],
       ["layers", "index.html#lessons", "All lessons", false, '<span class="count">' + LESSONS.length + "</span>"],
@@ -184,7 +211,7 @@
       var items = LESSONS.filter(function (l) { return l.phase === p.id; });
       var n = items.filter(function (l) { return done.indexOf(l.id) !== -1; }).length;
       var open = cur ? cur.phase === p.id : false;
-      return '<details class="sb-part"' + (open ? " open" : "") + '><summary><span class="pn">' + (i + 1) + '</span><span class="pt">' + esc(p.title) + '</span><span class="pc">' + n + "/" + items.length + '</span><span class="pbar"><i style="width:' + (n / items.length) * 100 + '%"></i></span></summary><ol>' +
+      return '<details class="sb-part"' + (open ? " open" : "") + '><summary><span class="pn">' + (i + 1) + '</span><span class="pt" title="' + esc(p.title) + '">' + esc(p.title) + '</span><span class="pc">' + n + "/" + items.length + '</span><span class="pbar"><i style="width:' + (n / items.length) * 100 + '%"></i></span></summary><ol>' +
         items.map(function (l) {
           var isDone = done.indexOf(l.id) !== -1;
           return '<li><a href="' + href(l) + '"' + (cur && cur.id === l.id ? ' aria-current="page"' : "") + (isDone ? ' class="done"' : "") + '><span class="no">' + (isDone ? "✓" : l.no) + "</span><span>" + esc(l.title) + "</span></a></li>";
@@ -192,9 +219,9 @@
     }).join("");
     sb.innerHTML =
       '<a class="sb-brand" href="' + base + 'index.html"><span class="logo">BE</span><span>Backend Dev</span></a>' +
-      '<div class="sb-card sb-hello"><div class="top"><span class="sb-avatar" aria-hidden="true">' + ico("spark") + '</span>' +
+      '<div class="sb-card sb-prog"><div class="row"><span class="txt"><b>' + done.length + "</b>/" + LESSONS.length + " lessons<small>" + pct + "%</small></span>" +
       '<div class="theme-seg" role="group" aria-label="Theme"><button type="button" data-theme-set="dark" aria-label="Dark theme" title="Dark theme">' + ico("moon") + '</button><button type="button" data-theme-set="light" aria-label="Light theme" title="Light theme">' + ico("sun") + "</button></div></div>" +
-      '<div class="date">' + esc(new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })) + '</div><div class="hi">' + hi + '</div><div class="sub">' + esc(sub) + "</div></div>" +
+      '<span class="bar" role="progressbar" aria-label="Lessons completed" aria-valuemin="0" aria-valuemax="' + LESSONS.length + '" aria-valuenow="' + done.length + '"><i style="width:' + pct + '%"></i></span></div>' +
       '<nav class="sb-card sb-nav" aria-label="Main">' +
       nav.map(function (n) { return '<a href="' + base + n[1] + '"' + (n[3] ? ' aria-current="page"' : "") + ">" + ico(n[0]) + "<span>" + n[2] + "</span>" + (n[4] || "") + "</a>"; }).join("") +
       '<button type="button" data-open-search>' + ico("search") + '<span>Search</span><span class="end"><kbd>' + (MAC ? "⌘K" : "Ctrl K") + "</kbd></span></button>" +
@@ -258,18 +285,22 @@
 
   /* ---------- search ---------- */
   var contentWaiters = null;
-  function withContent(cb) {
-    if (window.BD_CONTENT) { cb(); return; }
+  function withContent(cb) { // lesson sections and questions (content.js) plus flashcards (recall-data.js)
+    if (window.BD_CONTENT && window.BD_RECALL) { cb(); return; }
     if (contentWaiters) { contentWaiters.push(cb); return; }
     contentWaiters = [cb];
-    var s = doc.createElement("script");
-    s.src = base + "assets/content.js";
-    s.onload = function () { var w = contentWaiters; contentWaiters = null; w.forEach(function (f) { f(); }); };
-    s.onerror = function () { contentWaiters = null; };
-    doc.head.appendChild(s);
+    var need = [!window.BD_CONTENT && "content.js", !window.BD_RECALL && "recall-data.js"].filter(Boolean), left = need.length;
+    var done = function () { if (--left) return; var w = contentWaiters; contentWaiters = null; w.forEach(function (f) { f(); }); };
+    need.forEach(function (f) {
+      var s = doc.createElement("script");
+      s.src = base + "assets/" + f;
+      s.onload = s.onerror = done; // a missing file just means fewer results
+      doc.head.appendChild(s);
+    });
   }
   function norm(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, ""); }
-  var INDEX = null, INDEX_FULL = false;
+  var INDEX = null, INDEX_SIG = 0;
+  function indexSig() { return (window.BD_CONTENT ? 1 : 0) + (window.BD_RECALL ? 2 : 0); }
   function buildIndex() {
     var items = [];
     LESSONS.forEach(function (l) {
@@ -289,13 +320,18 @@
       var l = byId(e.lesson);
       items.push({ type: "exercise", title: e.title, sub: e.summary, meta: (e.kind === "api" ? "FastAPI" : "Python") + " · L" + (l ? l.no : e.lesson), href: X.href(e), l: l, T: norm(e.title), X: norm(e.summary + " " + (l ? l.title : "")) });
     });
-    INDEX_FULL = !!window.BD_CONTENT;
+    var R = window.BD_RECALL;
+    if (R) R.cards.forEach(function (c) {
+      var qt = plain(c.q), at = plain(c.a), tp = (R.topics.filter(function (t) { return t.id === c.t; })[0] || {}).title || "";
+      items.push({ type: "card", title: qt, sub: tp, snip: at, meta: "Card", href: base + "review.html?card=e:" + c.id, T: norm(qt), X: norm(at + " " + tp) });
+    });
+    INDEX_SIG = indexSig();
     return items;
   }
   function search(q) {
-    if (!INDEX || (window.BD_CONTENT && !INDEX_FULL)) INDEX = buildIndex();
+    if (!INDEX || INDEX_SIG !== indexSig()) INDEX = buildIndex();
     var nq = norm(q).trim(), terms = nq.split(/\s+/).filter(Boolean);
-    var groups = { lesson: [], section: [], exercise: [], question: [] };
+    var groups = { lesson: [], section: [], exercise: [], card: [], question: [] };
     if (!terms.length) return { groups: groups, terms: [] };
     INDEX.forEach(function (it) {
       var score = 0;
@@ -326,11 +362,11 @@
     var start = text.lastIndexOf(" ", at - 30);
     return "…" + text.slice(start + 1, start + 1 + n) + (start + n < text.length ? "…" : "");
   }
-  var ICON_OF = { lesson: "layers", section: "doc", exercise: "code", question: "help" };
-  var LABEL_OF = { lesson: "Lessons", section: "Sections", exercise: "Practice", question: "Questions" };
+  var ICON_OF = { lesson: "layers", section: "doc", exercise: "code", card: "cards", question: "help" };
+  var LABEL_OF = { lesson: "Lessons", section: "Sections", exercise: "Practice", card: "Flashcards", question: "Lesson questions" };
   function resultsHTML(res, prefix) {
     var out = "", n = 0;
-    ["lesson", "section", "exercise", "question"].forEach(function (k) {
+    ["lesson", "section", "exercise", "card", "question"].forEach(function (k) {
       var list = res.groups[k];
       if (!list.length) return;
       out += '<div class="pal-group">' + LABEL_OF[k] + "</div>";
@@ -411,7 +447,7 @@
     out += item("home", "Dashboard", "Progress, next up and all lessons", base + "index.html");
     var px = X.next();
     if (EXS.length) out += item("code", px && X.get(px.id) ? "Practice: " + px.title : "Practice", px ? "Write FastAPI and Python against hidden checks" : "Every exercise solved", px ? X.href(px) : base + "practice.html", X.solved().length + "/" + EXS.length + " solved");
-    out += item("cards", "Review", "Flashcards from every lesson's questions", base + "review.html", missedCount() ? missedCount() + " to redo" : "");
+    out += item("cards", "Review", "Flashcards with spaced repetition: backend essentials and lesson questions", base + "review.html", S.due() ? S.due() + " due" : "");
     out += item(effectiveTheme() === "dark" ? "sun" : "moon", "Switch to " + (effectiveTheme() === "dark" ? "light" : "dark") + " theme", "Appearance", "#", "", "theme");
     var recent = LESSONS.filter(function (l) { return seen[l.id]; }).sort(function (a, b) { return seen[b.id].t - seen[a.id].t; }).slice(0, 4);
     if (recent.length) {
@@ -618,7 +654,7 @@
       '<circle class="wk-dot" cx="' + X(w.today) + '" cy="' + Y(vals[w.today]) + '" r="8"><title>Today: ' + w.days[w.today] + " completed</title></circle></svg>";
   }
   function renderDashboard() {
-    var done = P.done(), total = LESSONS.length, seen = P.seen(), quiz = P.quiz();
+    var done = P.done(), total = LESSONS.length, seen = P.seen();
     var nx = inProgress() || nextLesson(), started = inProgress();
     var w = $("#w-next");
     if (w) {
@@ -645,13 +681,11 @@
     }
     w = $("#w-quiz");
     if (w) {
-      var keys = Object.keys(quiz), got = keys.filter(function (k) { return quiz[k].g === 1; }).length;
-      var perL = {};
-      keys.forEach(function (k) { var id = k.split("-")[0]; perL[id] = perL[id] || [0, 0]; perL[id][quiz[k].g === 1 ? 0 : 1]++; });
-      var weak = Object.keys(perL).filter(function (id) { return perL[id][1] > 0 && byId(id); }).sort(function (a, b) { return perL[b][1] - perL[a][1]; }).slice(0, 3);
-      w.innerHTML = '<h2>Check yourself</h2><span class="go">' + ico("out") + '</span><p class="num">' + (keys.length ? Math.round((got / keys.length) * 100) + "%" : "–") + "</p>" +
-        (weak.length ? '<ul class="weak">' + weak.map(function (id) { var l = byId(id); return '<li><span class="dot" style="background:var(--warn)"></span><span class="t">' + esc(l.title) + '</span><span class="s">' + perL[id][0] + "/" + (perL[id][0] + perL[id][1]) + "</span></li>"; }).join("") + "</ul>"
-          : '<p class="empty-note">' + (keys.length ? got + " of " + keys.length + " answered right. Nothing to redo." : "120 questions from the end of every lesson. Flip, answer, grade yourself.") + "</p>");
+      var srs = S.all(), ess = (window.BD_RECALL ? window.BD_RECALL.cards : []).map(function (c) { return S.level(srs["e:" + c.id]); });
+      var em = ess.filter(function (x) { return x === "mastered"; }).length, el = ess.filter(function (x) { return x === "learning"; }).length, dueNow = S.due();
+      w.innerHTML = '<h2>Daily review</h2><span class="go">' + ico("out") + '</span><p class="num">' + dueNow + "<small>" + (dueNow === 1 ? "card" : "cards") + " due</small></p>" +
+        (ess.length ? '<div class="wq-m">' + mbar(em, el, ess.length) + '<p class="empty-note">' + (em + el ? em + " mastered · " + el + " learning · " + (ess.length - em - el) + " new of " + ess.length + " backend essentials"
+          : ess.length + " questions every backend engineer should answer from memory. Ten new a day, spaced repetition does the rest.") + "</p></div>" : "");
     }
     w = $("#w-gauge");
     if (w) {
@@ -768,97 +802,234 @@
   }
 
   /* ---------- review deck ---------- */
-  function initReview() {
-    var host = $("#deck");
-    if (!host) return;
-    withContent(function () {
-      var C = window.BD_CONTENT, all = [];
-      LESSONS.forEach(function (l) { (C[l.id] ? C[l.id].q : []).forEach(function (q, i) { all.push({ key: l.id + "-" + i, l: l, i: i, q: q[0], a: q[1] }); }); });
-      var modeSel = $("#rv-mode"), lessonSel = $("#rv-lesson"), sizeSel = $("#rv-size");
-      lessonSel.innerHTML = '<option value="">All lessons</option>' + LESSONS.map(function (l) { return '<option value="' + l.id + '">' + esc(l.no) + ". " + esc(l.title) + "</option>"; }).join("");
-      var qs = new URLSearchParams(location.search);
-      if (qs.get("lesson") && byId(qs.get("lesson"))) lessonSel.value = qs.get("lesson");
-      var deck = [], at = 0, score = 0, missed = [], shown = false;
+  function mbar(m, l, n, cls) {
+    n = n || 1;
+    return '<span class="rc-mbar' + (cls ? " " + cls : "") + '" role="img" aria-label="' + m + " mastered, " + l + " learning, " + Math.max(0, n - m - l) + ' new"><i class="m" style="width:' + (m / n) * 100 + '%"></i><i class="l" style="width:' + (l / n) * 100 + '%"></i></span>';
+  }
 
-      function stats() {
-        var q = P.quiz(), keys = Object.keys(q).filter(function (k) { return all.some(function (x) { return x.key === k; }); });
-        var got = keys.filter(function (k) { return q[k].g === 1; }).length;
-        $("#rv-stats").innerHTML = "<div><small>Answered</small><b>" + keys.length + "<span class=\"muted\" style=\"font-size:15px\"> / " + all.length + "</span></b></div><div><small>Accuracy</small><b>" + (keys.length ? Math.round((got / keys.length) * 100) + "%" : "–") + "</b></div>" +
-          "<div><small>To redo</small><b>" + keys.filter(function (k) { return q[k].g === 0; }).length + "</b></div><div><small>Mastered</small><b>" + keys.filter(function (k) { return q[k].g === 1 && q[k].ok >= 2; }).length + "</b></div>";
-      }
-      function build() {
-        var q = P.quiz(), pool = all.filter(function (x) { return !lessonSel.value || x.l.id === lessonSel.value; });
-        var mode = modeSel.value;
-        if (mode === "shuffle") pool = shuffle(pool);
-        else if (mode === "smart") {
-          var rank = function (x) { var r = q[x.key]; return !r ? 1 : r.g === 0 ? 0 : 2; };
-          pool = shuffle(pool).sort(function (a, b) {
-            var d = rank(a) - rank(b);
-            if (d) return d;
-            var ra = q[a.key], rb = q[b.key];
-            return (ra ? ra.t : 0) - (rb ? rb.t : 0);
-          });
+  function initReview() {
+    var root = $("#rc");
+    if (!root) return;
+    withContent(function () {
+      var C = window.BD_CONTENT || {}, R = window.BD_RECALL || { topics: [], cards: [] };
+      var DECKS = {
+        e: { name: "Backend essentials", all: "All topics", topics: R.topics, cards: [] },
+        q: { name: "Lesson questions", all: "All lessons", topics: LESSONS.map(function (l) { return { id: l.id, title: l.no + ". " + l.title }; }), cards: [] }
+      };
+      R.cards.forEach(function (c) { DECKS.e.cards.push({ key: "e:" + c.id, id: c.id, topic: c.t, q: c.q, a: c.a, l: c.l ? byId(c.l) : null, h: c.h }); });
+      LESSONS.forEach(function (l) {
+        (C[l.id] ? C[l.id].q : []).forEach(function (q, i) { DECKS.q.cards.push({ key: "q:" + l.id + "-" + i, id: l.id + "-" + i, topic: l.id, q: q[0], a: q[1], l: l, h: "q-" + i }); });
+      });
+
+      var ui = Object.assign({ deck: "e", view: "study", topic: "", per: 10 }, load("bd-rc-ui", {}));
+      var qs = new URLSearchParams(location.search), focusKey = qs.get("card");
+      if (qs.get("lesson") && byId(qs.get("lesson"))) { ui.deck = "q"; ui.topic = qs.get("lesson"); ui.view = "study"; }
+      if (focusKey) { ui.deck = focusKey.charAt(0) === "q" ? "q" : "e"; ui.topic = ""; ui.view = "browse"; }
+      if (!DECKS[ui.deck] || !DECKS[ui.deck].cards.length) ui.deck = DECKS.e.cards.length ? "e" : "q";
+      var saveUi = function () { save("bd-rc-ui", { deck: ui.deck, view: ui.view, topic: ui.topic, per: ui.per }); };
+
+      var host = $("#deck"), list = $("#rc-list"), topicSel = $("#rc-topic"), perSel = $("#rc-per"), findIn = $("#rc-q"), statusSel = $("#rc-status");
+      var queue = [], pos = 0, shown = false, mode = "study", tally = { 1: 0, 2: 0, 3: 0, 4: 0 }, missed = [];
+
+      function deck() { return DECKS[ui.deck]; }
+      function topicTitle(id) { var t = deck().topics.filter(function (x) { return x.id === id; })[0]; return t ? t.title : ""; }
+      function pool() { return deck().cards.filter(function (c) { return !ui.topic || c.topic === ui.topic; }); }
+      function newLeft() { var d = S.day(ui.deck); return Math.max(0, +ui.per + d.x - d.n); }
+      function learnLink(c) { return c.l ? '<a class="rc-learn" href="' + href(c.l, c.h) + '">' + ico("doc") + "<span>Learn it: Lesson " + esc(c.l.no) + " · " + esc(c.l.title) + "</span></a>" : ""; }
+      function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+      // New cards: one per topic in turn, so a day's batch mixes subjects. Lesson questions: lessons you finished first.
+      function newOrder(cards) {
+        if (ui.deck === "q") {
+          var done = P.done();
+          return cards.slice().sort(function (a, b) { return (done.indexOf(b.topic) !== -1) - (done.indexOf(a.topic) !== -1); });
         }
-        var size = +sizeSel.value;
-        deck = size ? pool.slice(0, size) : pool;
-        at = 0; score = 0; missed = [];
+        var by = {}, order = [], out = [];
+        cards.forEach(function (c) { if (!by[c.topic]) { by[c.topic] = []; order.push(c.topic); } by[c.topic].push(c); });
+        for (var r = 0; out.length < cards.length; r++) order.forEach(function (t) { if (by[t][r]) out.push(by[t][r]); });
+        return out;
+      }
+      function counts(cards) {
+        var st = S.all(), t = dayNo(), o = { n: cards.length, m: 0, l: 0, due: 0, fresh: 0, tomorrow: 0 };
+        cards.forEach(function (c) {
+          var s = st[c.key], lv = S.level(s);
+          if (lv === "mastered") o.m++; else if (lv === "learning") o.l++; else o.fresh++;
+          if (s && s.d <= t) o.due++;
+          if (s && s.d === t + 1) o.tomorrow++;
+        });
+        return o;
+      }
+
+      /* ---------- header: decks, views, mastery, stats */
+      function paint() {
+        $$("[data-deck]", root).forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.deck === ui.deck)); $(".n", b).textContent = DECKS[b.dataset.deck].cards.length; });
+        $$("[data-view]", root).forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === ui.view)); });
+        $("#rc-study").hidden = ui.view !== "study";
+        $("#rc-browse").hidden = ui.view !== "browse";
+        var all = counts(deck().cards);
+        var mh = mbar(all.m, all.l, all.n) + '<div class="rc-legend"><span><i class="m"></i><b>' + all.m + "</b> mastered</span><span><i class=\"l\"></i><b>" + all.l + "</b> learning</span><span><i class=\"n\"></i><b>" + all.fresh + "</b> new</span>" +
+          '<span class="muted">Mastered: next review is 3+ weeks away</span></div>';
+        $("#rc-mastery").innerHTML = mh;
+        $("#rc-mastery-b").innerHTML = mh;
+        topicSel.innerHTML = '<option value="">' + deck().all + " (" + deck().cards.length + ")</option>" + deck().topics.map(function (t) {
+          var n = deck().cards.filter(function (c) { return c.topic === t.id; }).length;
+          return n ? '<option value="' + t.id + '"' + (t.id === ui.topic ? " selected" : "") + ">" + esc(t.title) + " (" + n + ")</option>" : "";
+        }).join("");
+        perSel.value = String(ui.per);
+        stats();
+      }
+      function stats() {
+        var p = counts(pool()), d = S.day(ui.deck);
+        $("#rv-stats").innerHTML = "<div><small>Due now</small><b>" + p.due + "</b></div><div><small>New today</small><b>" + Math.min(newLeft(), p.fresh) + "</b></div>" +
+          "<div><small>Reviewed today</small><b>" + d.r + "</b></div><div><small>Mastered</small><b>" + p.m + '<span class="muted" style="font-size:15px"> / ' + p.n + "</span></b></div>";
+      }
+
+      /* ---------- study session */
+      function start() {
+        mode = "study";
+        var st = S.all(), t = dayNo(), cards = pool();
+        var due = cards.filter(function (c) { return st[c.key] && st[c.key].d <= t; }).sort(function (a, b) { return st[a.key].d - st[b.key].d || st[a.key].i - st[b.key].i; });
+        var fresh = newOrder(cards.filter(function (c) { return !st[c.key]; })).slice(0, newLeft());
+        queue = [];
+        var di = 0, ni = 0; // three reviews, then a new card
+        while (di < due.length || ni < fresh.length) {
+          for (var k = 0; k < 3 && di < due.length; k++) queue.push(due[di++]);
+          if (ni < fresh.length) queue.push(fresh[ni++]);
+        }
+        pos = 0; tally = { 1: 0, 2: 0, 3: 0, 4: 0 }; missed = [];
         show();
       }
-      function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+      function cram() {
+        var st = S.all();
+        mode = "cram";
+        queue = shuffle(pool().filter(function (c) { return st[c.key]; })).slice(0, 10);
+        pos = 0; tally = { 1: 0, 2: 0, 3: 0, 4: 0 }; missed = [];
+        show();
+      }
       function show() {
         shown = false;
         host.className = "flash";
         void host.offsetWidth;
         host.classList.add("enter");
-        if (at >= deck.length) { finish(); return; }
-        var c = deck[at], r = P.quiz()[c.key];
-        host.innerHTML = '<div class="fl-top"><a href="' + href(c.l, "q-" + c.i) + '">Lesson ' + esc(c.l.no) + " · " + esc(c.l.title) + "</a>" + (r ? '<span class="chip ' + (r.g ? "ok" : "warn") + '">' + (r.g ? "got it last time" : "missed last time") + "</span>" : '<span class="chip acc">new</span>') +
-          '<span class="prog"><i><b style="width:' + (at / deck.length) * 100 + '%"></b></i>' + (at + 1) + " / " + deck.length + "</span></div>" +
-          '<div class="fl-q">' + c.q + "</div><div class=\"fl-slot\"></div>" +
-          '<div class="fl-act"><button class="btn-main" type="button" data-act="reveal">Show answer</button><button class="btn-ghost" type="button" data-act="skip">Skip</button><span class="k"><kbd>Space</kbd> reveal</span></div>';
+        if (pos >= queue.length) { finish(); return; }
+        var c = queue[pos], s = S.all()[c.key];
+        var tag = mode === "cram" ? '<span class="chip">practice</span>' : !s ? '<span class="chip acc">new</span>' : !s.i ? '<span class="chip warn">relearning</span>' : '<span class="chip ok">review</span>';
+        host.innerHTML = '<div class="fl-top"><span class="rc-topicname">' + esc(topicTitle(c.topic)) + "</span>" + tag +
+          '<span class="prog"><i><b style="width:' + (pos / queue.length) * 100 + '%"></b></i>' + (queue.length - pos) + " left</span></div>" +
+          '<div class="fl-q">' + c.q + "</div>" +
+          '<div class="fl-slot"><textarea class="rc-type" rows="3" aria-label="Your answer, optional" placeholder="Answer from memory before you flip. Type the key points (' + (MAC ? "⌘" : "Ctrl") + '+Enter flips), or say them out loud."></textarea></div>' +
+          '<div class="fl-act"><button class="btn-main" type="button" data-act="reveal">Show answer</button><span class="k"><kbd>Space</kbd> flip</span></div>';
       }
       function reveal() {
-        if (shown || at >= deck.length) return;
+        if (shown || pos >= queue.length) return;
         shown = true;
-        var c = deck[at];
-        $(".fl-slot", host).innerHTML = '<div class="fl-a">' + c.a + "</div>";
-        $(".fl-act", host).innerHTML = '<button class="btn-ghost btn-miss" type="button" data-act="miss">Not yet</button><button class="btn-ghost btn-got" type="button" data-act="got">Got it</button><span class="k"><kbd>1</kbd> not yet <kbd>2</kbd> got it</span>';
-        $("[data-act=got]", host).focus({ preventScroll: true });
+        var c = queue[pos], s = S.all()[c.key], typed = $(".rc-type", host).value.trim();
+        $(".fl-slot", host).innerHTML = (typed ? '<div class="rc-yours"><small>Your answer</small><p>' + esc(typed) + "</p></div>" : "") +
+          '<div class="fl-a">' + c.a + "</div>" + learnLink(c);
+        var btn = function (g, name) {
+          var label = mode === "cram" && g > 1 ? "no change" : when(S.next(s, g).i);
+          return '<button type="button" class="rc-g g' + g + '" data-g="' + g + '"><b>' + name + "</b><small>" + label + "</small></button>";
+        };
+        $(".fl-act", host).innerHTML = '<div class="rc-grades" role="group" aria-label="How well did you remember it?">' + btn(1, "Again") + btn(2, "Hard") + btn(3, "Good") + btn(4, "Easy") + "</div>" +
+          '<span class="k"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></span>';
+        $(".rc-g.g3", host).focus({ preventScroll: true });
       }
-      function grade(ok) {
-        if (!shown) return;
-        var c = deck[at];
-        P.grade(c.key, ok, true);
-        if (ok) score++; else missed.push(c);
-        at++;
-        stats();
+      function grade(g) {
+        if (!shown || pos >= queue.length) return;
+        var c = queue[pos], fresh = !S.all()[c.key];
+        if (mode === "cram") { if (g === 1) S.grade(c.key, 1); }
+        else {
+          S.grade(c.key, g);
+          if (fresh) S.bump(ui.deck, "n", 1);
+          S.bump(ui.deck, "r", 1);
+        }
+        if (ui.deck === "q") P.grade(c.id, g > 1, true);
+        tally[g]++;
+        if (g === 1 && missed.indexOf(c) === -1) missed.push(c);
+        // Not learned yet: it comes back a few cards later in this session.
+        if (g === 1 || (mode === "study" && !S.all()[c.key].i)) queue.splice(Math.min(queue.length, pos + 1 + (g === 1 ? 3 : 6)), 0, c);
+        pos++;
+        paint();
         show();
       }
       function finish() {
-        if (deck.length) P.log({ k: "review", n: deck.length, ok: score });
+        var done = tally[1] + tally[2] + tally[3] + tally[4], st = S.all();
+        if (done) P.log({ k: "review", n: done, ok: done - tally[1] });
         renderSidebar();
+        var p = counts(pool()), learned = p.m + p.l, more = Math.min(10, p.fresh);
         host.className = "flash done-card enter";
-        host.innerHTML = deck.length ? '<div class="fl-top"><span>Round complete</span></div><p class="score">' + score + "/" + deck.length + '</p><p class="muted" style="margin:0">' + (score === deck.length ? "A perfect round." : missed.length + " to revisit. Open the lesson to reread the section, then try again.") + "</p>" +
-          (missed.length ? '<ul class="missed">' + missed.map(function (c) { return '<li><a href="' + href(c.l, "q-" + c.i) + '"><small>Lesson ' + esc(c.l.no) + " · " + esc(c.l.title) + "</small>" + plain(c.q) + "</a></li>"; }).join("") + "</ul>" : "") +
-          '<div class="fl-act"><button class="btn-main" type="button" data-act="again">' + ico("redo").replace("<svg", '<svg width="17" height="17"') + ' Another round</button><a class="btn-ghost" href="index.html">Back to dashboard</a></div>'
-          : '<div class="fl-q">Nothing to review with these settings.</div><p class="muted">Pick another lesson or switch to “All lessons”.</p>';
+        host.innerHTML = '<div class="fl-top"><span>' + (done ? (mode === "cram" ? "Practice round done" : "Session complete") : "All caught up") + "</span></div>" +
+          (done ? '<p class="score">' + done + '</p><p class="muted" style="margin:0">' + (done === 1 ? "card" : "cards") + " · " + tally[1] + " again · " + tally[2] + " hard · " + (tally[3] + tally[4]) + " good or easy</p>"
+            : '<div class="fl-q">' + (p.n ? "Nothing is due right now." : "No cards here yet.") + "</div>") +
+          '<p class="muted">' + (p.due ? p.due + " still due today. " : "") + (p.tomorrow ? p.tomorrow + (p.tomorrow === 1 ? " card comes" : " cards come") + " back tomorrow. " : "") +
+          (p.fresh && !newLeft() ? "You've had today's " + ui.per + " new cards. " : "") + "A few minutes every day beats an hour once a week.</p>" +
+          (missed.length ? '<ul class="missed">' + missed.map(function (c) { return "<li>" + (c.l ? '<a href="' + href(c.l, c.h) + '">' : '<a href="review.html?card=' + c.key + '">') + "<small>" + esc(topicTitle(c.topic)) + "</small>" + esc(plain(c.q)) + "</a></li>"; }).join("") + "</ul>" : "") +
+          '<div class="fl-act">' + (p.due ? '<button class="btn-main" type="button" data-act="again">Continue</button>' : more ? '<button class="btn-main" type="button" data-act="more">Learn ' + more + " new " + (more === 1 ? "card" : "cards") + "</button>" : "") +
+          (learned ? '<button class="btn-ghost" type="button" data-act="cram">Practice ' + Math.min(10, learned) + " at random</button>" : "") +
+          '<button class="btn-ghost" type="button" data-act="browse">Browse all cards</button></div>' +
+          (learned ? '<p class="muted rc-note">Practice rounds don\'t move a card\'s next review, except that Again brings it back today.</p>' : "");
       }
-      host.addEventListener("click", function (e) {
-        var b = e.target.closest("[data-act]");
+
+      /* ---------- browse */
+      function renderBrowse() {
+        var terms = norm(findIn.value).trim().split(/\s+/).filter(Boolean), status = statusSel.value, st = S.all(), t = dayNo(), html = "";
+        deck().topics.forEach(function (tp) {
+          var cards = deck().cards.filter(function (c) { return c.topic === tp.id; });
+          if (!cards.length) return;
+          var vis = cards.filter(function (c) {
+            var s = st[c.key];
+            if (status === "due" ? !(s && s.d <= t) : status && S.level(s) !== status) return false;
+            var text = norm(plain(c.q) + " " + plain(c.a));
+            return terms.every(function (x) { return text.indexOf(x) !== -1; });
+          });
+          if (!vis.length) return;
+          var k = counts(cards);
+          html += '<section class="rc-topic"><header><h2>' + esc(tp.title) + '</h2><span class="rc-tc">' + k.m + "/" + k.n + " mastered</span>" + mbar(k.m, k.l, k.n, "sm") +
+            '<button class="btn-ghost sm" type="button" data-study="' + tp.id + '">Study</button></header>' +
+            vis.map(function (c) {
+              var s = st[c.key], lv = S.level(s), due = s && s.d <= t;
+              return '<details class="rc-card" id="card-' + c.key.replace(":", "-") + '"><summary><span class="st ' + lv + '" title="' + lv + '"></span><span class="q">' + esc(plain(c.q)) + '</span><span class="when' + (due ? " due" : "") + '">' + (!s ? "new" : due ? "due" : "in " + when(s.d - t)) + "</span></summary>" +
+                '<div class="rc-ans">' + c.a + learnLink(c) + "</div></details>";
+            }).join("") + "</section>";
+        });
+        list.innerHTML = html || '<p class="muted rc-none">No cards match.</p>';
+      }
+
+      /* ---------- events */
+      root.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-deck],[data-view],[data-act],[data-g],[data-study]");
         if (!b) return;
-        var a = b.dataset.act;
-        if (a === "reveal") reveal(); else if (a === "got") grade(true); else if (a === "miss") grade(false);
-        else if (a === "skip") { at++; show(); } else if (a === "again") build();
+        if (b.dataset.deck) { if (ui.deck === b.dataset.deck) return; ui.deck = b.dataset.deck; ui.topic = ""; saveUi(); paint(); start(); if (ui.view === "browse") renderBrowse(); }
+        else if (b.dataset.view) { ui.view = b.dataset.view; saveUi(); paint(); if (ui.view === "browse") renderBrowse(); }
+        else if (b.dataset.g) grade(+b.dataset.g);
+        else if (b.dataset.study) { ui.topic = b.dataset.study; ui.view = "study"; saveUi(); paint(); start(); window.scrollTo({ top: root.offsetTop, behavior: "smooth" }); }
+        else {
+          var a = b.dataset.act;
+          if (a === "reveal") reveal();
+          else if (a === "again") start();
+          else if (a === "more") { S.bump(ui.deck, "x", Math.min(10, counts(pool()).fresh)); paint(); start(); }
+          else if (a === "cram") cram();
+          else if (a === "browse") { ui.view = "browse"; saveUi(); paint(); renderBrowse(); }
+        }
       });
+      topicSel.addEventListener("change", function () { ui.topic = topicSel.value; saveUi(); paint(); start(); });
+      perSel.addEventListener("change", function () { ui.per = +perSel.value; saveUi(); paint(); if (pos >= queue.length) start(); else stats(); });
+      findIn.addEventListener("input", renderBrowse);
+      statusSel.addEventListener("change", renderBrowse);
       doc.addEventListener("keydown", function (e) {
-        if (typing(e) || e.metaKey || e.ctrlKey || e.altKey || (pal && pal.open)) return;
-        if ((e.key === " " || e.key === "Enter") && !shown && !e.target.closest("button,a")) { e.preventDefault(); reveal(); }
-        else if (e.key === "1") grade(false);
-        else if (e.key === "2") grade(true);
+        if (ui.view !== "study" || (pal && pal.open) || e.altKey) return;
+        if (e.target.classList && e.target.classList.contains("rc-type") && (e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); reveal(); return; }
+        if (typing(e) || e.metaKey || e.ctrlKey) return;
+        if ((e.key === " " || e.key === "Enter") && !shown && !e.target.closest("button,a,summary")) { e.preventDefault(); reveal(); }
+        else if (shown && /^[1-4]$/.test(e.key)) { e.preventDefault(); grade(+e.key); }
       });
-      [modeSel, lessonSel, sizeSel].forEach(function (s) { s.addEventListener("change", build); });
-      stats();
-      build();
+
+      paint();
+      start();
+      if (ui.view === "browse") renderBrowse();
+      if (focusKey) {
+        var el = doc.getElementById("card-" + focusKey.replace(":", "-"));
+        if (el) { el.open = true; setTimeout(function () { el.scrollIntoView({ block: "center" }); el.classList.add("flash-hl"); }, 60); }
+      }
     });
   }
 

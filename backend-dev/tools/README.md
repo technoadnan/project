@@ -2,13 +2,32 @@
 
 Everything here runs offline against files in this folder. The site itself is static: these scripts only regenerate files under `assets/`.
 
-## Lessons: search index and review deck
+## Lessons: search index and lesson questions
 
 ```sh
 python3 backend-dev/tools/build-content.py
 ```
 
 Re-run after editing any `lessons/*.html`. Writes `assets/content.js`.
+
+## Review deck: backend essentials
+
+The flashcards on the Review page come from two places: the end-of-lesson questions (in `assets/content.js`, above) and `recall/backend-essentials.md`, a hand-written deck of the questions every backend engineer should answer from memory.
+
+```
+# Topic title {#topic-id}
+## The question {#card-id}
+see: 05#caching        optional: lesson id and a section anchor in that lesson
+**One-line answer in bold.** Then the details in Markdown (lists, `code`, tables).
+```
+
+```sh
+python3 backend-dev/tools/build-recall.py
+```
+
+It checks that ids are unique and that every `see:` points at a real lesson and section, then writes `assets/recall-data.js`. Card ids are where review history is stored (`bd-srs` in the browser), so rename one only if you are happy to reset it.
+
+Scheduling is SM-2 style (`BD.srs` in `assets/ui.js`): a new card goes to 1 day on Good, 4 on Easy; after that Good multiplies the interval by the card's ease (2.5 to start), Hard by 1.2, Easy by ease × 1.3; Again resets it and lowers the ease. A card counts as mastered once its next review is 21 or more days away.
 
 ## Practice exercises
 
