@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Review · Backend Dev</title>
-<meta name="description" content="Flashcards from the end-of-lesson questions of every Backend Dev lesson. Reveal, grade yourself, and missed cards come back first.">
+<meta name="description" content="Spaced-repetition flashcards: the questions every backend engineer should answer from memory, plus the questions from every lesson.">
 <script>try{var t=localStorage.getItem("bd-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234a42d0'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='13' font-weight='700' fill='white' text-anchor='middle'%3EBE%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,17 +27,39 @@
   <span class="progress-mini"><i></i></span>
 </header>
 <main class="wrap" id="main">
-  <div class="review">
-    <div class="eyebrow"><span class="pill">Review</span><span>120 questions · self-graded</span></div>
-    <h1>Test what stuck.</h1>
-    <p class="lead">Questions from the end of every lesson. Answer in your head, reveal, then grade yourself honestly. Cards you missed come back first.</p>
-    <div class="rv-tools">
-      <select id="rv-mode" aria-label="Order"><option value="smart">Smart: missed and new first</option><option value="shuffle">Shuffle</option><option value="order">Course order</option></select>
-      <select id="rv-lesson" aria-label="Lesson"><option value="">All lessons</option></select>
-      <select id="rv-size" aria-label="Round size"><option value="10">10 cards</option><option value="20">20 cards</option><option value="0">All cards</option></select>
+  <div class="review rc" id="rc">
+    <div class="eyebrow"><span class="pill">Review</span><span>Spaced repetition · active recall</span></div>
+    <h1>Know it cold.</h1>
+    <p class="lead">Questions you should answer from memory to call yourself a backend engineer. Recall first, flip, grade yourself honestly: what you know comes back in weeks, what you miss comes back today.</p>
+    <div class="rc-bar">
+      <div class="seg" role="group" aria-label="Deck">
+        <button type="button" data-deck="e" aria-pressed="true">Backend essentials <span class="n"></span></button>
+        <button type="button" data-deck="q" aria-pressed="false">Lesson questions <span class="n"></span></button>
+      </div>
+      <div class="seg" role="group" aria-label="View">
+        <button type="button" data-view="study" aria-pressed="true">Study</button>
+        <button type="button" data-view="browse" aria-pressed="false">Browse</button>
+      </div>
     </div>
-    <div class="rv-stats" id="rv-stats"></div>
-    <section class="flash" id="deck" aria-live="polite"></section>
+    <section id="rc-study" class="rc-study" aria-label="Study">
+      <section class="flash" id="deck" aria-live="polite"></section>
+      <aside class="rc-side" aria-label="Today">
+        <div class="rv-stats" id="rv-stats"></div>
+        <div class="rc-mastery" id="rc-mastery"></div>
+        <div class="rv-tools">
+          <select id="rc-topic" aria-label="Topic"></select>
+          <select id="rc-per" aria-label="New cards a day"><option value="5">5 new a day</option><option value="10">10 new a day</option><option value="20">20 new a day</option><option value="30">30 new a day</option></select>
+        </div>
+      </aside>
+    </section>
+    <section id="rc-browse" aria-label="All cards" hidden>
+      <div class="rc-mastery rc-browse-head" id="rc-mastery-b"></div>
+      <div class="rv-tools">
+        <input type="search" id="rc-q" placeholder="Search questions and answers" aria-label="Search cards">
+        <select id="rc-status" aria-label="Status"><option value="">Any status</option><option value="due">Due now</option><option value="new">New</option><option value="learning">Learning</option><option value="mastered">Mastered</option></select>
+      </div>
+      <div id="rc-list"></div>
+    </section>
   </div>
 </main>
 </div>
@@ -45,6 +67,8 @@
 <script src="assets/lessons.js"></script>
 <script src="assets/app.js"></script>
 <script src="assets/content.js"></script>
+<script src="assets/practice-index.js"></script>
+<script src="assets/recall-data.js"></script>
 <script src="assets/ui.js"></script>
 </body>
 </html>
