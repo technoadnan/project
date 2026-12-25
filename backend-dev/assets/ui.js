@@ -50,12 +50,21 @@
     next: '<path d="m9 18 6-6-6-6"/>',
     check: '<path d="m5 12 5 5 9-10"/>',
     play: '<path d="M7 4.5v15l12.5-7.5z"/>',
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h6M9 16h6"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
-    redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>'
+    redo: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+    code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+    terminal: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M12.5 15H17"/>',
+    expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+    shrink: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    send: '<path d="M4 12 20 4l-6 16-3-7z"/><path d="m11 13 9-9"/>'
   };
   function ico(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PATHS[name] + "</svg>"; }
 
@@ -91,6 +100,33 @@
     },
     events: function () { return load("bd-log", []); }
   };
+  /* ---------- practice store (exercises live in practice-index.js) ---------- */
+  var EXS = window.BD_PRACTICE || [];
+  var X = BD.practice = {
+    list: function () { return EXS; },
+    byId: function (id) { return EXS.find(function (e) { return e.id === id; }); },
+    state: function () { return load("bd-px", {}); },
+    get: function (id) { return this.state()[id]; },
+    isSolved: function (id) { var r = this.state()[id]; return !!(r && r.s); },
+    record: function (id, passed, total) {
+      var all = this.state(), r = all[id] || { s: 0, best: 0, runs: 0 }, first = false;
+      r.runs += 1; r.best = Math.max(r.best || 0, passed); r.total = total; r.t = Date.now();
+      if (total > 0 && passed === total && !r.s) { r.s = 1; r.at = Date.now(); first = true; }
+      all[id] = r; save("bd-px", all);
+      if (first) P.log({ k: "px", x: id });
+      return first;
+    },
+    touch: function (id) { var all = this.state(); all[id] = Object.assign(all[id] || { s: 0, best: 0, runs: 0 }, { t: Date.now() }); save("bd-px", all); save("bd-px-last", id); },
+    solved: function () { var st = this.state(); return EXS.filter(function (e) { return st[e.id] && st[e.id].s; }); },
+    forLesson: function (lid) { return EXS.filter(function (e) { return e.lesson === lid; }); },
+    next: function () {
+      var st = this.state(), last = load("bd-px-last", null);
+      if (last && this.byId(last) && !(st[last] && st[last].s)) return this.byId(last);
+      return EXS.find(function (e) { return !(st[e.id] && st[e.id].s); });
+    },
+    href: function (e) { return base + "practice.html?ex=" + encodeURIComponent(e.id); }
+  };
+
   function nextLesson() { var d = P.done(); return LESSONS.find(function (l) { return d.indexOf(l.id) === -1; }); }
   function inProgress() {
     var seen = P.seen(), d = P.done();
@@ -124,6 +160,9 @@
     doc.startViewTransition(apply);
   }
   BD.setTheme = setTheme;
+  BD.ico = ico; BD.esc = esc; BD.ago = ago; BD.load = load; BD.save = save;
+  BD.toast = function () { return toast.apply(null, arguments); };
+  BD.refreshSidebar = function () { renderSidebar(); };
 
   /* ---------- sidebar ---------- */
   function renderSidebar() {
@@ -138,6 +177,7 @@
     var nav = [
       ["home", "index.html", "Dashboard", page === "home"],
       ["layers", "index.html#lessons", "All lessons", false, '<span class="count">' + LESSONS.length + "</span>"],
+      ["code", "practice.html", "Practice", page === "practice", EXS.length ? '<span class="count">' + X.solved().length + "/" + EXS.length + "</span>" : ""],
       ["cards", "review.html", "Review", page === "review", due ? '<span class="count">' + due + "</span>" : ""]
     ];
     var parts = PHASES.map(function (p, i) {
@@ -229,7 +269,7 @@
     doc.head.appendChild(s);
   }
   function norm(s) { return String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, ""); }
-  var INDEX = null;
+  var INDEX = null, INDEX_FULL = false;
   function buildIndex() {
     var items = [];
     LESSONS.forEach(function (l) {
@@ -245,12 +285,17 @@
         items.push({ type: "question", title: qt, sub: l.title, snip: at, meta: l.no, href: href(l, "q-" + i), l: l, T: norm(qt), X: norm(at) });
       });
     });
+    EXS.forEach(function (e) {
+      var l = byId(e.lesson);
+      items.push({ type: "exercise", title: e.title, sub: e.summary, meta: (e.kind === "api" ? "FastAPI" : "Python") + " · L" + (l ? l.no : e.lesson), href: X.href(e), l: l, T: norm(e.title), X: norm(e.summary + " " + (l ? l.title : "")) });
+    });
+    INDEX_FULL = !!window.BD_CONTENT;
     return items;
   }
   function search(q) {
-    if (!INDEX || (window.BD_CONTENT && INDEX.length <= LESSONS.length)) INDEX = buildIndex();
+    if (!INDEX || (window.BD_CONTENT && !INDEX_FULL)) INDEX = buildIndex();
     var nq = norm(q).trim(), terms = nq.split(/\s+/).filter(Boolean);
-    var groups = { lesson: [], section: [], question: [] };
+    var groups = { lesson: [], section: [], exercise: [], question: [] };
     if (!terms.length) return { groups: groups, terms: [] };
     INDEX.forEach(function (it) {
       var score = 0;
@@ -261,11 +306,11 @@
         else return;
       }
       if (terms.length > 1 && it.T.indexOf(nq) !== -1) score += 12;
-      score += it.type === "lesson" ? 6 : it.type === "section" ? 3 : 0;
+      score += it.type === "lesson" ? 6 : it.type === "section" || it.type === "exercise" ? 3 : 0;
       groups[it.type].push({ it: it, score: score });
     });
     Object.keys(groups).forEach(function (k) {
-      groups[k] = groups[k].sort(function (a, b) { return b.score - a.score; }).slice(0, k === "lesson" ? 5 : 6).map(function (x) { return x.it; });
+      groups[k] = groups[k].sort(function (a, b) { return b.score - a.score; }).slice(0, k === "lesson" || k === "exercise" ? 5 : 6).map(function (x) { return x.it; });
     });
     return { groups: groups, terms: terms };
   }
@@ -281,16 +326,16 @@
     var start = text.lastIndexOf(" ", at - 30);
     return "…" + text.slice(start + 1, start + 1 + n) + (start + n < text.length ? "…" : "");
   }
-  var ICON_OF = { lesson: "layers", section: "doc", question: "help" };
-  var LABEL_OF = { lesson: "Lessons", section: "Sections", question: "Questions" };
+  var ICON_OF = { lesson: "layers", section: "doc", exercise: "code", question: "help" };
+  var LABEL_OF = { lesson: "Lessons", section: "Sections", exercise: "Practice", question: "Questions" };
   function resultsHTML(res, prefix) {
     var out = "", n = 0;
-    ["lesson", "section", "question"].forEach(function (k) {
+    ["lesson", "section", "exercise", "question"].forEach(function (k) {
       var list = res.groups[k];
       if (!list.length) return;
       out += '<div class="pal-group">' + LABEL_OF[k] + "</div>";
       list.forEach(function (it) {
-        var sub = it.type === "lesson" ? mark(it.sub, res.terms) : esc(it.sub) + (it.snip ? " · " + mark(excerpt(it.snip, res.terms, 90), res.terms) : "");
+        var sub = it.type === "lesson" || it.type === "exercise" ? mark(it.sub, res.terms) : esc(it.sub) + (it.snip ? " · " + mark(excerpt(it.snip, res.terms, 90), res.terms) : "");
         out += '<a class="pal-item" role="option" id="' + (prefix || "pal") + "-opt-" + n++ + '" href="' + it.href + '"><span class="ic">' + ico(ICON_OF[k]) + '</span><span><span class="tt">' + mark(it.title, res.terms) + '</span><span class="ss" style="display:block">' + sub + '</span></span><span class="meta">' + esc(it.meta) + "</span></a>";
       });
     });
@@ -364,6 +409,8 @@
     var out = '<div class="pal-group">Jump to</div>';
     if (nx) out += item("play", (inProgress() === nx ? "Continue: " : "Next up: ") + nx.title, phaseOf(nx).title, href(nx), "Lesson " + nx.no);
     out += item("home", "Dashboard", "Progress, next up and all lessons", base + "index.html");
+    var px = X.next();
+    if (EXS.length) out += item("code", px && X.get(px.id) ? "Practice: " + px.title : "Practice", px ? "Write FastAPI and Python against hidden checks" : "Every exercise solved", px ? X.href(px) : base + "practice.html", X.solved().length + "/" + EXS.length + " solved");
     out += item("cards", "Review", "Flashcards from every lesson's questions", base + "review.html", missedCount() ? missedCount() + " to redo" : "");
     out += item(effectiveTheme() === "dark" ? "sun" : "moon", "Switch to " + (effectiveTheme() === "dark" ? "light" : "dark") + " theme", "Appearance", "#", "", "theme");
     var recent = LESSONS.filter(function (l) { return seen[l.id]; }).sort(function (a, b) { return seen[b.id].t - seen[a.id].t; }).slice(0, 4);
@@ -391,6 +438,8 @@
         (prev ? '<a class="icon-btn" href="' + prev.file + '" title="Previous: ' + esc(prev.title) + '" aria-label="Previous lesson">' + ico("prev") + "</a>" : '<span class="icon-btn" aria-disabled="true">' + ico("prev") + "</span>") +
         (next ? '<a class="icon-btn" href="' + next.file + '" title="Next: ' + esc(next.title) + '" aria-label="Next lesson">' + ico("next") + "</a>" : '<span class="icon-btn" aria-disabled="true">' + ico("next") + "</span>") +
         '<button class="pill-btn" type="button" data-complete><span class="box"></span><span class="lbl">Mark complete</span></button>';
+    } else if (page === "practice") {
+      crumbs.innerHTML = '<a href="index.html">Dashboard</a><span class="sep">/</span><span class="here">Practice</span>';
     } else if (page === "review") {
       crumbs.innerHTML = '<a href="index.html">Dashboard</a><span class="sep">/</span><span class="here">Review</span>';
     } else {
@@ -508,6 +557,17 @@
     btn.addEventListener("click", toggle);
     if (pill) pill.addEventListener("click", toggle);
     paint();
+    var exs = X.forLesson(lessonId);
+    if (exs.length) {
+      var pc = h("section", "practice-card");
+      pc.setAttribute("aria-label", "Practice this lesson");
+      pc.innerHTML = '<div class="pc-head"><span class="pc-ic">' + ico("code") + '</span><div><b>Practice this lesson</b><span>' + exs.length + " exercise" + (exs.length === 1 ? "" : "s") + ". Write the code, run the hidden checks in your browser.</span></div></div>" +
+        '<div class="pc-list">' + exs.map(function (e) {
+          var done = X.isSolved(e.id);
+          return '<a class="pc-item' + (done ? " solved" : "") + '" href="' + X.href(e) + '"><span class="st" aria-label="' + (done ? "Solved" : "Not solved yet") + '"></span><span class="t"><b>' + esc(e.title) + "</b><small>" + esc(e.summary) + '</small></span><span class="tags"><span class="lv ' + e.level + '">' + e.level + '</span><span class="kd">' + (e.kind === "api" ? "FastAPI" : "Python") + "</span></span></a>";
+        }).join("") + "</div>";
+      end.insertBefore(pc, card);
+    }
     var pager = h("nav", "pager");
     pager.setAttribute("aria-label", "Lesson navigation");
     var prev = LESSONS[idx - 1], next = LESSONS[idx + 1];
@@ -622,15 +682,30 @@
         var last = rows[rows.length - 1];
         if (e.k === "quiz" && last && last.k === "quiz" && last.id === e.id && last.t - e.t < 3600000) { last.n++; last.ok += e.ok; return; }
         if (e.k === "undo") return;
-        rows.push({ k: e.k, id: e.id, t: e.t, n: e.k === "review" ? e.n : 1, ok: e.k === "review" ? e.ok : e.ok || 0 });
+        rows.push({ k: e.k, id: e.id, x: e.x, t: e.t, n: e.k === "review" ? e.n : 1, ok: e.k === "review" ? e.ok : e.ok || 0 });
       });
-      rows = rows.filter(function (r) { return r.k === "review" || byId(r.id); }).slice(0, 6);
+      rows = rows.filter(function (r) { return r.k === "review" || (r.k === "px" ? X.byId(r.x) : byId(r.id)); }).slice(0, 6);
       var lk = function (id) { var l = byId(id); return '<a href="' + href(l) + '">' + esc(l.title) + "</a>"; };
       w.innerHTML = "<h2>Recent activity</h2>" + (rows.length ? '<ul class="activity">' + rows.map(function (r) {
-        var icon = r.k === "done" ? '<span class="ic ok">' + ico("check") + "</span>" : r.k === "start" ? '<span class="ic acc">' + ico("flag") + "</span>" : '<span class="ic warn">' + ico("cards") + "</span>";
-        var txt = r.k === "done" ? "Completed " + lk(r.id) : r.k === "start" ? "Started " + lk(r.id) : r.k === "review" ? "Reviewed " + r.n + " question" + (r.n === 1 ? "" : "s") + " · " + r.ok + " right" : "Checked " + r.n + " answer" + (r.n === 1 ? "" : "s") + " in " + lk(r.id) + " · " + r.ok + "/" + r.n;
+        var icon = r.k === "done" ? '<span class="ic ok">' + ico("check") + "</span>" : r.k === "start" ? '<span class="ic acc">' + ico("flag") + "</span>" : r.k === "px" ? '<span class="ic ok">' + ico("code") + "</span>" : '<span class="ic warn">' + ico("cards") + "</span>";
+        var ex = r.k === "px" ? X.byId(r.x) : null;
+        var txt = ex ? 'Solved <a href="' + X.href(ex) + '">' + esc(ex.title) + "</a>" : r.k === "done" ? "Completed " + lk(r.id) : r.k === "start" ? "Started " + lk(r.id) : r.k === "review" ? "Reviewed " + r.n + " question" + (r.n === 1 ? "" : "s") + " · " + r.ok + " right" : "Checked " + r.n + " answer" + (r.n === 1 ? "" : "s") + " in " + lk(r.id) + " · " + r.ok + "/" + r.n;
         return "<li>" + icon + '<span class="t">' + txt + '</span><span class="when">' + ago(r.t) + "</span></li>";
-      }).join("") + "</ul>" : '<p class="empty-note">Your activity shows up here as you open lessons, complete them and answer questions.</p>');
+      }).join("") + "</ul>" : '<p class="empty-note">Your activity shows up here as you open lessons, complete them, answer questions and solve exercises.</p>');
+    }
+    w = $("#w-practice");
+    if (w && EXS.length) {
+      var pst = X.state(), solvedN = X.solved().length, nxp = X.next();
+      var lv = ["easy", "medium", "hard"].map(function (k) {
+        var all = EXS.filter(function (e) { return e.level === k; });
+        return [k, all.filter(function (e) { return pst[e.id] && pst[e.id].s; }).length, all.length];
+      });
+      var lnoOf = function (e) { var l = byId(e.lesson); return l ? l.no : e.lesson; };
+      w.innerHTML = '<div class="pw-stats"><h2>Practice</h2><p class="hint">FastAPI and Python exercises for every lesson, graded by hidden checks in your browser</p>' +
+        '<p class="num">' + solvedN + "<small>of " + EXS.length + ' solved</small></p><div class="pw-levels">' +
+        lv.map(function (x) { return '<div><span class="lv ' + x[0] + '">' + x[0] + '</span><i><b style="width:' + (x[2] ? (x[1] / x[2]) * 100 : 0) + '%"></b></i><span class="c">' + x[1] + "/" + x[2] + "</span></div>"; }).join("") + "</div></div>" +
+        (nxp ? '<a class="pw-next" href="' + X.href(nxp) + '"><span class="pw-bar"><i></i><i></i><i></i><span>main.py</span></span><span class="pw-body"><small>' + (pst[nxp.id] ? "Pick up where you left off" : "Next exercise") + " · Lesson " + esc(lnoOf(nxp)) + " · " + (nxp.kind === "api" ? "FastAPI" : "Python") + "</small><b>" + esc(nxp.title) + "</b><span>" + esc(nxp.summary) + '</span><span class="pw-go">Open in the editor ' + ico("out") + "</span></span></a>"
+          : '<a class="pw-next" href="practice.html"><span class="pw-body"><small>All solved</small><b>Every exercise passes its checks.</b><span>Open any of them again to try a cleaner solution.</span><span class="pw-go">Open practice ' + ico("out") + "</span></span></a>");
     }
     renderLessonList();
   }
