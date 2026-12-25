@@ -43,7 +43,7 @@ export class Player {
     this.lines = item.code.split("\n");
     root.classList.add("player");
     root.innerHTML = `
-      <div class="p-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><div class="seg" role="tablist" aria-label="Mode">${modes.map(m => `<button role="tab" data-mode="${m}">${{ watch: "Watch", rebuild: "Rebuild", write: "Write" }[m]}</button>`).join("")}</div><span class="file">${esc(item.run.split("(")[0])}.py</span><button class="btn small quiet" data-hide></button><p class="p-hint"></p></div>
+      <div class="p-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><div class="seg" role="tablist" aria-label="Mode">${modes.map(m => `<button role="tab" data-mode="${m}">${{ watch: "Watch", rebuild: "Rebuild", write: "Write" }[m]}</button>`).join("")}</div><span class="file">${esc(item.run.split("(")[0])}.py</span><button class="btn small quiet" data-hide></button><span class="acts"></span><p class="p-hint"></p></div>
       <div class="p-body"></div>`;
     root.addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (b) this.setMode(b.dataset.mode); });
     $("[data-hide]", root).onclick = () => { this.veil = !this.veil; this.cover(); };
@@ -75,7 +75,7 @@ export class Player {
   get runs() { return [[this.item.run, this.item.out, this.run.frames], ...(this.run.more || [])]; }
   example(k) { this.stop(); this.turn = this.own = null; this.shown = k; const [call, out, frames] = this.runs[k]; this.watch(this.item.code, this.item.at, frames, call, out); }
   watch(code, at, frames, call, out, { mine, error } = {}) {
-    this.frames = unpack(frames); this.at = at || []; this.i = 0; this.mine = mine;
+    $(".acts", this.root).innerHTML = ""; this.frames = unpack(frames); this.at = at || []; this.i = 0; this.mine = mine;
     const body = $(".p-body", this.root), lines = code.split("\n");
     this.src = lines;
     const args = this.args = this.cut(call), room = k => Math.min(34, args.names[k].length + 5 + Math.max(...this.runs.map(([c]) => (this.cut(c).vals[k] || "").length), args.vals[k].length));
@@ -229,7 +229,7 @@ export class Player {
 
   /* ---------- rebuild ---------- */
   rebuild() {
-    this.frames = null; this.ro.disconnect();
+    $(".acts", this.root).innerHTML = ""; this.frames = null; this.ro.disconnect();
     const L = this.lines.map((raw, n) => ({ raw, n, ind: indent(raw), text: raw.trim(), step: this.item.at[n] })).filter(l => l.text);
     let k = L.findIndex(l => l.text.startsWith("def ")) + 1; const slips = [];
     const body = $(".p-body", this.root); body.onclick = null;
@@ -303,32 +303,34 @@ export class Player {
   write() {
     warm(); this.frames = null; this.ro.disconnect(); this.key = null;
     const id = this.item.id, saved = store.get(id).code, tests = this.run.tests, body = $(".p-body", this.root); body.onclick = null;
-    body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
-      <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see></button><button class="btn quiet" data-reset>Start over</button></p></div></div>
+    body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div></div></div>
       <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
-        <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div><div class="fields out-exp"></div></div></div></section></div>`;
+        <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><div class="sum"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div></div><div class="fields"></div></div></div></section></div>`;
+    $(".acts", this.root).innerHTML = `<button class="btn small main" data-run title="Cmd or Ctrl + Enter">Run tests</button><button class="btn small" data-see></button><button class="btn small quiet" data-reset title="Start over" aria-label="Start over">${svg("back", 18)}</button>`;
     const ta = $("textarea", body), msg = $(".msg", body), io = $(".io", body);
     ta.value = saved || this.starter();
     /* The panel under the code. Testcase: the inputs, yours to change. Test Result: what your code gave for each. */
     const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), like = this.cut(this.item.run), clean = () => this.cases.forEach(c => (c.vals = c.vals.map((v, k) => tidy(v, c.names[k], like.vals[like.names.indexOf(c.names[k])])))), look = v => quotes(show(v));
     const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = null; };
     const pick = r => this.cases.map((c, k) => { const ok = r?.[k][0]; return `<button data-case="${k}" aria-pressed="${k === this.sel}">${!r ? "" : `<i class="${ok ? "ok" : "no"}">${svg(ok ? "check" : "close", 11)}</i>`}Case ${k + 1}</button>${!r && c.own ? `<button class="x" data-drop="${k}" aria-label="Remove case ${k + 1}">${svg("close", 13)}</button>` : ""}`; }).join("");
-    const box = (h, v, cls = "") => `<div class="${cls}"><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
+    const wide = n => `style="--w:${Math.max(14, Math.min(60, n + 6))}"`, box = (h, v, cls = "") => `<div class="ln ${cls}" ${wide(h.length + v.length)}><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
     const tab = t => {
       this.tab = t; const c = this.cases[this.sel], r = this.res, [ok, got, err] = r?.[this.sel] || [], P = $(`[data-pane="${t}"]`, io);
       $$("[data-tab]", io).forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $$("[data-pane]", io).forEach(p => (p.inert = p !== P));
-      $("[data-see]", body).textContent = `Watch Case ${this.sel + 1}`;
+      $("[data-see]", this.root).textContent = `Watch Case ${this.sel + 1}`;
       if (t === "case") {
         $(".cases", P).innerHTML = pick() + (this.cases.length < 15 ? `<button class="add" data-add aria-label="Add your own case">${svg("plus", 17)}</button>` : "");
-        $(".fields", P).innerHTML = c.vals.map((v, k) => `<label><span>${esc(c.names[k])} =</span><input data-k="${k}" value="${esc(v)}" spellcheck="false" autocomplete="off" autocapitalize="off"></label>`).join(""); return;
+        $(".fields", P).innerHTML = c.vals.map((v, k) => `<label ${wide(c.names[k].length + v.length)}><span>${esc(c.names[k])} =</span><input data-k="${k}" value="${esc(v)}" spellcheck="false" autocomplete="off" autocapitalize="off"></label>`).join(""); return;
       }
       const bad = r?.findIndex(x => !x[0]), e = r?.[bad]?.[2], good = r?.filter(x => x[0]).length;
       msg.className = "msg" + (!r ? "" : bad < 0 ? " yes" : " no");
       msg.textContent = !r ? "Run your code first." : bad < 0 ? "Accepted" : this.cases[bad].wrong ? "Invalid Testcase" : !e ? "Wrong Answer" : /^never/.test(e) ? "Time Limit Exceeded" : /^(Syntax|Indentation|Tab)Error/.test(e) ? "Syntax Error" : "Runtime Error";
-      msg.nextElementSibling.textContent = r ? `${good} / ${r.length} cases passed` : "";
-      $(".cases", P).innerHTML = r ? pick(r) : "";
-      $(".fields", P).innerHTML = !r ? "" : `<div class="given"><h4>Input</h4><div>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div></div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^never/, "Never"), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
+      const typo = msg.textContent === "Syntax Error";                                                 // no case ran: the error is all there is to see
+      msg.nextElementSibling.textContent = r && !typo ? `${good} / ${r.length} cases passed` : "";
+      $(".cases", P).innerHTML = r && !typo ? pick(r) : "";
+      $(".fields", P).innerHTML = !r ? "" : typo ? box("Error", e.replace(/^\w+: (.*?) \((?:<\w+>, )?line (\d+)\)$/s, "Line $2: $1"), "bad") : `<div class="ln given" ${wide(c.vals.join("").length + 8 * c.vals.length)}><h4>Input</h4>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^never/, "Never"), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
     };
+    const near = () => $$(".cases", io).forEach(x => { const on = $("[aria-pressed=true]", x); if (on) x.scrollLeft = on.offsetLeft - 60; });      // on a phone the row of cases scrolls
     if (!this.cases) fresh();
     tab(this.tab || "case");
     io.onclick = e => {
@@ -337,7 +339,7 @@ export class Player {
       if (d.case) this.sel = +d.case;
       if ("add" in d) { const c = this.cases[this.sel]; this.cases.push({ ...c, vals: [...c.vals], want: undefined, wrong: false, own: true }); this.sel = this.cases.length - 1; this.res = null; }
       if (d.drop) { this.cases.splice(+d.drop, 1); this.sel = Math.min(this.sel, this.cases.length - 1); this.res = null; }
-      tab(this.tab); $("add" in d ? ".fields input" : `[data-pane="${this.tab}"] [data-case="${this.sel}"]`, io).focus({ preventScroll: true });
+      tab(this.tab); near(); $("add" in d ? ".fields input" : `[data-pane="${this.tab}"] [data-case="${this.sel}"]`, io).focus({ preventScroll: true });
     };
     io.oninput = e => { const c = this.cases[this.sel]; c.vals[+e.target.dataset.k] = e.target.value; const k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = false; this.res = null; };
     io.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); test(); } };
@@ -378,7 +380,7 @@ export class Player {
       if (own.length) py.grade(this.item.code, own.map(c => [call(c), null])).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
       this.res = py.grade(ta.value, this.cases.map(c => [call(c), c.want ?? null]), this.item.same).map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
       const bad = this.res.findIndex(r => !r[0]); if (bad >= 0) this.sel = bad;
-      tab("result"); io.scrollIntoView({ block: "nearest" });
+      tab("result"); near(); io.scrollIntoView({ block: "nearest" });
       if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code: ta.value });
     });
     const see = () => wait("Running.", (py, was) => {
@@ -387,8 +389,11 @@ export class Player {
       if (!r.frames.length) { msg.textContent = !r.error || /expected an indented block after function/.test(r.error) ? "Nothing to watch yet. Write at least one line inside the function." : r.error.replace(/<\w+>, /, ""); return; }
       this.tab = was; this.watch(ta.value, null, r.frames, run, r.result, { mine: ta.value, error: r.error });
     });
-    $("[data-run]", body).onclick = test; $("[data-see]", body).onclick = see;
-    $("[data-reset]", body).onclick = () => { ta.value = this.starter(); ta.dispatchEvent(new Event("input")); fresh(); tab("case"); ta.focus(); };
+    $("[data-run]", this.root).onclick = test; $("[data-see]", this.root).onclick = see;
+    $("[data-reset]", this.root).onclick = () => {                                                        // typed in, not set: so undo brings your code back
+      ta.focus({ preventScroll: true }); ta.select(); if (!document.execCommand("insertText", false, this.starter())) { ta.value = this.starter(); ta.dispatchEvent(new Event("input")); }
+      fresh(); tab("case");
+    };
   }
 
   /** Keyboard: space, arrows, 1-4. Returns true when used. */
