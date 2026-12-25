@@ -155,7 +155,7 @@ function shell(el, i, html) {
 }
 const crumbs = i => { const p = D.by.get(i.pat); return `<p class="crumbs"><a href="#patterns">${fam(i).name}</a>${svg("next", 14)}${i === p ? esc(p.name) : A(p) + svg("next", 14) + (i.kind === "drill" ? "Original problem" : esc(i.name))}</p>`; };
 async function player(slot, item, opt) {
-  try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); return new Player(slot, item, run, opt); } }
+  try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); return new Player(slot, item, run, { ask: task(item), ...opt }); } }
   catch { slot.innerHTML = `<p class="oops">The recorded run didn't load. <button class="btn small">Try again</button></p>`; $("button", slot).onclick = () => { slot.innerHTML = ""; player(slot, item, opt); }; }
 }
 /** Memory over time: it fades, every repeat lifts it, and it fades slower each time. */
@@ -234,8 +234,12 @@ export function pattern(el, i, part) {
 
 /* ---------- one problem ---------- */
 const table = v => v.replace(/\], (?=\[|\d+:)/g, "],\n ");           // a grid or a map reads better with one row per line
-const asked = i => { const f = i.full, out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; }; return `<section class="card glow asked"><div><h2>The question</h2>${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3>Return</h3><p>${rich(f.give)}</p><h3>Limits</h3><ul>${f.limits.map(t => `<li>${rich(t)}</li>`).join("")}</ul></div>
-  <div class="exs">${f.ex.map((e, n) => `<div class="exa"><h3>Example ${n + 1}</h3><dl>${e.in.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${paintCode(k === "grid" || v[0] === "{" ? table(v) : v)}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out(e))}</dd></dl><p>${rich(e.why)}</p></div>`).join("")}</div></section>`; };
+const words = ({ full: f }) => `${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3>Return</h3><p>${rich(f.give)}</p><h3>Limits</h3><ul>${f.limits.map(t => `<li>${rich(t)}</li>`).join("")}</ul>`;
+const exs = ({ full: f }) => { const out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; };
+  return `<div class="exs">${f.ex.map((e, n) => `<div class="exa"><h3>Example ${n + 1}</h3><dl>${e.in.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${paintCode(k === "grid" || v[0] === "{" ? table(v) : v)}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out(e))}</dd></dl><p>${rich(e.why)}</p></div>`).join("")}</div>`; };
+const asked = i => `<section class="card glow asked"><div><h2>The question</h2>${words(i)}</div>${exs(i)}</section>`;
+/** The same question for the left side of the editor. A pattern has none: its idea and one run say what to write. */
+const task = i => `<h2>${esc(i.name)}</h2>${i.full ? words(i) + exs(i) : `<p>${rich(i.story || i.idea)}</p>${example(i)}`}`;
 export function problem(el, i) {
   const n = i.lc?.split(" ")[0], u = D.url(i), sib = D.of(i.pat, "problem"), at = sib.indexOf(i), nx = sib[at + 1];
   const offs = [shell(el, i, `

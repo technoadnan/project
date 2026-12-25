@@ -38,8 +38,8 @@ export function unpack(frames) {
 }
 
 export class Player {
-  constructor(root, item, run, { mode = "watch", modes = ["watch", "rebuild", "write"], veil = false } = {}) {
-    Object.assign(this, { root, item, run, i: 0, speed: 1, timer: 0, mode: null, veil });
+  constructor(root, item, run, { mode = "watch", modes = ["watch", "rebuild", "write"], veil = false, ask = "" } = {}) {
+    Object.assign(this, { root, item, run, i: 0, speed: 1, timer: 0, mode: null, veil, ask });
     this.lines = item.code.split("\n");
     root.classList.add("player");
     root.innerHTML = `
@@ -303,8 +303,8 @@ export class Player {
   write() {
     warm(); this.frames = null; this.ro.disconnect(); this.key = null;
     const id = this.item.id, saved = store.get(id).code, tests = this.run.tests, body = $(".p-body", this.root); body.onclick = null;
-    body.innerHTML = `<div class="wr"><div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
-      <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see></button><button class="btn quiet" data-reset>Start over</button></p></div>
+    body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
+      <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see></button><button class="btn quiet" data-reset>Start over</button></p></div></div>
       <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
         <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div><div class="fields out-exp"></div></div></div></section></div>`;
     const ta = $("textarea", body), msg = $(".msg", body), io = $(".io", body);
