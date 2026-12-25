@@ -43,14 +43,30 @@ export class Player {
     this.lines = item.code.split("\n");
     root.classList.add("player");
     root.innerHTML = `
-      <div class="p-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><div class="seg" role="tablist" aria-label="Mode">${modes.map(m => `<button role="tab" data-mode="${m}">${{ watch: "Watch", rebuild: "Rebuild", write: "Write" }[m]}</button>`).join("")}</div><span class="file">${esc(item.run.split("(")[0])}.py</span><button class="btn small quiet" data-hide></button><span class="acts"></span><p class="p-hint"></p></div>
+      <div class="p-top"><span class="lights"><i></i><i></i><button data-whole><svg viewBox="0 0 12 12" aria-hidden="true"><path class="out" d="M2 2h5.2L2 7.2zM10 10H4.8L10 4.8z"/><path class="in" d="M5.4 5.4V.9L.9 5.4zM6.6 6.6v4.5l4.5-4.5z"/></svg></button></span><div class="seg" role="tablist" aria-label="Mode">${modes.map(m => `<button role="tab" data-mode="${m}">${{ watch: "Watch", rebuild: "Rebuild", write: "Write" }[m]}</button>`).join("")}</div><span class="file">${esc(item.run.split("(")[0])}.py</span><button class="btn small quiet" data-hide></button><span class="acts"></span><p class="p-hint"></p></div>
       <div class="p-body"></div>`;
     root.addEventListener("click", e => { const b = e.target.closest("button[data-mode]"); if (b) this.setMode(b.dataset.mode); });
+    $("[data-whole]", root).onclick = () => this.whole(!this.big); this.whole(false);
     $("[data-hide]", root).onclick = () => { this.veil = !this.veil; this.cover(); };
     this.ro = new ResizeObserver(() => { const w = this.scene?.clientWidth; if (w && Math.abs(w - this.cw) > 8 && this.frames) { this.build(); this.draw(); this.hold(); } });
     this.setMode(mode);
   }
-  destroy() { clearInterval(this.timer); this.ro.disconnect(); }
+  destroy() { clearInterval(this.timer); this.ro.disconnect(); this.whole(false); }
+
+  /** Focus mode, the green light: the player fills the window and the question stands on the left of every tab. Green again or Esc goes back. */
+  whole(on) {
+    const R = this.root, b = $("[data-whole]", R), t = on ? "Leave focus mode (Esc)" : "Focus mode"; b.title = t; b.setAttribute("aria-label", t); b.setAttribute("aria-pressed", on);
+    if (on === !!this.big) return; this.big = on; if (on) this.y = scrollY;
+    if (on) {
+      const gap = document.createElement("div"), off = []; gap.style.height = R.offsetHeight + "px"; R.before(gap);                          // the page behind keeps its place
+      for (let x = R; x !== document.body; x = x.parentElement) for (const y of x.parentElement.children) if (y !== x && y.tagName !== "DIALOG" && !y.inert) { y.inert = true; off.push(y); }
+      if (this.ask) $(".p-top", R).insertAdjacentHTML("afterend", `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`);
+      const esc = e => { if (e.key === "Escape" && !$("dialog[open]")) { this.whole(false); b.focus({ preventScroll: true }); } }; addEventListener("keydown", esc);
+      this.back = () => { gap.remove(); off.forEach(y => (y.inert = false)); R.querySelector(":scope > .task")?.remove(); removeEventListener("keydown", esc); };
+    } else this.back();
+    R.classList.toggle("whole", on); document.documentElement.classList.toggle("held", on); if (!on) scrollTo({ top: this.y, behavior: "instant" });
+    if (this.frames && this.scene?.isConnected) { this.build(); this.draw(); this.hold(); }
+  }
 
   setMode(m) {
     if (m === this.mode) return;
@@ -220,7 +236,8 @@ export class Player {
     this.stop(); say("Running.");
     try {
       const py = await python(say); if (this.turn !== turn) return;                                         // something else was opened meanwhile
-      const r = py.trace(code, call), text = r.error?.match(/^NameError: name '(\w+)'/)?.[1];
+      const r = await py.trace(code, call); if (this.turn !== turn) return;
+      const text = r.error?.match(/^NameError: name '(\w+)'/)?.[1];
       if (!r.frames.length) return say(text ? `Text needs quotes: "${text}".` : /never closed|does not match|unterminated/.test(r.error) ? "A bracket or a quote isn't closed." : r.error || "Nothing ran. Check the input.", true);
       const run = [code, at, r.frames, call, r.result, { mine: this.mine, error: r.error }]; if (!this.mine) this.own = run;
       this.watch(...run); $('[data-do="play"]', this.root).focus({ preventScroll: true }); this.play();
@@ -371,23 +388,24 @@ export class Player {
     };
     /** Both buttons may have to load Python first; that is told where the result will be. */
     const wait = async (say, work) => {
-      const was = this.tab; tab("result"); io.classList.add("busy"); msg.className = "msg"; msg.textContent = say; msg.nextElementSibling.textContent = "";
+      if (io.classList.contains("busy")) return; const was = this.tab; tab("result"); io.classList.add("busy"); msg.className = "msg"; msg.textContent = say; msg.nextElementSibling.textContent = "";
       try { await work(await python(t => (msg.textContent = t)), was); } catch (e) { msg.textContent = e.message; } finally { io.classList.remove("busy"); }
     };
-    const test = () => wait("Running.", py => {
-      clean();
-      const own = this.cases.filter(c => c.want === undefined);                                              // your own inputs: the solution says what is right
-      if (own.length) py.grade(this.item.code, own.map(c => [call(c), null])).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
-      this.res = py.grade(ta.value, this.cases.map(c => [call(c), c.want ?? null]), this.item.same).map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
+    const test = () => wait("Running.", async py => {
+      clean(); const code = ta.value, cases = [...this.cases];
+      const own = cases.filter(c => c.want === undefined);                                              // your own inputs: the solution says what is right
+      if (own.length) (await py.grade(this.item.code, own.map(c => [call(c), null]))).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
+      const res = await py.grade(code, cases.map(c => [call(c), c.want ?? null]), this.item.same); if (!io.isConnected || cases.length !== this.cases.length || cases.some((c, k) => c !== this.cases[k])) return clean();   // left, or changed meanwhile
+      this.res = res.map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
       const bad = this.res.findIndex(r => !r[0]); if (bad >= 0) this.sel = bad;
       tab("result"); near(); io.scrollIntoView({ block: "nearest" });
-      if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code: ta.value });
+      if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code });
     });
-    const see = () => wait("Running.", (py, was) => {
+    const see = () => wait("Running.", async (py, was) => {
       clean();
-      const run = call(this.cases[this.sel]), r = py.trace(ta.value, run);
+      const code = ta.value, run = call(this.cases[this.sel]), r = await py.trace(code, run); if (!io.isConnected) return;
       if (!r.frames.length) { msg.textContent = !r.error || /expected an indented block after function/.test(r.error) ? "Nothing to watch yet. Write at least one line inside the function." : r.error.replace(/<\w+>, /, ""); return; }
-      this.tab = was; this.watch(ta.value, null, r.frames, run, r.result, { mine: ta.value, error: r.error });
+      this.tab = was; this.watch(code, null, r.frames, run, r.result, { mine: code, error: r.error });
     });
     $("[data-run]", this.root).onclick = test; $("[data-see]", this.root).onclick = see;
     $("[data-reset]", this.root).onclick = () => {                                                        // typed in, not set: so undo brings your code back

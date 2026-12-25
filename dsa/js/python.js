@@ -17,26 +17,38 @@ async function download(home) {
   };
   alive(); try { await Promise.all(FILES.map(one)); } catch (e) { stop.abort(); throw e; } finally { clearTimeout(t); }
 }
-async function boot() {
+/** Starting Python takes seconds of work. In a worker the page stays smooth meanwhile. */
+const HERE = new URL("worker.js", import.meta.url).href; let away = true;
+async function inWorker(args) {
+  const w = new Worker(HERE), open = new Map(); let n = 0;
+  w.onmessage = ({ data: [id, r, bad] }) => { const [ok, no] = open.get(id); open.delete(id); bad ? no(new Error(bad)) : ok(r); };
+  w.onerror = e => { e.preventDefault(); open.forEach(([, no]) => no(new Error("Python stopped. Reload the page."))); open.clear(); };
+  const ask = (fn, a) => new Promise((ok, no) => { open.set(++n, [ok, no]); w.postMessage([n, fn, a]); });
+  try { await late(START, ask("open", args)); return ask; } catch (e) { w.terminate(); throw e; }
+}
+async function start(home, tracer) {
+  if (away) try { return await inWorker([home, tracer]); } catch { away = false; }                           // not allowed here: start it in the page
+  await late(START, script(home + "pyodide.js")); if (!window.openPython) await script(HERE);
+  return late(START, window.openPython(home, tracer));
+}
+async function boot(tracer) {
   try { new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)); } catch { throw new Error("This page isn't allowed to run Python in your browser."); }
   for (const home of [HOMES[0], ...HOMES]) try {                                                             // the first one gets a second chance
     await download(home); tell("Starting Python.");
-    await late(START, script(home + "pyodide.js")); return await late(START, window.loadPyodide({ indexURL: home }));
+    return await start(home, tracer);
   } catch { /* try the next home */ }
   throw new Error("Python could not be loaded. Check your connection, then press Run again.");
 }
 
-/** Resolves to { trace, grade }. `say` hears how far the download is, also when it was started earlier. */
+/** Resolves to { trace, grade }, both answer later. `say` hears how far the download is, also when it was started earlier. */
 export async function python(say = () => {}) {
   ears.add(say); if (ready && now) say(now);
   try {
     return await (ready ||= (async () => {
       tell("Loading Python. Only slow the first time.");
-      const [py, src] = await Promise.all([boot(), fetch("tracer.py").then(r => { if (!r.ok) throw new Error("Python could not be loaded. Reload the page."); return r.text(); })]);
-      py.FS.writeFile("tracer.py", src);
-      py.runPython("import sys, json\nsys.path.insert(0, '.')\nimport tracer"); tell("");
-      const ask = (fn, args) => { py.globals.set("_args", JSON.stringify(args)); return JSON.parse(py.runPython(`json.dumps(tracer.${fn}(*json.loads(_args)))`)); };
-      return { trace: (code, call) => ask("trace", [code, call]), grade: (code, tests, same = null) => ask("grade", [code, tests, same]) };
+      const r = await fetch("tracer.py"); if (!r.ok) throw new Error("Python could not be loaded. Reload the page.");
+      const ask = await boot(await r.text()); tell("");
+      return { trace: async (code, call) => ask("trace", [code, call]), grade: async (code, tests, same = null) => ask("grade", [code, tests, same]) };
     })().catch(e => { ready = null; now = ""; throw e; }));
   } finally { ears.delete(say); }
 }
