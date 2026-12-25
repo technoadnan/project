@@ -1,0 +1,121 @@
+"""The transactions of an account, and which of them the page shows."""
+
+FILTERS = ("all", "credit", "debit")
+FIELDS = ("id", "kind", "location", "amount", "date")
+
+
+class InvalidTransaction(ValueError):
+    pass
+
+
+class UnknownFilter(ValueError):
+    pass
+
+
+def to_item(transaction):
+    """What the page needs of a transaction. Raises InvalidTransaction."""
+    #@todo to_item
+    #@if known_kind
+    if not isinstance(transaction, dict) or not all(isinstance(transaction.get(name), str) for name in FIELDS):
+        raise InvalidTransaction(f"a transaction needs these texts: {', '.join(FIELDS)}")
+    if transaction["kind"] not in ("credit", "debit"):
+        raise InvalidTransaction(f"{transaction['kind']!r} is neither credit nor debit")
+    #@else
+    missing = [name for name in FIELDS if name not in transaction]
+    if missing:
+        raise InvalidTransaction(f"the {missing[0]} is missing")
+    #@end
+    #@if nothing_else
+    #@if exact_texts
+    return {name: transaction[name] for name in FIELDS}
+    #@else
+    return {name: str(transaction[name]).strip() for name in FIELDS}
+    #@end
+    #@else
+    #@if exact_texts
+    return dict(transaction)
+    #@else
+    return {name: value.strip() if isinstance(value, str) else value for name, value in transaction.items()}
+    #@end
+    #@end
+    #@end
+
+
+class TransactionList:
+    def __init__(self):
+        self._items = []
+        self._filter = "all"
+
+    def load(self, transactions):
+        """Take a new list of transactions."""
+        #@todo TransactionList.load
+        #@if whole_list
+        items = [to_item(transaction) for transaction in transactions]
+        #@if every_one
+        #@else
+        items = list({item["id"]: item for item in items}.values())
+        #@end
+        #@if replaces
+        self._items = items
+        #@else
+        self._items = self._items + items
+        #@end
+        #@else
+        #@if replaces
+        self._items = []
+        #@end
+        for transaction in transactions:
+            #@if every_one
+            self._items.append(to_item(transaction))
+            #@else
+            item = to_item(transaction)
+            if all(item["id"] != other["id"] for other in self._items):
+                self._items.append(item)
+            #@end
+        #@end
+        #@if keeps_filter
+        #@else
+        self._filter = "all"
+        #@end
+        #@end
+
+    def show(self, name):
+        """Switch the filter to `all`, `credit` or `debit`."""
+        #@todo TransactionList.show
+        #@if known_filter
+        if name not in FILTERS:
+            raise UnknownFilter(f"there is no filter {name!r}")
+        #@end
+        self._filter = name
+        #@if only_hides
+        #@else
+        self._items = [item for item in self._items if name in ("all", item["kind"])]
+        #@end
+        #@end
+
+    def snapshot(self):
+        """Everything that the page shows."""
+        #@todo TransactionList.snapshot
+        shown = [item for item in self._items if self._filter in ("all", item["kind"])]
+        #@if full_counts
+        counts = {name: sum(name in ("all", item["kind"]) for item in self._items) for name in FILTERS}
+        #@else
+        counts = {name: sum(name in ("all", item["kind"]) for item in shown) for name in FILTERS}
+        #@end
+        message = None
+        if not shown:
+            #@if why_empty
+            message = f"No {self._filter}s." if self._items else "No transactions yet."
+            #@else
+            message = "No transactions yet."
+            #@end
+        return {
+            #@if own_snapshot
+            "items": [dict(item) for item in shown],
+            #@else
+            "items": shown,
+            #@end
+            "filters": [{"name": name, "count": counts[name], "active": name == self._filter} for name in FILTERS],
+            "message": message,
+        }
+        #@end

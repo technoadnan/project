@@ -1,0 +1,17 @@
+{
+  "rest_length": ["content length should be the bytes from the current position to the end, not the whole file", "the content length is what's left in the file"],
+  "bytes_not_characters": ["encode the string before measuring its length", "count the bytes and not the letters"],
+  "own_headers": ["copy the headers dict, we're changing the caller's one", "my headers dict is changed after the call"],
+  "five_codes": ["304 is not a redirect, only follow the five real codes and only with a Location"],
+  "resolved": ["use urljoin for relative locations", "a Location like /login or ?page=2 doesn't work"],
+  "see_other": ["PUT followed by a 303 should turn into a GET", "303 always leads to a GET"],
+  "only_post": ["with 301/302 only a POST becomes GET, DELETE stays DELETE"],
+  "same_place": ["don't send the token to a different host, port or scheme", "never send the token to another host"],
+  "upgrade": ["keep the credentials when going from http to https on the same host"],
+  "any_case": ["header names are case-insensitive, authorization has to be removed too", "header names can be upper or lower case"],
+  "where_it_was": ["seek back to the position where the stream was at the start, not to 0"],
+  "cannot_repeat": ["generators can't be sent twice, raise BodyNotRepeatable"],
+  "no_body_left": ["when it turns into a GET drop the body and the content headers"],
+  "stays_away": ["once the token was removed, don't put it back on a later hop", "the cookie comes back on the third hop"],
+  "exact_limit": ["it stops one redirect too early, allow exactly max_redirects", "with max_redirects=5 it gives up after 4"]
+}

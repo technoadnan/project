@@ -1,0 +1,13 @@
+2031-03-04 18:00:01.112 POST /sessions/4/reservations user=u_ida  -> 201 id=9  remaining=1
+2031-03-04 18:00:01.113 POST /sessions/4/reservations user=u_ida  -> 201 id=10 remaining=1
+2031-03-04 18:00:01.115 POST /sessions/4/reservations user=u_jon  -> 201 id=12 remaining=1
+2031-03-04 18:00:09.871 GET  /sessions/4                          -> 200 remaining=0
+2031-03-05 09:14:22.045 DELETE /reservations/7        user=u_gus  -> 200 status=confirmed
+2031-03-05 09:14:25.310 DELETE /reservations/7        user=u_gus  -> 200 status=confirmed
+2031-03-05 09:14:31.002 DELETE /reservations/7        user=u_gus  -> 200 status=confirmed
+2031-03-05 09:14:40.518 GET  /sessions/3                          -> 200 capacity=5 remaining=6
+2031-03-05 09:14:40.977 GET  /sessions                            -> 200 session=3 remaining=3
+2031-03-05 11:30:00.204 POST /sessions/5/reservations user=u_kim  -> 200 id=15 status=cancelled created=false
+2031-03-05 12:02:47.660 DELETE /reservations/14       user=u_lea  -> 200
+2031-03-05 12:02:49.018 sqlite3.OperationalError: disk I/O error in reserve(), statement 2 of 2
+2031-03-05 12:02:49.019 POST /sessions/1/reservations user=u_mo   -> 500

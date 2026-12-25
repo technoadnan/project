@@ -1,0 +1,15 @@
+{
+  "answer_or_calls": ["raise BadReply if a reply has both answer and calls or none of them", "a reply needs an answer or calls but never both"],
+  "whole_calls": ["validate that every call has a unique id, a tool name and args as a dict"],
+  "errors_are_results": ["catch exceptions from tools and feed the error text back to the model", "an exception in a tool kills the whole run"],
+  "own_data": ["deepcopy the args before the tool gets them and the result afterwards", "a tool must not be able to change the transcript"],
+  "side_by_side": ["run the tool calls in parallel with a thread pool", "start all calls of a reply together"],
+  "bounded": ["no more than workers tools at the same time", "never more than 4 threads if workers is 4"],
+  "call_order": ["keep the results in the order of the calls, not in the order they finish", "results come back in random order"],
+  "replay": ["if an id was already executed, reuse the stored result"],
+  "changed_call": ["an old id with different args must raise BadReply"],
+  "call_budget": ["stop with OutOfBudget before running anything if max_calls would be exceeded", "count the tool calls and stop at max_calls"],
+  "turn_budget": ["give up after max_turns model calls", "it can loop forever if the model never answers"],
+  "complete": ["append the user prompt, every model reply and all tool results to the transcript"],
+  "own_transcript": ["pass a copy of the messages to the model"]
+}

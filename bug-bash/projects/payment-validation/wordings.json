@@ -1,0 +1,17 @@
+{
+  "plain_digits": ["isdigit() accepts weird unicode digits, only allow 0-9"],
+  "single_spaces": ["allow one space between digit groups but no hyphens, double spaces or spaces at the ends", "spaces between the groups are ok but not two in a row"],
+  "lengths": ["15 digits for cards beginning with 34 or 37, 16 for the rest", "amex has 15 digits"],
+  "check_digit": ["do the Luhn check", "a typo in the card number should be noticed with the checksum"],
+  "any_alphabet": ["names can have accents and hyphens, but need two letters or more"],
+  "two_digits": ["month must be 01-12 with a leading zero"],
+  "year_window": ["the year must be between this year and this year + 10", "not more than 10 years in the future and not in the past"],
+  "cvv_length": ["cvv: 4 digits for amex, 3 for the others"],
+  "as_typed": ["don't strip or reformat what the user typed when storing it"],
+  "recheck": ["revalidate every field on each change since the cvv depends on the number", "when the card number changes the cvv has to be checked again"],
+  "typing_is_not_leaving": ["change must not set touched, only blur does"],
+  "everything_new": ["reset clears values, errors and touched"],
+  "left_all": ["can_submit only if all five fields are touched and valid", "the button only works when everything is valid and touched"],
+  "late_errors": ["show an error only after the field was touched", "don't show errors while they haven't been in the field yet"],
+  "own_snapshot": ["snapshot returns copies"]
+}

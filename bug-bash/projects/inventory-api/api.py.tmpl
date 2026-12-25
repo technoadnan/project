@@ -1,0 +1,91 @@
+"""The HTTP side of the inventory: who asks, what was sent, and how errors are answered."""
+
+import minimongo
+from items import Conflict, ItemStore, NotFound
+from microweb import App, HTTPError
+
+FIELDS = ("sku", "name", "quantity")
+#@if clean_values
+CHECKS = {
+    "sku": lambda value: isinstance(value, str) and value.strip() != "",
+    "name": lambda value: isinstance(value, str) and value.strip() != "",
+    "quantity": lambda value: type(value) is int and value >= 0,
+    "version": lambda value: type(value) is int and value >= 1,
+}
+#@end
+
+
+def current_user(req, tokens):
+    """The user who sent the request. Answers 401 if nobody knows who that is."""
+    kind, _, token = req.headers.get("Authorization", "").partition(" ")
+    user = tokens.get(token) if kind == "Bearer" else None
+    #@if real_token
+    #@else
+    user = user or req.headers.get("X-User")  # handy for local tests
+    #@end
+    if user is None:
+        raise HTTPError(401, "unauthorized")
+    return user
+
+
+def read_fields(req, required, optional=()):
+    """The fields in the body of a request. Answers 400 if something is wrong with them."""
+    body = req.json()
+    if not isinstance(body, dict) or any(name not in body for name in required):
+        raise HTTPError(400, "invalid", f"send an object with {', '.join(required)}")
+    #@if known_fields
+    unknown = sorted(set(body) - {*required, *optional})
+    if unknown:
+        raise HTTPError(400, "invalid", f"there is no field {unknown[0]!r}")
+    #@end
+    #@if clean_values
+    for name, is_valid in CHECKS.items():
+        if name in body and not is_valid(body[name]):
+            raise HTTPError(400, "invalid", f"{body[name]!r} is no {name}")
+    #@end
+    return {name: value.strip() if isinstance(value, str) else value for name, value in body.items()}
+
+
+def storage_error(exc):
+    """The answer to a request that failed in the database."""
+    #@if error_codes
+    if isinstance(exc, minimongo.DuplicateKeyError):
+        return {"error": "sku_taken"}, 409
+    if isinstance(exc, minimongo.ConnectionFailure):
+        return {"error": "unavailable"}, 503
+    #@end
+    return {"error": "database", "message": str(exc)}, 500
+
+
+def make_app(database, tokens):
+    """The API on top of a database. `tokens` has the user of each token."""
+    app, store = App("inventory"), ItemStore(database)
+    app.errorhandler(minimongo.PyMongoError)(storage_error)
+
+    @app.errorhandler(NotFound)
+    def not_found(exc):
+        return {"error": "not_found"}, 404
+
+    @app.errorhandler(Conflict)
+    def conflict(exc):
+        return {"error": "version_conflict", "version": exc.version}, 409
+
+    @app.route("/items", methods=["GET", "POST"])
+    def items(req):
+        owner = current_user(req, tokens)
+        if req.method == "GET":
+            return {"items": store.all(owner)}
+        return store.create(owner, read_fields(req, FIELDS)), 201
+
+    @app.route("/items/<item_id>", methods=["GET", "PATCH", "DELETE"])
+    def item(req, item_id):
+        owner = current_user(req, tokens)
+        if req.method == "GET":
+            return store.get(owner, item_id)
+        if req.method == "DELETE":
+            store.delete(owner, item_id)
+            return None, 204
+        changes = read_fields(req, ("version",), FIELDS)
+        return store.update(owner, item_id, changes.pop("version"), changes)
+
+    return app

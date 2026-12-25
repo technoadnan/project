@@ -1,9 +1,11 @@
 (function () {
   const { load, escapeHtml, inlineMd, ratingClass, highlightPython, themeToggleHtml, applyTheme, ICONS, today } = window.BugBash;
   const exercises = window.BUG_BASH_EXERCISES;
+  const projects = window.BUGBASH_PROJECTS || [];
   const TIERS = [["easy", "Easy", ICONS.leaf], ["medium", "Medium", ICONS.bolt], ["hard", "Hard", ICONS.flame]];
   const totalBugs = exercises.reduce((n, e) => n + e.bugs.length, 0);
-  const CHIPS = ["off-by-one", "boundary", "mutable default", "float money", "BFS vs DFS", "identity vs equality", "rounding", "midnight wrap"];
+  const CHIPS = ["off-by-one", "boundary", "rounding", "concurrency", "authorization", "SQL", "mutable default", "BFS vs DFS", "midnight wrap"];
+  const KINDS = [["all", "All"], ["build", "Build"], ["debug", "Debug"], ["open", "Not submitted"]];
   const TIPS = [
     "Run the failing test before you change anything. Reproduce first.",
     "Read the test: it tells you what the code is supposed to do.",
@@ -36,7 +38,24 @@
     return st && st.passing ? ex.bugs.filter((b) => st.passing[b.test]).length : 0;
   };
 
+  /* What has happened in a project so far, from its session and its reports. */
+  function progressOf(slug) {
+    const session = load("project:" + slug, null);
+    const history = load("report-history:" + slug, []);
+    const last = history[history.length - 1];
+    return {
+      best: history.length ? Math.max(...history.map((h) => h.total)) : null,
+      last: last ? last.total : null,
+      reportedAt: last ? last.at : 0,
+      open: !!(session && session.startedAt && !session.submittedAt),
+      touchedAt: session && session.events && session.events.length ? session.events[session.events.length - 1].t : 0,
+    };
+  }
+  const progress = Object.fromEntries(projects.map((p) => [p.slug, progressOf(p.slug)]));
+  const scoreClass = (total) => "rating-" + (total >= 85 ? "Excellent" : total >= 70 ? "Good" : total >= 50 ? "Fair" : "Needs");
+
   let tier = "all";
+  let kind = "all";
   let query = "";
 
   /* ----------------------------------------------------------- sidebar */
@@ -45,7 +64,7 @@
     const date = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
     const hour = now.getHours();
     const greet = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-    const count = (k) => exercises.filter((e) => e.difficulty === k).length;
+    const count = (k) => [...projects, ...exercises].filter((e) => e.difficulty === k).length;
     document.getElementById("sidebar").innerHTML = `
       <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
       <div class="card welcome">
@@ -53,9 +72,13 @@
         <small>${escapeHtml(date)}</small>
         <h2>${greet}.<br>Ready to squash some bugs?</h2>
       </div>
-      <nav class="card nav" aria-label="Exercises">
-        <a href="#" data-tier="all" class="on">${ICONS.grid}All exercises<span class="count">${exercises.length}</span></a>
+      <nav class="card nav" aria-label="Contents">
+        <a href="#projects">${ICONS.folder}Projects<span class="count">${projects.length}</span></a>
+        <a href="#exercises">${ICONS.bug}Exercises<span class="count">${exercises.length}</span></a>
+        <span class="nav-label">Level</span>
+        <a href="#" data-tier="all" class="on">${ICONS.grid}All levels<span class="count">${projects.length + exercises.length}</span></a>
         ${TIERS.map(([k, label, icon]) => `<a href="#" data-tier="${k}">${icon}${label}<span class="count">${count(k)}</span></a>`).join("")}
+        <span class="nav-label">Good to know</span>
         <a href="#patterns">${ICONS.shape}Bug patterns</a>
         <a href="#how">${ICONS.book}How it works</a>
       </nav>
@@ -75,25 +98,35 @@
       <div class="dash-top">
         <span class="chip-btn">${ICONS.calendar}This week</span>
         <span class="spacer"></span>
-        <span class="muted" style="font-size:13.5px">${exercises.length} exercises · ${totalBugs} bugs · runs in your browser</span>
+        <span class="muted" style="font-size:13.5px">${projects.length} projects · ${exercises.length} exercises · runs in your browser</span>
       </div>
       <section class="hero">
         <div>
           <h1>Which <em>bug</em><br>is it?</h1>
           <p>Type a bug pattern or a topic from the problem.</p>
-          <label class="search">${ICONS.search}<span class="sr-only">Search exercises</span>
+          <label class="search">${ICONS.search}<span class="sr-only">Search projects and exercises</span>
             <input id="q" type="search" placeholder="off-by-one, rounding, waitlist…" autocomplete="off"></label>
           <div class="chips" id="chips">${CHIPS.map((c) => `<button class="chip" data-chip="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join("")}</div>
         </div>
         <div class="code-card" id="demo"></div>
       </section>
       <section class="bento" id="bento"></section>
-      <div id="list"></div>
+      <section id="projects"></section>
+      <section id="exercises"></section>
       <section class="info-grid">
         <div class="card info-card" id="how">
-          <h3>How a round works</h3>
+          <h3>How a project works</h3>
           <ol>
-            <li><strong>Read the task.</strong> Each project comes with a spec: what it should do, rule by rule.</li>
+            <li><strong>Read the README.</strong> It has all the rules. The public tests check only a few of them.</li>
+            <li><strong>Write it, or direct it.</strong> Type the code yourself, or tell Rookie, the AI agent. It takes every sentence literally, and whatever you don't mention is missing.</li>
+            <li><strong>Check it.</strong> Run the tests, try things in the terminal, add tests of your own.</li>
+            <li><strong>Submit.</strong> Answer the reflection questions and get a report: hidden tests, code quality, how you directed the agent and how you checked its work.</li>
+          </ol>
+        </div>
+        <div class="card info-card">
+          <h3>How an exercise works</h3>
+          <ol>
+            <li><strong>Read the task.</strong> Each exercise comes with a spec: what it should do, rule by rule.</li>
             <li><strong>Code comprehension.</strong> Answer a few questions about how the code works. Editing unlocks after.</li>
             <li><strong>Fix the bugs.</strong> Each bug has one failing test. Find the root cause in the source; the tests are locked.</li>
             <li><strong>Report.</strong> A rating from bugs fixed, hints used, first-try answers and time.</li>
@@ -106,7 +139,7 @@
             <li><strong>Read with intent:</strong> start from the failing test and its traceback.</li>
             <li><strong>Root cause, not symptom:</strong> a small, general fix.</li>
             <li><strong>Re-run everything:</strong> a fix that breaks another test counts against you.</li>
-            <li><strong>With AI tools:</strong> what's graded is how you check and explain the output.</li>
+            <li><strong>With AI tools:</strong> what's graded is what you ask for, how you check it, and whether you can explain it.</li>
           </ul>
         </div>
         <div class="card info-card" id="patterns">
@@ -119,7 +152,7 @@
           </ul>
         </div>
       </section>
-      <p class="footnote">Code runs in your browser with Pyodide (Python compiled to WebAssembly); the first run downloads about 10 MB. Progress is saved in this browser only.</p>`;
+      <p class="footnote">Code runs in your browser with Pyodide (Python compiled to WebAssembly); the first run downloads about 10 MB. Progress is saved in this browser only. Rookie is a program that follows fixed rules: it needs no account, and nothing you write leaves your computer.</p>`;
   }
 
   /* ---------------------------------------------------------- demo card */
@@ -148,9 +181,12 @@
 
   /* -------------------------------------------------------------- bento */
   function renderBento() {
-    const order = exercises;
-    const inProgress = order.find((e) => !isDone(e.slug) && stateOf(e.slug));
-    const next = inProgress || order.find((e) => !isDone(e.slug)) || order[0];
+    // Whatever was left half done comes first, then the warm-up and the next project.
+    const open = projects.filter((p) => progress[p.slug].open).sort((a, b) => progress[b.slug].touchedAt - progress[a.slug].touchedAt)[0];
+    const half = exercises.find((e) => !isDone(e.slug) && stateOf(e.slug));
+    const fresh = projects.find((p) => progress[p.slug].best === null);
+    const next = open || half || fresh || exercises.find((e) => !isDone(e.slug)) || exercises[0];
+    const isProject = projects.includes(next);
     const solved = exercises.reduce((n, e) => n + fixedIn(e), 0);
 
     // This week's activity: Monday .. Sunday.
@@ -166,21 +202,16 @@
     }).join("");
     const pos = ((dow + 0.5) / 7) * 100;
 
-    // First-try comprehension accuracy across every exercise started.
-    let asked = 0, right = 0;
-    for (const e of exercises) {
-      const st = stateOf(e.slug);
-      if (!st || !st.quiz) continue;
-      for (const q of Object.values(st.quiz)) { asked++; if (q.firstCorrect) right++; }
-    }
-    const read = asked ? Math.round((100 * right) / asked) + "%" : "–";
+    const reported = projects.filter((p) => progress[p.slug].best !== null);
+    const latest = [...reported].sort((a, b) => progress[b.slug].reportedAt - progress[a.slug].reportedAt)[0];
+    const average = Math.round(reported.reduce((n, p) => n + progress[p.slug].best, 0) / (reported.length || 1));
 
     document.getElementById("bento").innerHTML = `
-      <a class="tile lime" href="play.html?ex=${encodeURIComponent(next.slug)}">
-        <h3>${inProgress ? "Continue" : "Next up"}</h3>
+      <a class="tile lime" href="${isProject ? "project.html?p=" : "play.html?ex="}${encodeURIComponent(next.slug)}">
+        <h3>${open || half ? "Continue" : next.warmup ? "Start here" : "Next up"}</h3>
         <span class="corner icon-btn">${ICONS.arrow}</span>
         <div class="big-title">${escapeHtml(next.title)}</div>
-        <div class="sub">${next.bugs.length} bugs · ~${next.minutes} min · ${next.difficulty}</div>
+        <div class="sub">${isProject ? (next.warmup ? "Warm-up project" : "Project") : `${next.bugs.length} bugs`} · ~${next.minutes} min · ${next.difficulty}</div>
       </a>
       <div class="tile glow">
         <h3>Bugs fixed</h3>
@@ -190,20 +221,35 @@
           <div class="week-days">${days}</div>
         </div>
       </div>
-      <div class="tile">
-        <h3>Read it right</h3>
-        <a class="corner icon-btn" href="#how" aria-label="How a round works">${ICONS.arrow}</a>
-        <div class="big-num"><b>${read}</b></div>
-        <div class="stat-foot">${asked ? `${right} of ${asked} comprehension answers right first time.` : "Comprehension answers you get right first time."} Read before you fix.</div>
-      </div>`;
+      <a class="tile" href="${latest ? `report.html?p=${encodeURIComponent(latest.slug)}` : "#projects"}">
+        <h3>Reports</h3>
+        <span class="corner icon-btn">${ICONS.arrow}</span>
+        <div class="big-num"><b>${reported.length}</b><span>of ${projects.length}</span></div>
+        <div class="stat-foot">${latest ? `Your best scores average ${average} of 100. Last report: ${escapeHtml(latest.title)}, ${progress[latest.slug].last}.`
+          : "Submit a project to get a report like the one an interviewer would read."}</div>
+      </a>`;
   }
 
-  /* --------------------------------------------------------------- list */
-  function matches(e) {
-    if (tier !== "all" && e.difficulty !== tier) return false;
-    if (!query) return true;
-    const hay = [e.title, e.summary, e.brief, e.difficulty, ...e.bugs.map((b) => b.pattern + " " + b.title)].join(" ").toLowerCase();
-    return query.toLowerCase().split(/[,\s]+/).filter(Boolean).every((w) => hay.includes(w));
+  /* -------------------------------------------------------------- lists */
+  const words = () => query.toLowerCase().split(/[,\s]+/).filter(Boolean);
+  const finds = (e, ...texts) => (tier === "all" || e.difficulty === tier) && words().every((w) => texts.join(" ").toLowerCase().includes(w));
+
+  const matches = (e) => finds(e, e.title, e.summary, e.brief, e.difficulty, ...e.bugs.map((b) => b.pattern + " " + b.title));
+  const matchesProject = (p) => finds(p, p.title, p.summary, p.kind, p.difficulty, ...p.topics)
+    && (kind === "all" || (kind === "open" ? progress[p.slug].best === null : p.kind === kind));
+
+  function projectCard(p) {
+    const { best, last, open } = progress[p.slug];
+    const more = p.topics.length - 3;
+    return `<article class="ex-card pr-card${p.warmup ? " warmup" : ""}">
+      <div class="top"><span class="no">${p.warmup ? "Warm-up" : p.order}</span><span class="pill ${p.difficulty}">${p.difficulty}</span><span class="pill">${p.kind}</span>
+        ${best !== null ? `<a class="score ${scoreClass(best)}" href="report.html?p=${encodeURIComponent(p.slug)}" title="Best ${best}, last ${last}. Open the last report">${best}<small>/100</small></a>`
+          : open ? '<span class="going">In progress</span>' : ""}</div>
+      <h3><a class="cover" href="project.html?p=${encodeURIComponent(p.slug)}">${escapeHtml(p.title)}</a></h3>
+      <p>${inlineMd(p.summary)}</p>
+      <div class="tags">${p.topics.slice(0, 3).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}${more > 0 ? `<span class="tag more" title="${escapeHtml(p.topics.slice(3).join(", "))}">+${more}</span>` : ""}</div>
+      <div class="foot"><span>~${p.minutes} min</span><span>${p.rules} rules in the README</span></div>
+    </article>`;
   }
 
   function card(e) {
@@ -220,18 +266,25 @@
     </a>`;
   }
 
-  function renderList() {
-    let html = "";
-    for (const [k, label] of TIERS) {
-      if (tier !== "all" && tier !== k) continue;
-      const all = exercises.filter((e) => e.difficulty === k);
-      const shown = all.filter(matches);
-      if (!shown.length) continue;
-      const done = all.filter((e) => isDone(e.slug)).length;
-      html += `<div class="section-head"><h2>${label}</h2><span>${done} of ${all.length} done</span></div>
-        <div class="ex-grid" style="margin-top:12px">${shown.map(card).join("")}</div>`;
-    }
-    document.getElementById("list").innerHTML = html || `<p class="empty-search">No exercise matches “${escapeHtml(query)}”. Try a pattern such as <code>boundary</code> or <code>rounding</code>.</p>`;
+  /* First-try comprehension accuracy across every exercise started. */
+  function readingScore() {
+    const quizzes = exercises.map((e) => stateOf(e.slug)).filter((st) => st && st.quiz).flatMap((st) => Object.values(st.quiz));
+    return quizzes.length ? Math.round((100 * quizzes.filter((q) => q.firstCorrect).length) / quizzes.length) : null;
+  }
+
+  function renderLists() {
+    const shown = projects.filter(matchesProject), drills = TIERS.flatMap(([k]) => exercises.filter((e) => e.difficulty === k && matches(e)));
+    const nothing = (what) => `<p class="empty-search">No ${what} matches${query ? ` “${escapeHtml(query)}”` : " these filters"}.${query ? " Try a topic such as <code>concurrency</code> or a pattern such as <code>rounding</code>." : ""}</p>`;
+    const submitted = projects.filter((p) => progress[p.slug].best !== null).length, read = readingScore();
+    document.getElementById("projects").innerHTML = `
+      <div class="section-head"><h2>Projects</h2><span>${submitted} of ${projects.length} submitted</span>
+        <div class="kinds" role="group" aria-label="Kind of project">${KINDS.map(([k, label]) => `<button data-kind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${label}</button>`).join("")}</div></div>
+      <p class="section-note">Like the project round of an interview: a README with the rules, several files, hidden tests and a report. Rookie, the AI agent in the workspace, is junior on purpose, so what counts is what you ask for and how you check it.</p>
+      ${shown.length ? `<div class="ex-grid pr-grid">${shown.map(projectCard).join("")}</div>` : nothing("project")}`;
+    document.getElementById("exercises").innerHTML = `
+      <div class="section-head"><h2>Exercises</h2><span>${exercises.filter((e) => isDone(e.slug)).length} of ${exercises.length} done${read === null ? "" : ` · ${read}% of questions right first time`}</span></div>
+      <p class="section-note">Shorter: one small module, a few bugs, and one failing test for each of them.</p>
+      ${drills.length ? `<div class="ex-grid">${drills.map(card).join("")}</div>` : nothing("exercise")}`;
     document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.chip === query));
   }
 
@@ -242,14 +295,20 @@
       e.preventDefault();
       tier = t.dataset.tier;
       document.querySelectorAll("[data-tier]").forEach((a) => a.classList.toggle("on", a === t));
-      renderList();
-      document.getElementById("list").scrollIntoView({ behavior: "smooth", block: "start" });
+      renderLists();
+      document.getElementById("projects").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    const k = e.target.closest("[data-kind]");
+    if (k) {
+      kind = k.dataset.kind;
+      renderLists();
+      document.querySelector(`[data-kind="${kind}"]`).focus();
     }
     const c = e.target.closest("[data-chip]");
     if (c) {
       query = query === c.dataset.chip ? "" : c.dataset.chip;
       document.getElementById("q").value = query;
-      renderList();
+      renderLists();
     }
     const d = e.target.closest("[data-demo]");
     if (d) { demoIndex = +d.dataset.demo; renderDemo(); cycleDemo(); }
@@ -260,6 +319,11 @@
   renderDemo();
   cycleDemo();
   renderBento();
-  renderList();
-  document.getElementById("q").addEventListener("input", (e) => { query = e.target.value.trim(); renderList(); });
+  renderLists();
+  document.getElementById("q").addEventListener("input", (e) => { query = e.target.value.trim(); renderLists(); });
+  // The sections didn't exist yet when the browser looked for the address's #part.
+  const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (target) target.scrollIntoView();
+  // Coming back with the Back button can show an old copy of this page.
+  window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 })();

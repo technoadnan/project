@@ -1,0 +1,15 @@
+{
+  "later": ["timestamps must strictly increase and be finite", "each sample needs a later time than the one before"],
+  "clean_stack": ["stack has to be a list of non-empty strings, an empty list is ok"],
+  "own_stack": ["copy the stack list because the caller reuses it", "the profiler changes the list after handing it over"],
+  "neighbours": ["only merge consecutive identical stacks", "merge equal stacks only if they are next to each other"],
+  "last_run": ["don't forget to emit the final run at the end", "the last stack never shows up in the output"],
+  "by_path": ["compare frames by their whole prefix and not just by name"],
+  "inner_first": ["when closing frames go from the deepest to the outermost"],
+  "ends_first": ["emit end events before start events for the same sample", "first close the old frames and then open the new ones"],
+  "confirm": ["only report a frame after it appeared in confirm samples in a row, with the time of the last of them"],
+  "in_a_row": ["reset the counter when a frame disappears"],
+  "valid_first": ["validate before changing any state so a bad sample can be skipped", "a bad sample must not change the state"],
+  "full_state": ["the snapshot must also contain the counters of unconfirmed frames"],
+  "lazy": ["make it a generator that doesn't collect all samples", "don't load the whole recording into memory"]
+}

@@ -1,0 +1,11 @@
+{
+  "isolated": ["if a step throws, return a failed result with the step name and don't let it kill the other images", "a broken image gives a result with an error, all others go on"],
+  "own_copy": ["copy the image bytes first, never modify the input", "the original image object gets modified"],
+  "input_order": ["yield results in the same order as the images came in", "results have to be in the original order even if a later one is done sooner"],
+  "lazy": ["don't pull all images into a list, take the next one only when there's room", "only read the next image when a slot is free"],
+  "budget": ["wait before submitting when the bytes in flight would go over memory_budget", "the images being processed may not use more memory than the budget"],
+  "released_late": ["only subtract an image's bytes after its result was yielded"],
+  "oversized": ["if a single image is bigger than the budget, run it by itself instead of hanging"],
+  "queue_cap": ["never have more than twice as many images in flight as workers", "limit the number of images in flight to 2 * workers"],
+  "stop_early": ["cancel pending futures when the generator is closed", "when I break out of the loop the remaining jobs keep running"]
+}

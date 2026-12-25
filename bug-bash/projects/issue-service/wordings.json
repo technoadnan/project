@@ -1,0 +1,17 @@
+{
+  "clean_title": ["title: strip it, 1-120 chars. description max 5000 and defaults to an empty string", "titles can't be empty or longer than 120 characters"],
+  "no_extras": ["unknown fields should raise Invalid", "a typo in a field name is silently ignored"],
+  "hidden_projects": ["non members get NotFound, not Forbidden"],
+  "viewers_read": ["only editors may write, viewers get Forbidden", "a viewer can't create issues"],
+  "replay": ["if the idempotency key was used before with the same payload, return the saved response", "sending the same request again gives the same issue"],
+  "reused_key": ["same key but another payload: raise KeyReused"],
+  "key_scope": ["store the keys per user and project", "two users with the same key get each other's issue"],
+  "atomic": ["wrap it all in one lock"],
+  "own_project": ["check that the issue really is in that project"],
+  "copies": ["never hand out internal dicts, copy them"],
+  "version": ["reject the change if the version is stale, and add one after each update", "an outdated version should be a conflict"],
+  "moves": ["only these transitions are legal: open to doing, doing to done or open, done to open", "you can't go from open to done directly"],
+  "steady_pages": ["use a cursor with the last id instead of an offset", "new issues shift the pages so I see some twice"],
+  "true_end": ["don't return a next cursor when there's nothing left"],
+  "page_input": ["limit must be between 1 and 100 and broken cursors raise Invalid", "limit 0 or 101 is invalid"]
+}

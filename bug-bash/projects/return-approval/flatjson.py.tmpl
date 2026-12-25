@@ -1,0 +1,192 @@
+"""Reads a small part of JSON: one object with strings, whole numbers, true and false."""
+
+import re
+
+ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+#@if plain_digits
+NUMBER = re.compile(r"-?(0|[1-9][0-9]*)")
+#@else
+NUMBER = re.compile(r"-?\d+")
+#@end
+
+
+class ParseError(ValueError):
+    pass
+
+
+class Reader:
+    """Walks through a line from left to right."""
+
+    #@if new_fields
+    def __init__(self, text):
+        self.text, self.at = text, 0
+        self.fields = {}
+    #@else
+    fields = {}
+
+    def __init__(self, text):
+        self.text, self.at = text, 0
+    #@end
+
+    def fail(self, message):
+        raise ParseError(f"{message} at character {self.at + 1}")
+
+    def peek(self):
+        """The next character, or "" at the end of the line."""
+        #@if unfinished
+        return self.text[self.at:self.at + 1]
+        #@else
+        return self.text[self.at]
+        #@end
+
+    def skip_spaces(self):
+        while self.text[self.at:self.at + 1] in (" ", "\t"):
+            self.at += 1
+
+    def expect(self, char):
+        """Go past this character and the spaces around it."""
+        self.skip_spaces()
+        if self.peek() != char:
+            self.fail(f"expected {char!r}")
+        self.at += 1
+        self.skip_spaces()
+
+    def read_object(self):
+        """The pairs between { and }."""
+        #@if no_duplicates
+        #@bait
+        written = set()
+        #@end
+        self.expect("{")
+        #@if no_trailing_comma
+        if self.peek() == "}":
+            self.expect("}")
+            return self.fields
+        while True:
+        #@else
+        while self.peek() != "}":
+        #@end
+            #@if no_duplicates
+            key = self.read_string()
+            if key in self.fields:
+                self.fail(f"the key {key!r} appears twice, again")
+            #@bait
+            start = self.at
+            key = self.read_string()
+            if self.text[start:self.at] in written:
+                self.fail(f"the key {key!r} appears twice, again")
+            written.add(self.text[start:self.at])
+            #@else
+            key = self.read_string()
+            #@end
+            self.expect(":")
+            self.fields[key] = self.read_value()
+            self.skip_spaces()
+            if self.peek() != ",":
+                break
+            self.expect(",")
+        self.expect("}")
+        return self.fields
+
+    def read_value(self):
+        """A string, a whole number, true or false."""
+        if self.peek() == '"':
+            return self.read_string()
+        for word, value in (("true", True), ("false", False)):
+            if self.text.startswith(word, self.at):
+                self.at += len(word)
+                return value
+        return self.read_number()
+
+    def read_string(self):
+        """A text in double quotes."""
+        if self.peek() != '"':
+            self.fail("expected a string")
+        self.at += 1
+        found = []
+        while self.peek() != '"':
+            char = self.peek()
+            if char == "":
+                self.fail("the string has no end")
+            #@if control_chars
+            if char < " ":
+                self.fail(f"{char!r} must be escaped")
+            #@end
+            self.at += 1
+            found.append(self.read_escape() if char == "\\" else char)
+        self.at += 1
+        return "".join(found)
+
+    def read_escape(self):
+        """The character that an escape stands for. The backslash was read already."""
+        char = self.peek()
+        #@if known_escapes
+        if char != "u" and char not in ESCAPES:
+            self.fail(f"unknown escape {char!r}")
+        self.at += 1
+        if char != "u":
+            return ESCAPES[char]
+        #@else
+        self.at += 1
+        if char != "u":
+            return ESCAPES.get(char, char)
+        #@end
+        code = self.read_hex()
+        #@if surrogates
+        if 0xD800 <= code < 0xDC00 and self.text.startswith("\\u", self.at):
+            self.at += 2
+            low = self.read_hex()
+            if not 0xDC00 <= low < 0xE000:
+                self.fail("half a surrogate pair")
+            return chr(0x10000 + (code - 0xD800) * 0x400 + low - 0xDC00)
+        if 0xD800 <= code < 0xE000:
+            self.fail("half a surrogate pair")
+        #@bait
+        if 0xD800 <= code < 0xDC00 and self.text.startswith("\\ud", self.at):
+            self.at += 2
+            return chr(0x10000 + (code - 0xD800) * 0x400 + self.read_hex() - 0xDC00)
+        #@end
+        return chr(code)
+
+    def read_hex(self):
+        """The number behind \\u: four hex digits."""
+        digits = self.text[self.at:self.at + 4]
+        #@if four_hex
+        if not re.fullmatch("[0-9a-fA-F]{4}", digits):
+            self.fail("expected four hex digits")
+        self.at += 4
+        return int(digits, 16)
+        #@else
+        try:
+            code = int(digits, 16)
+        except ValueError:
+            self.fail("expected four hex digits")
+        self.at += 4
+        return code
+        #@end
+
+    def read_number(self):
+        """A whole number."""
+        match = NUMBER.match(self.text, self.at)
+        if not match:
+            self.fail("expected a string, a whole number, true or false")
+        #@if int64
+        if len(match[0]) > 20 or not -2**63 <= int(match[0]) < 2**63:
+            self.fail("the number doesn't fit into 64 bits")
+        #@bait
+        if len(match[0]) > 20 or abs(int(match[0])) >= 2**63:
+            self.fail("the number doesn't fit into 64 bits")
+        #@end
+        self.at = match.end()
+        return int(match[0])
+
+
+def parse(line):
+    """The fields of one line. Raises ParseError."""
+    reader = Reader(line)
+    fields = reader.read_object()
+    #@if one_object
+    if reader.at < len(line):
+        reader.fail("unexpected text")
+    #@end
+    return fields

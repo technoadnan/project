@@ -1,0 +1,139 @@
+"""The cart of one customer."""
+
+import copy
+
+LIMIT = 99  # pieces on one line
+
+
+class CartError(Exception):
+    status, error = 400, "invalid"
+
+
+class Invalid(CartError):
+    pass
+
+
+class NotFound(CartError):
+    status, error = 404, "not_found"
+
+
+def check_quantity(quantity, lowest):
+    """The quantity, if it is valid. Raises Invalid."""
+    #@todo check_quantity
+    #@if whole_quantity
+    if type(quantity) is not int or not lowest <= quantity <= LIMIT:
+    #@else
+    if not lowest <= quantity <= LIMIT:
+    #@end
+        raise Invalid(f"a quantity must be a whole number from {lowest} to {LIMIT}")
+    return quantity
+    #@end
+
+
+class Cart:
+    def __init__(self, catalogue):
+        self._catalogue = copy.deepcopy(list(catalogue))
+        self._lines = []  # {"product": id, "size": ..., "quantity": ...}, the oldest first
+
+    def _product(self, product_id, size):
+        """The product that comes in this size. Raises NotFound."""
+        #@todo Cart._product
+        for product in self._catalogue:
+            #@if known_size
+            if product["id"] == product_id and size in product["sizes"]:
+            #@else
+            if product["id"] == product_id:
+            #@end
+                return product
+        raise NotFound(f"there is no {product_id!r} in size {size!r}")
+        #@end
+
+    #@hide Cart.add,Cart.update
+    def _line(self, product_id, size):
+        """The line of a product in the cart, or None."""
+        for line in self._lines:
+            #@if line_per_size
+            if (line["product"], line["size"]) == (product_id, size):
+            #@else
+            if line["product"] == product_id:
+            #@end
+                return line
+        return None
+
+    #@end
+    def add(self, product_id, size, quantity=1):
+        """Put pieces of a product into the cart."""
+        #@todo Cart.add
+        self._product(product_id, size)
+        check_quantity(quantity, 1)
+        #@if grows
+        line = self._line(product_id, size)
+        if line:
+            #@if sum_limit
+            line["quantity"] = check_quantity(line["quantity"] + quantity, 1)
+            #@else
+            line["quantity"] += quantity
+            #@end
+        else:
+            self._lines.append({"product": product_id, "size": size, "quantity": quantity})
+        #@else
+        self._lines.append({"product": product_id, "size": size, "quantity": quantity})
+        #@end
+        #@end
+
+    def update(self, product_id, size, quantity):
+        """Set the quantity of a line. 0 removes it."""
+        #@todo Cart.update
+        self._product(product_id, size)
+        check_quantity(quantity, 0)
+        line = self._line(product_id, size)
+        if line is None:
+            #@if needs_line
+            raise NotFound(f"{product_id!r} in size {size!r} isn't in the cart")
+            #@else
+            line = {"product": product_id, "size": size, "quantity": quantity}
+            self._lines.append(line)
+            #@end
+        #@if zero_removes
+        if quantity == 0:
+            self._lines.remove(line)
+            return
+        #@end
+        #@if keeps_place
+        line["quantity"] = quantity
+        #@else
+        self._lines.remove(line)
+        self._lines.append({**line, "quantity": quantity})
+        #@end
+        #@end
+
+    def snapshot(self):
+        """Everything that the page shows."""
+        #@todo Cart.snapshot
+        by_id = {product["id"]: product for product in self._catalogue}
+        #@if exact_totals
+        lines = [{**line, "name": by_id[line["product"]]["name"],
+                  "total_cents": by_id[line["product"]]["price_cents"] * line["quantity"]} for line in self._lines]
+        #@else
+        lines = [{**line, "name": by_id[line["product"]]["name"],
+                  "total_cents": round(by_id[line["product"]]["price_cents"] / 100 * line["quantity"] * 100)} for line in self._lines]
+        #@end
+        pieces = dict.fromkeys(by_id, 0)
+        for line in lines:
+            #@if in_cart
+            pieces[line["product"]] += line["quantity"]
+            #@else
+            pieces[line["product"]] = line["quantity"]
+            #@end
+        #@if own_snapshot
+        products = [{**copy.deepcopy(product), "in_cart": pieces[product["id"]]} for product in self._catalogue]
+        #@else
+        products = [{**product, "in_cart": pieces[product["id"]]} for product in self._catalogue]
+        #@end
+        return {
+            "products": products,
+            "lines": lines,
+            "pieces": sum(line["quantity"] for line in lines),
+            "total_cents": sum(line["total_cents"] for line in lines),
+        }
+        #@end

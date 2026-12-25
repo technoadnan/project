@@ -1,0 +1,14 @@
+{
+  "limit_input": ["limit must be an int between 1 and 50, raise InvalidInput for the rest"],
+  "text_keys": ["the rating keys are strings because of JSON, convert them to int before the lookup", "movie ids are strings in the ratings"],
+  "rated_too": ["leave out movies the user already rated, not only the watched ones", "it recommends movies I've already rated"],
+  "available_only": ["never recommend movies with available = false, but still use their ratings"],
+  "dislikes": ["low ratings must lower the weight: use stars - 3", "1 star should count against a genre"],
+  "per_genre": ["divide by the number of rated movies of that genre and not by all ratings", "use the average of the ratings in that genre"],
+  "no_genres": ["a movie with an empty genres list crashes with a division by zero, give it 0"],
+  "cold_start": ["new users without any ratings should see the most popular ones", "somebody who hasn't rated anything gets an empty list"],
+  "ties": ["sort ties by popularity descending and then by id", "same score: the more popular one first"],
+  "round_last": ["don't round before sorting", "rounding too early messes up the ranking"],
+  "cut_last": ["rank everything first and slice to limit after that"],
+  "detached": ["copy the movies in the result, the caller changes our catalog at the moment"]
+}

@@ -1,0 +1,14 @@
+{
+  "skip_links": ["don't follow symlinks", "ignore symbolic links completely"],
+  "same_file_once": ["the same file via two overlapping folders must be counted only once, use the inode"],
+  "skip_empty": ["ignore zero byte files", "leave out files with 0 bytes"],
+  "scan_errors": ["if a folder can't be opened, add it to errors and keep going"],
+  "three_spots": ["take the sample from the beginning, middle and end", "only the first bytes are sampled, also look at the middle and the end"],
+  "in_pieces": ["read the file in chunks when hashing, don't load it into memory", "a 10 GB file would fill up the RAM"],
+  "bytes_decide": ["after the hash matches, compare the actual bytes too", "a hash collision must not lead to a false duplicate"],
+  "size_first": ["group by size first and skip files with a unique size", "files with a size nobody else has never need to be opened"],
+  "isolated": ["one unreadable file must not stop the run, note it in the errors with the stage"],
+  "pooled": ["use a thread pool with max_workers=workers for hashing", "do it with several threads"],
+  "sorted_report": ["sort the paths in each group and then the groups", "give the groups back in alphabetical order"],
+  "reclaimable": ["reclaimable space = size * (copies - 1) summed over the groups", "add up how much space can be saved if one copy stays"]
+}

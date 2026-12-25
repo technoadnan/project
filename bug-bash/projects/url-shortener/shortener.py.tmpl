@@ -1,0 +1,223 @@
+"""Short links on SQLite."""
+
+#@hide Shortener.create
+#@if code_format
+import re
+#@end
+#@end
+import secrets
+import sqlite3
+import time
+from contextlib import closing
+#@hide validate_url
+#@if http_only
+from urllib.parse import urlsplit
+#@end
+#@end
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS links (
+    code TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    hits INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    expires_at REAL
+)
+"""
+#@hide Shortener.create
+#@if code_format
+CODE = re.compile(r"[A-Za-z0-9_-]{4,20}")
+#@end
+#@if reserved
+RESERVED = {"links", "stats"}
+#@end
+#@if redraw
+MAX_DRAWS = 20
+#@end
+#@end
+
+
+class ShortenerError(Exception):
+    status, error = 500, "internal_error"
+
+
+class Invalid(ShortenerError):
+    status, error = 400, "invalid"
+
+
+class Forbidden(ShortenerError):
+    status, error = 403, "forbidden"
+
+
+class NotFound(ShortenerError):
+    status, error = 404, "not_found"
+
+
+class Taken(ShortenerError):
+    status, error = 409, "taken"
+
+
+class Expired(ShortenerError):
+    status, error = 410, "expired"
+
+
+def random_code():
+    return secrets.token_urlsafe(5)
+
+
+def validate_url(url):
+    """Raise Invalid unless `url` can be shortened."""
+    #@todo validate_url
+    #@if http_only
+    try:
+        parts = urlsplit(url)
+        fits = parts.scheme in ("http", "https") and bool(parts.hostname)
+    except (AttributeError, TypeError, ValueError):
+        fits = False
+    if not fits:
+        raise Invalid("url must be an absolute http or https URL")
+    #@else
+    if "://" not in str(url):
+        raise Invalid("url must be an absolute URL")
+    #@end
+    #@end
+
+
+class Shortener:
+    """Creates, resolves and counts short links."""
+
+    def __init__(self, path, clock=time.time, codes=random_code):
+        self.path = path
+        self._clock = clock
+        self._codes = codes
+        with closing(self._connect()) as db, db:
+            db.execute(SCHEMA)
+
+    def _connect(self):
+        """A new connection. Use it as `with closing(self._connect()) as db, db:` to commit and close."""
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def info(self, code):
+        """Everything about a link, without counting a hit."""
+        with closing(self._connect()) as db, db:
+            row = db.execute("SELECT * FROM links WHERE code = ?", (code,)).fetchone()
+        if row is None:
+            raise NotFound(f"no link {code!r}")
+        return dict(row)
+
+    def create(self, owner, url, code=None, ttl=None):
+        """Store a new link and return it."""
+        #@todo Shortener.create
+        validate_url(url)
+        #@if code_format
+        if code is not None and not (isinstance(code, str) and CODE.fullmatch(code)):
+            raise Invalid("a code has 4 to 20 letters, digits, - or _")
+        #@end
+        #@if reserved
+        if code in RESERVED:
+            raise Invalid(f"the code {code!r} is reserved")
+        #@end
+        #@if ttl_positive
+        if ttl is not None and (type(ttl) is not int or ttl < 1):
+            raise Invalid("ttl must be a whole number of seconds, at least 1")
+        #@end
+        now = self._clock()
+        expires_at = now + ttl if ttl else None
+        #@if redraw
+        candidates = [code] if code is not None else (self._codes() for _ in range(MAX_DRAWS))
+        for candidate in candidates:
+            if self._insert(candidate, url, owner, now, expires_at):
+                return self.info(candidate)
+        raise Taken("that code is in use")
+        #@else
+        if code is None:
+            code = self._codes()
+        if not self._insert(code, url, owner, now, expires_at):
+            raise Taken("that code is in use")
+        return self.info(code)
+        #@end
+        #@end
+
+    #@hide Shortener.create
+    def _insert(self, code, url, owner, now, expires_at):
+        """Store one row. False if the code is taken."""
+        row = (code, url, owner, now, expires_at)
+        #@if unique_insert
+        try:
+            with closing(self._connect()) as db, db:
+                db.execute("INSERT INTO links (code, url, owner, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", row)
+        except sqlite3.IntegrityError:
+            return False
+        return True
+        #@else
+        with closing(self._connect()) as db, db:
+            if db.execute("SELECT 1 FROM links WHERE code = ?", (code,)).fetchone():
+                return False
+            db.execute("INSERT INTO links (code, url, owner, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", row)
+        return True
+        #@end
+
+    #@end
+    def resolve(self, code):
+        """Return the long URL and count one hit."""
+        #@todo Shortener.resolve
+        now = self._clock()
+        with closing(self._connect()) as db, db:
+            row = db.execute("SELECT url, hits, expires_at FROM links WHERE code = ?", (code,)).fetchone()
+            if row is None:
+                raise NotFound(f"no link {code!r}")
+            #@if expired_at_edge
+            if row["expires_at"] is not None and now >= row["expires_at"]:
+            #@else
+            if row["expires_at"] is not None and now > row["expires_at"]:
+            #@end
+                #@if gone
+                raise Expired(f"the link {code!r} has expired")
+                #@else
+                raise NotFound(f"no link {code!r}")
+                #@end
+            #@if atomic_hits
+            db.execute("UPDATE links SET hits = hits + 1 WHERE code = ?", (code,))
+            #@else
+            db.execute("UPDATE links SET hits = ? WHERE code = ?", (row["hits"] + 1, code))
+            #@end
+        return row["url"]
+        #@end
+
+    def delete(self, code, owner):
+        """Remove a link."""
+        #@todo Shortener.delete
+        with closing(self._connect()) as db, db:
+            #@if owner_only
+            row = db.execute("SELECT owner FROM links WHERE code = ?", (code,)).fetchone()
+            if row is not None and row["owner"] != owner:
+                raise Forbidden("only the owner can delete a link")
+            #@end
+            #@if delete_missing
+            if db.execute("DELETE FROM links WHERE code = ?", (code,)).rowcount == 0:
+                raise NotFound(f"no link {code!r}")
+            #@else
+            db.execute("DELETE FROM links WHERE code = ?", (code,))
+            #@end
+        #@end
+
+    def stats(self):
+        """Totals over all links."""
+        #@todo Shortener.stats
+        with closing(self._connect()) as db, db:
+            #@if stats_active
+            links = db.execute("SELECT COUNT(*) FROM links WHERE expires_at IS NULL OR expires_at > ?",
+                               (self._clock(),)).fetchone()[0]
+            #@else
+            links = db.execute("SELECT COUNT(*) FROM links").fetchone()[0]
+            #@end
+            #@if stats_zero
+            hits = db.execute("SELECT COALESCE(SUM(hits), 0) FROM links").fetchone()[0]
+            #@else
+            hits = db.execute("SELECT SUM(hits) FROM links").fetchone()[0]
+            #@end
+        return {"links": links, "hits": hits}
+        #@end

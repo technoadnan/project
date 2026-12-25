@@ -1,0 +1,142 @@
+"""In-memory rate limiting for the model gateway."""
+
+#@hide TokenBucket.check
+import math
+#@end
+#@hide RateLimiter.allow,RateLimiter.stats
+#@if atomic
+import threading
+#@end
+#@end
+import time
+from collections import deque
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Decision:
+    """The answer to one request."""
+
+    allowed: bool
+    remaining: int
+    retry_after: float
+
+
+class SlidingWindow:
+    """At most `limit` accepted requests in any `window` seconds."""
+
+    def __init__(self, limit, window):
+        if limit < 1 or window <= 0:
+            raise ValueError("limit must be at least 1 and window must be positive")
+        self.limit = limit
+        self.window = window
+        self._accepted = {}  # key -> deque of accepted times, oldest first
+
+    def check(self, key, now):
+        """Decide one request made at time `now`."""
+        #@todo SlidingWindow.check
+        times = self._accepted.setdefault(key, deque())
+        #@if expire_at_edge
+        while times and now - times[0] >= self.window:
+        #@else
+        while times and now - times[0] > self.window:
+        #@end
+            times.popleft()
+        #@if rejected_free
+        if len(times) >= self.limit:
+            #@if window_retry
+            return Decision(False, 0, times[0] + self.window - now)
+            #@else
+            return Decision(False, 0, float(self.window))
+            #@end
+        times.append(now)
+        #@else
+        times.append(now)
+        if len(times) > self.limit:
+            #@if window_retry
+            return Decision(False, 0, times[0] + self.window - now)
+            #@else
+            return Decision(False, 0, float(self.window))
+            #@end
+        #@end
+        return Decision(True, self.limit - len(times), 0.0)
+        #@end
+
+
+class TokenBucket:
+    """A bucket of `capacity` tokens that refills at `refill_rate` per second."""
+
+    def __init__(self, capacity, refill_rate):
+        if capacity < 1 or refill_rate <= 0:
+            raise ValueError("capacity must be at least 1 and refill_rate must be positive")
+        self.capacity = capacity
+        self.refill_rate = refill_rate
+        self._buckets = {}  # key -> (tokens, time of the last refill)
+
+    def check(self, key, now):
+        """Decide one request made at time `now`."""
+        #@todo TokenBucket.check
+        tokens, updated = self._buckets.get(key, (self.capacity, now))
+        #@if continuous
+        refill = (now - updated) * self.refill_rate
+        #@else
+        refill = int(now - updated) * self.refill_rate
+        #@end
+        #@if capped
+        tokens = min(self.capacity, tokens + refill)
+        #@else
+        tokens += refill
+        #@end
+        if tokens < 1:
+            self._buckets[key] = (tokens, now)
+            #@if bucket_retry
+            return Decision(False, 0, (1 - tokens) / self.refill_rate)
+            #@else
+            return Decision(False, 0, 1 / self.refill_rate)
+            #@end
+        tokens -= 1
+        self._buckets[key] = (tokens, now)
+        return Decision(True, math.floor(tokens), 0.0)
+        #@end
+
+
+class RateLimiter:
+    """Applies one strategy to every client and resource, and counts outcomes."""
+
+    def __init__(self, strategy, clock=time.monotonic):
+        self._strategy = strategy
+        self._clock = clock
+        self._stats = {}  # client -> {"accepted": n, "rejected": n}
+        #@hide RateLimiter.allow,RateLimiter.stats
+        #@if atomic
+        self._lock = threading.Lock()
+        #@end
+        #@end
+
+    def allow(self, client, resource):
+        """Decide one request made now and count the outcome."""
+        #@todo RateLimiter.allow
+        #@if isolated
+        key = (client, resource)
+        #@else
+        key = client + resource
+        #@end
+        #@wrap atomic
+        with self._lock:
+            decision = self._strategy.check(key, self._clock())
+            counts = self._stats.setdefault(client, {"accepted": 0, "rejected": 0})
+            counts["accepted" if decision.allowed else "rejected"] += 1
+        return decision
+        #@end
+
+    def stats(self, client):
+        """Return {"accepted": n, "rejected": n} for one client."""
+        #@todo RateLimiter.stats
+        #@if stats_copy
+        #@wrap atomic
+        with self._lock:
+            return dict(self._stats.get(client, {"accepted": 0, "rejected": 0}))
+        #@else
+        return self._stats.setdefault(client, {"accepted": 0, "rejected": 0})
+        #@end
+        #@end

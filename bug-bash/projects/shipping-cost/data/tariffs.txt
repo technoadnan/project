@@ -1,0 +1,11 @@
+# The first tariffs of the year. Two countries, three products.
+# country  product  units  kind   cents
+DE         lamp     1-2    fixed   1000
+DE         lamp     3-10   each     300
+DE         lamp     11-*   each     200
+
+DE         sofa     1-*    each    8900
+
+# Across the sea: a fee for the container, then by piece.
+NO         lamp     2-*    each     450
+NO         lamp     1-1    fixed   2500

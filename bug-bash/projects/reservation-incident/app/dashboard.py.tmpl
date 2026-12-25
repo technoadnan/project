@@ -1,0 +1,19 @@
+"""What a user has booked."""
+
+
+def dashboard(db, user_id, now):
+    """The user's reservations for sessions that haven't started, the earliest session first."""
+    #@if dashboard_confirmed
+    rows = db.execute("""
+        SELECT r.id, r.status, s.id AS session_id, s.title, s.starts_at
+        FROM reservations r JOIN sessions s ON s.id = r.session_id
+        WHERE r.user_id = ? AND r.status = 'confirmed' AND s.starts_at > ?
+        ORDER BY s.starts_at, r.id""", (user_id, now))
+    #@else
+    rows = db.execute("""
+        SELECT r.id, r.status, s.id AS session_id, s.title, s.starts_at
+        FROM reservations r JOIN sessions s ON s.id = r.session_id
+        WHERE r.user_id = ? AND s.starts_at > ?
+        ORDER BY s.starts_at, r.id""", (user_id, now))
+    #@end
+    return [dict(row) for row in rows]

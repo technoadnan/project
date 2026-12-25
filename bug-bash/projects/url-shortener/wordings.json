@@ -1,0 +1,16 @@
+{
+  "http_only": ["only allow http and https links that have a hostname, else raise Invalid", "refuse ftp and javascript urls"],
+  "code_format": ["custom codes: 4-20 chars, only letters, numbers, dash and underscore", "custom codes shorter than 4 or longer than 20 are invalid"],
+  "reserved": ["nobody may register the code links or stats"],
+  "ttl_positive": ["ttl has to be a positive integer or None, 0 is not ok", "ttl can't be 0 or negative"],
+  "redraw": ["if the random code already exists, generate a new one", "try again when the generated code collides"],
+  "unique_insert": ["rely on the primary key: insert and catch IntegrityError instead of checking first"],
+  "expired_at_edge": ["a link is dead when now >= expires_at", "at exactly expires_at it's over"],
+  "gone": ["raise Expired for old links and NotFound for codes we never had"],
+  "atomic_hits": ["increment the counter in SQL with hits = hits + 1", "hits get lost with parallel visits"],
+  "owner_only": ["deleting someone else's link must raise Forbidden", "check who owns the link before it gets deleted"],
+  "delete_missing": ["if there is nothing to delete raise NotFound"],
+  "stats_active": ["don't count expired links in links, but keep their hits in the total", "expired links shouldn't be in the number of links"],
+  "stats_zero": ["the sum of hits is NULL when a user has no links, return 0 instead"],
+  "temporary": ["answer with a 302 instead of a 301 so browsers don't cache it", "a 301 gets cached by browsers so we miss visits"]
+}

@@ -1,0 +1,17 @@
+{
+  "plain_numbers": ["int() accepts +5 and 1_000, only allow plain digits"],
+  "strict_lines": ["each line has 5 columns and the kind must be each or fixed"],
+  "real_ranges": ["the start must be >= 1 and not greater than the end"],
+  "any_order": ["sort the tiers by their start before checking them", "tiers may be listed in a random order"],
+  "whole_range": ["the first tier has to start at 1 and the last one must be open-ended"],
+  "no_overlaps": ["no gaps and no overlaps between tiers", "there may be no holes between the tiers"],
+  "line_numbers": ["skip comments and empty lines but keep counting them", "report the line number as in the editor, comments included"],
+  "whole_batch": ["all or nothing: one bad line and the old tariffs stay"],
+  "only_touched": ["replace only the country/product pairs that appear in the batch"],
+  "merged": ["add up the quantities if the same product is listed twice", "the same product on two order lines should be combined"],
+  "whole_quantities": ["quantity must be a positive int, not a bool or float"],
+  "tier_by_tier": ["charge each unit with the price of the tier it falls into", "the first 10 cost the first price and the next ones the second price"],
+  "fee_once": ["fixed tiers are charged once, not per unit", "the fixed price gets multiplied by the quantity"],
+  "order_of_errors": ["check in this order: BadOrder, UnknownCountry, UnknownProduct, TooLarge"],
+  "upper_bound": ["raise TooLarge if the total is above MAX_TOTAL", "totals over the maximum are too large"]
+}

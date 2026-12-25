@@ -1,0 +1,89 @@
+"""Reserving and cancelling places."""
+
+from app.db import Full, NotFound, TooLate, transaction
+
+
+def find(db, table, row_id):
+    """One session or reservation by id."""
+    query = {"sessions": "SELECT * FROM sessions WHERE id = ?",
+             "reservations": "SELECT * FROM reservations WHERE id = ?"}[table]
+    row = db.execute(query, (row_id,)).fetchone()
+    if row is None:
+        raise NotFound(f"no such {table[:-1]}")
+    return row
+
+
+def check_open(session, now):
+    if now >= session["starts_at"]:
+        raise TooLate("the session has already started")
+
+
+def reserve(db, user_id, session_id, now):
+    """Take a place. Returns the reservation, whether it is new, and the places left."""
+    #@wrap one_transaction
+    with transaction(db):
+        session = find(db, "sessions", session_id)
+        check_open(session, now)
+        remaining = session["capacity"] - session["reserved"]
+
+        #@if active_only
+        mine = db.execute("SELECT * FROM reservations WHERE session_id = ? AND user_id = ? AND status = 'confirmed'",
+                          (session_id, user_id)).fetchone()
+        #@bait
+        mine = db.execute("SELECT * FROM reservations WHERE session_id = ? AND user_id = ? ORDER BY status DESC",
+                          (session_id, user_id)).fetchone()
+        if mine is not None and mine["status"] == "cancelled":
+            db.execute("UPDATE reservations SET status = 'confirmed', cancelled_at = NULL WHERE id = ?", (mine["id"],))
+            mine = find(db, "reservations", mine["id"])
+        #@else
+        mine = db.execute("SELECT * FROM reservations WHERE session_id = ? AND user_id = ?",
+                          (session_id, user_id)).fetchone()
+        #@end
+        if mine is not None:
+            return {"reservation": dict(mine), "created": False, "remaining": remaining}
+
+        if remaining <= 0:
+            raise Full("no places left")
+        #@if one_transaction
+        #@bait
+        latest = find(db, "sessions", session_id)
+        if latest["reserved"] >= latest["capacity"]:
+            raise Full("no places left")
+        #@end
+        added = db.execute("INSERT INTO reservations (session_id, user_id, status, created_at) "
+                           "VALUES (?, ?, 'confirmed', ?)", (session_id, user_id, now))
+        db.execute("UPDATE sessions SET reserved = reserved + 1 WHERE id = ?", (session_id,))
+        made = find(db, "reservations", added.lastrowid)
+        #@if fresh_result
+        return {"reservation": dict(made), "created": True, "remaining": remaining - 1}
+        #@else
+        return {"reservation": dict(made), "created": True, "remaining": remaining}
+        #@end
+
+
+def cancel(db, user_id, reservation_id, now):
+    """Give a place back. Returns the cancelled reservation."""
+    with transaction(db):
+        reservation = find(db, "reservations", reservation_id)
+        #@if own_only
+        if reservation["user_id"] != user_id:
+            raise NotFound("no such reservation")
+        #@end
+        #@if release_once
+        if reservation["status"] == "cancelled":
+            return dict(reservation)
+        #@end
+        check_open(find(db, "sessions", reservation["session_id"]), now)
+        #@if mark_cancelled
+        db.execute("UPDATE reservations SET status = 'cancelled', cancelled_at = ? WHERE id = ?", (now, reservation_id))
+        #@else
+        db.execute("UPDATE reservations SET cancelled_at = ? WHERE id = ?", (now, reservation_id))
+        #@end
+        #@if release_once
+        db.execute("UPDATE sessions SET reserved = reserved - 1 WHERE id = ?", (reservation["session_id"],))
+        #@bait
+        db.execute("UPDATE sessions SET reserved = MAX(0, reserved - 1) WHERE id = ?", (reservation["session_id"],))
+        #@else
+        db.execute("UPDATE sessions SET reserved = reserved - 1 WHERE id = ?", (reservation["session_id"],))
+        #@end
+        return dict(find(db, "reservations", reservation_id))

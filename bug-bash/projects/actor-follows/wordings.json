@@ -1,0 +1,13 @@
+{
+  "no_blanks": ["whitespace-only names must be refused with Invalid"],
+  "many_followers": ["the second follower of an actor overwrites the first, store a set of users", "only the last person who followed gets a message"],
+  "same_name_unfollow": ["unfollow should ignore upper and lower case", "upper and lower case shouldn't matter when unfollowing"],
+  "same_name_movie": ["normalize the actor names in add_movie the same way as in follow"],
+  "one_message": ["someone who follows two actors of the movie gets two messages, send one with both names", "I got two messages for the same movie"],
+  "again": ["importing the identical movie twice should return False without new messages"],
+  "conflict": ["raise Conflict when the id exists but the title is different", "an id that exists with another title is a conflict"],
+  "valid_first": ["check the whole movie before storing it", "a movie with a bad title is half saved"],
+  "atomic": ["there's a race when the same movie is imported twice in parallel, use the lock"],
+  "inbox_order": ["oldest message first, in the order the movies came in", "messages in the order the movies were added"],
+  "own_inbox": ["inbox returns the real list, callers can change it", "give back a copy of the inbox"]
+}

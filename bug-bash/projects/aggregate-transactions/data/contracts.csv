@@ -1,0 +1,6 @@
+id,merchant,card,date,kind,value
+k1,m1,visa,2027-03-05,fixed,1000
+k2,m1,visa,2027-03-05,percent,1250
+k3,m1,mastercard,2027-03-05,fixed,5000
+k4,m1,mastercard,2027-03-05,percent,1000
+k5,m1,visa,2027-03-06,percent,5000

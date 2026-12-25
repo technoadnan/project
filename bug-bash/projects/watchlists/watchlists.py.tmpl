@@ -1,0 +1,186 @@
+"""Private watchlists, kept in SQLite."""
+
+import sqlite3
+
+from db import SCHEMA, connection
+
+
+class WatchlistError(Exception):
+    status, error = 400, "invalid"
+
+
+class InvalidInput(WatchlistError):
+    pass
+
+
+class NotFound(WatchlistError):
+    status, error = 404, "not_found"
+
+
+class NameTaken(WatchlistError):
+    status, error = 409, "name_taken"
+
+
+def clean_name(name):
+    """The name ready to store. Raises InvalidInput."""
+    #@if clean_name
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 60:
+        raise InvalidInput("a name has 1 to 60 characters")
+    return name.strip()
+    #@else
+    if not name:
+        raise InvalidInput("a name can't be empty")
+    return name
+    #@end
+
+
+def clean_movie(movie_id):
+    """The movie id ready to store. Raises InvalidInput."""
+    #@if real_id
+    if type(movie_id) is not int or movie_id < 1:
+        raise InvalidInput(f"{movie_id!r} is not a movie id")
+    #@else
+    if not movie_id:
+        raise InvalidInput("the movie id is missing")
+    #@end
+    return movie_id
+
+
+class WatchlistService:
+    def __init__(self, path):
+        self.path = path
+        with connection(path) as db:
+            db.executescript(SCHEMA)
+
+    def create(self, owner, name, movies=()):
+        """Create a list, with movies if there are any. Returns it."""
+        name = clean_name(name)
+        #@if one_transaction
+        movies = [clean_movie(movie_id) for movie_id in movies]
+        #@end
+        with connection(self.path) as db:
+            #@if database_decides
+            list_id = self._write_name(db, "INSERT INTO watchlists (owner, name) VALUES (?, ?)", (owner, name))
+            #@else
+            self._check_free(db, owner, name)
+            list_id = db.execute("INSERT INTO watchlists (owner, name) VALUES (?, ?)", (owner, name)).lastrowid
+            #@end
+        #@if one_transaction
+            db.executemany("INSERT OR IGNORE INTO items VALUES (?, ?)", [(list_id, movie_id) for movie_id in movies])
+        #@else
+        for movie_id in movies:
+            self.add(owner, list_id, movie_id)
+        #@end
+        return self.get(owner, list_id)
+
+    def get(self, owner, list_id):
+        """One list."""
+        with connection(self.path) as db:
+            return self._view(db, self._find(db, owner, list_id))
+
+    def all(self, owner):
+        """All lists of an owner, the oldest first."""
+        with connection(self.path) as db:
+            rows = db.execute("SELECT id, owner, name FROM watchlists WHERE owner = ? ORDER BY id", (owner,)).fetchall()
+            return [self._view(db, row) for row in rows]
+
+    def rename(self, owner, list_id, name):
+        """Give a list another name. Returns it."""
+        name = clean_name(name)
+        #@if committed
+        with connection(self.path) as db:
+            found = self._find(db, owner, list_id)
+            #@if database_decides
+            self._write_name(db, "UPDATE watchlists SET name = ? WHERE id = ?", (name, list_id))
+            #@else
+            self._check_free(db, owner, name)
+            db.execute("UPDATE watchlists SET name = ? WHERE id = ?", (name, list_id))
+            #@end
+            return {**self._view(db, found), "name": name}
+        #@else
+        db = sqlite3.connect(self.path, timeout=5)
+        try:
+            found = self._find(db, owner, list_id)
+            #@if database_decides
+            self._write_name(db, "UPDATE watchlists SET name = ? WHERE id = ?", (name, list_id))
+            #@else
+            self._check_free(db, owner, name)
+            db.execute("UPDATE watchlists SET name = ? WHERE id = ?", (name, list_id))
+            #@end
+            return {**self._view(db, found), "name": name}
+        finally:
+            db.close()
+        #@end
+
+    def delete(self, owner, list_id):
+        """Delete a list and its movies."""
+        with connection(self.path) as db:
+            self._find(db, owner, list_id)
+            db.execute("DELETE FROM watchlists WHERE id = ?", (list_id,))
+
+    def add(self, owner, list_id, movie_id):
+        """Put a movie on a list. Returns whether it is new there."""
+        movie_id = clean_movie(movie_id)
+        with connection(self.path) as db:
+            self._find(db, owner, list_id)
+            #@if already_there
+            return db.execute("INSERT OR IGNORE INTO items VALUES (?, ?)", (list_id, movie_id)).rowcount == 1
+            #@else
+            db.execute("INSERT OR IGNORE INTO items VALUES (?, ?)", (list_id, movie_id))
+            return True
+            #@end
+
+    def remove(self, owner, list_id, movie_id):
+        """Take a movie off a list. Returns whether it was there."""
+        movie_id = clean_movie(movie_id)
+        with connection(self.path) as db:
+            self._find(db, owner, list_id)
+            #@if this_list
+            deleted = db.execute("DELETE FROM items WHERE watchlist_id = ? AND movie_id = ?", (list_id, movie_id))
+            #@else
+            deleted = db.execute("DELETE FROM items WHERE movie_id = ?", (movie_id,))
+            #@end
+            return deleted.rowcount > 0
+
+    #@if database_decides
+    @staticmethod
+    def _write_name(db, sql, values):
+        """Write a name. The database knows whether it is taken."""
+        try:
+            return db.execute(sql, values).lastrowid
+        except sqlite3.IntegrityError:
+            raise NameTaken("there is already a list with this name") from None
+    #@else
+    @staticmethod
+    def _check_free(db, owner, name):
+        if db.execute("SELECT 1 FROM watchlists WHERE owner = ? AND name = ?", (owner, name)).fetchone():
+            raise NameTaken("there is already a list with this name")
+    #@end
+
+    @staticmethod
+    def _find(db, owner, list_id):
+        """The row of a list: id, owner and name."""
+        #@if owner_only
+        sql = "SELECT id, owner, name FROM watchlists WHERE id = ? AND owner = ?"
+        found = db.execute(sql, (list_id, owner)).fetchone()
+        #@bait
+        found = db.execute("SELECT id, owner, name FROM watchlists WHERE id = ?", (list_id,)).fetchone()
+        if found is not None and found[1] != owner:
+            raise PermissionError(f"list {list_id} belongs to somebody else")
+        #@else
+        found = db.execute("SELECT id, owner, name FROM watchlists WHERE id = ?", (list_id,)).fetchone()
+        #@end
+        if found is None:
+            raise NotFound(f"{owner} has no list {list_id}")
+        return found
+
+    @staticmethod
+    def _view(db, row):
+        """A list as callers see it."""
+        list_id, owner, name = row
+        #@if added_order
+        items = db.execute("SELECT movie_id FROM items WHERE watchlist_id = ? ORDER BY rowid", (list_id,))
+        #@else
+        items = db.execute("SELECT movie_id FROM items WHERE watchlist_id = ?", (list_id,))
+        #@end
+        return {"id": list_id, "owner": owner, "name": name, "movies": [movie_id for (movie_id,) in items]}

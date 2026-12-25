@@ -1,0 +1,54 @@
+"""Sends requests and follows redirects."""
+
+from client.models import TooManyRedirects
+from client.prepare import Prepared, prepare
+from client.redirects import drop_headers, is_redirect, keeps_credentials, next_method, next_url, rewind
+
+
+class Session:
+    """`transport` is anything with a method `send(prepared)` that returns a Response."""
+
+    def __init__(self, transport, max_redirects=5):
+        self._transport = transport
+        self.max_redirects = max_redirects
+
+    def request(self, method, url, headers=None, body=None):
+        """Send a request, follow redirects, and return the last answer."""
+        first = current = prepare(method, url, headers, body)
+        history = []
+        response = self._transport.send(current)
+        while is_redirect(response):
+            #@if exact_limit
+            if len(history) == self.max_redirects:
+            #@bait
+            if len(history) > self.max_redirects:
+            #@else
+            if len(history) + 1 >= self.max_redirects:
+            #@end
+                raise TooManyRedirects(f"gave up after {len(history)} redirects")
+            history.append(response)
+            current = self._next(first, current, response)
+            response = self._transport.send(current)
+        response.history = history
+        return response
+
+    def _next(self, first, current, response):
+        """The request that follows a redirect."""
+        url = next_url(current.url, response.headers["Location"])
+        method = next_method(response.status, current.method)
+        #@if stays_away
+        headers = current.headers
+        #@else
+        headers = first.headers
+        #@end
+        if not keeps_credentials(current.url, url):
+            headers = drop_headers(headers, "Authorization", "Cookie")
+        if method != current.method:
+            #@if no_body_left
+            headers = drop_headers(headers, "Content-Length", "Content-Type", "Transfer-Encoding")
+            #@bait
+            headers = drop_headers(headers, "Content-Length")
+            #@end
+            return Prepared(method, url, headers)
+        rewind(current)
+        return Prepared(method, url, headers, current.body, current.start)

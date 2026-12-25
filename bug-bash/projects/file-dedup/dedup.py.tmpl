@@ -1,0 +1,227 @@
+"""Finds files with exactly the same content."""
+
+#@hide Deduplicator.run
+#@if pooled
+from concurrent.futures import ThreadPoolExecutor
+#@end
+#@end
+import hashlib
+#@hide Deduplicator.scan
+import os
+import stat
+#@end
+from collections import namedtuple
+#@hide Deduplicator.confirm
+#@if bytes_decide
+from itertools import zip_longest
+#@end
+#@end
+
+Item = namedtuple("Item", "path size")
+
+
+def alike(items, key):
+    """Lists of items whose key is shared by at least one other item."""
+    groups = {}
+    for item in items:
+        groups.setdefault(key(item), []).append(item)
+    return [group for group in groups.values() if len(group) > 1]
+
+
+def failure(path, stage, exc):
+    """One entry for the `errors` list."""
+    return {"path": path, "stage": stage, "error": type(exc).__name__}
+
+
+class Deduplicator:
+    def __init__(self, workers=4, sample_size=1024, chunk_size=65536, open_file=open, new_hash=hashlib.sha256):
+        self.workers = workers
+        self.sample_size = sample_size
+        self.chunk_size = chunk_size
+        self.open_file = open_file
+        self.new_hash = new_hash
+
+    def scan(self, roots, errors):
+        """Every file under the roots as an Item. Appends to `errors`."""
+        #@todo Deduplicator.scan
+        #@if same_file_once
+        found = {}  # (device, inode) -> Item
+        #@else
+        found = []
+        #@end
+        for path in self._walk(roots, errors):
+            try:
+                #@if skip_links
+                info = os.lstat(path)
+                #@else
+                info = os.stat(path)
+                #@end
+            #@if scan_errors
+            except OSError as exc:
+                errors.append(failure(path, "scan", exc))
+                continue
+            #@else
+            except OSError:
+                continue
+            #@end
+            #@if skip_empty
+            if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
+                continue
+            #@else
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            #@end
+            #@if same_file_once
+            key = (info.st_dev, info.st_ino)
+            if key not in found or path < found[key].path:
+                found[key] = Item(path, info.st_size)
+        return list(found.values())
+            #@else
+            found.append(Item(path, info.st_size))
+        return found
+            #@end
+        #@end
+
+    #@hide Deduplicator.scan
+    @staticmethod
+    def _walk(roots, errors):
+        """The path of everything under the roots that isn't a folder."""
+        #@if scan_errors
+        def failed(exc):
+            errors.append(failure(exc.filename, "scan", exc))
+
+        #@end
+        for root in roots:
+            if os.path.islink(root) or not os.path.isdir(root):
+                yield root
+                continue
+            #@if scan_errors
+            for folder, _, names in os.walk(root, onerror=failed):
+            #@else
+            for folder, _, names in os.walk(root):
+            #@end
+                for name in names:
+                    yield os.path.join(folder, name)
+
+    #@end
+    def sample(self, item):
+        """Digest of a few small pieces of the file."""
+        #@todo Deduplicator.sample
+        digest = self.new_hash()
+        with self.open_file(item.path, "rb") as f:
+            #@if three_spots
+            for start in (0, item.size // 2, max(0, item.size - self.sample_size)):
+                f.seek(start)
+                digest.update(f.read(self.sample_size))
+            #@else
+            digest.update(f.read(self.sample_size))
+            #@end
+        return digest.digest()
+        #@end
+
+    def full_hash(self, item):
+        """Digest of the whole file."""
+        #@todo Deduplicator.full_hash
+        digest = self.new_hash()
+        with self.open_file(item.path, "rb") as f:
+            #@if in_pieces
+            while piece := f.read(self.chunk_size):
+                digest.update(piece)
+            #@else
+            digest.update(f.read())
+            #@end
+        return digest.digest()
+        #@end
+
+    def confirm(self, items):
+        """Groups of files that are equal byte for byte."""
+        #@todo Deduplicator.confirm
+        #@if bytes_decide
+        groups = []
+        for item in items:
+            for group in groups:
+                if self._equal(group[0], item):
+                    group.append(item)
+                    break
+            else:
+                groups.append([item])
+        return [group for group in groups if len(group) > 1]
+        #@else
+        return [items]
+        #@end
+        #@end
+
+    #@hide Deduplicator.confirm
+    #@if bytes_decide
+    def _pieces(self, item):
+        with self.open_file(item.path, "rb") as f:
+            while piece := f.read(self.chunk_size):
+                yield piece
+
+    def _equal(self, a, b):
+        return all(left == right for left, right in zip_longest(self._pieces(a), self._pieces(b)))
+
+    #@end
+    #@end
+    def run(self, roots):
+        """Find the copies under the roots. Returns the report."""
+        #@todo Deduplicator.run
+        errors = []
+        items = self.scan(roots, errors)
+        #@if size_first
+        candidates = [item for group in alike(items, key=lambda i: i.size) for item in group]
+        #@else
+        candidates = items
+        #@end
+        samples = self._each("sample", self.sample, candidates, errors)
+        candidates = [item for group in alike(samples, key=lambda i: (i.size, samples[i])) for item in group]
+        hashes = self._each("hash", self.full_hash, candidates, errors)
+
+        groups = []
+        for same_hash in alike(hashes, key=lambda i: (i.size, hashes[i])):
+            try:
+                groups += self.confirm(same_hash)
+            except OSError as exc:
+                errors += [failure(item.path, "compare", exc) for item in same_hash]
+        return {
+            #@if sorted_report
+            "groups": sorted(sorted(item.path for item in group) for group in groups),
+            #@else
+            "groups": [[item.path for item in group] for group in groups],
+            #@end
+            #@if reclaimable
+            "reclaimable": sum(group[0].size * (len(group) - 1) for group in groups),
+            #@else
+            "reclaimable": sum(item.size for group in groups for item in group),
+            #@end
+            "stats": {"files": len(items), "sampled": len(samples), "hashed": len(hashes)},
+            "errors": errors,
+        }
+        #@end
+    #@hide Deduplicator.run
+
+    def _each(self, stage, action, items, errors):
+        """{item: action(item)}, without the items that fail."""
+        #@if pooled
+        with ThreadPoolExecutor(self.workers) as pool:
+            started = [(item, pool.submit(action, item)) for item in items]
+        #@end
+        done = {}
+        #@if pooled
+        for item, future in started:
+        #@else
+        for item in items:
+        #@end
+            #@wrap isolated
+            try:
+                #@if pooled
+                done[item] = future.result()
+                #@else
+                done[item] = action(item)
+                #@end
+            #@if isolated
+            except OSError as exc:
+                errors.append(failure(item.path, stage, exc))
+            #@end
+        return done
+    #@end

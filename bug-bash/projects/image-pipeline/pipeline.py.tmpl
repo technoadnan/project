@@ -1,0 +1,109 @@
+"""Runs images through a fixed list of steps, several images at a time."""
+
+#@hide Pipeline.run
+from collections import deque
+#@if input_order
+from concurrent.futures import ThreadPoolExecutor
+#@else
+from concurrent.futures import ThreadPoolExecutor, as_completed
+#@end
+#@end
+from typing import NamedTuple
+
+
+class Image(NamedTuple):
+    id: str
+    data: bytes
+
+
+class Result(NamedTuple):
+    id: str
+    ok: bool
+    data: bytes | None
+    step: str | None
+    error: str | None
+
+
+class Pipeline:
+    def __init__(self, steps, workers=4, memory_budget=64_000_000):
+        self.steps = list(steps)
+        self.workers = workers
+        self.memory_budget = memory_budget
+
+    def process(self, image):
+        """Run one image through all steps."""
+        #@todo Pipeline.process
+        #@if own_copy
+        data = bytearray(image.data)
+        #@else
+        data = image.data
+        #@end
+        for step in self.steps:
+            #@wrap isolated
+            try:
+                data = step(data)
+            #@if isolated
+            except Exception as exc:
+                return Result(image.id, False, None, step.__name__, f"{type(exc).__name__}: {exc}")
+            #@end
+        return Result(image.id, True, bytes(data), None, None)
+        #@end
+
+    def run(self, images):
+        """Yield one result per image."""
+        #@todo Pipeline.run
+        #@if lazy
+        source = iter(images)
+        #@else
+        source = iter(list(images))
+        #@end
+        waiting = next(source, None)
+        flying = deque()  # (image, future), oldest first
+        #@if stop_early
+        pool = ThreadPoolExecutor(self.workers)
+        try:
+        #@else
+        with ThreadPoolExecutor(self.workers) as pool:
+        #@end
+            while waiting is not None or flying:
+                while waiting is not None and self._fits(waiting, flying):
+                    flying.append((waiting, pool.submit(self.process, waiting)))
+                    waiting = next(source, None)
+                #@if input_order
+                _, future = flying.popleft()
+                #@else
+                future = next(as_completed([future for _, future in flying]))
+                flying = deque(pair for pair in flying if pair[1] is not future)
+                #@end
+                yield future.result()
+        #@if stop_early
+        finally:
+            pool.shutdown(cancel_futures=True)
+        #@end
+        #@end
+
+    #@hide Pipeline.run
+    def _fits(self, image, flying):
+        """True if the image can join the ones in flight."""
+        #@if oversized
+        if not flying:
+            return True
+        #@else
+        if len(image.data) > self.memory_budget:
+            raise ValueError(f"image {image.id} is larger than the memory budget")
+        #@end
+        #@if queue_cap
+        if len(flying) >= 2 * self.workers:
+            return False
+        #@end
+        #@if budget
+        #@if released_late
+        used = sum(len(other.data) for other, _ in flying)
+        #@else
+        used = sum(len(other.data) for other, future in flying if not future.done())
+        #@end
+        return used + len(image.data) <= self.memory_budget
+        #@else
+        return True
+        #@end
+    #@end

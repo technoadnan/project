@@ -1,0 +1,14 @@
+{
+  "exact_texts": ["don't trim or change the strings"],
+  "nothing_else": ["only copy the five known fields, extra ones must not leak to the page", "internal bank notes show up on the page"],
+  "known_kind": ["raise InvalidTransaction if a field isn't a string or kind is something else than credit or debit", "only credit and debit are allowed"],
+  "whole_list": ["if one transaction is broken keep the old list"],
+  "replaces": ["load replaces the list instead of appending", "throw away the old transactions when new ones are loaded"],
+  "every_one": ["don't remove duplicates and don't sort", "show duplicates too"],
+  "keeps_filter": ["loading a new list must not reset the filter", "after a reload of the list it's back to all"],
+  "known_filter": ["raise UnknownFilter for any other filter name"],
+  "only_hides": ["show shouldn't delete the others, only hide them"],
+  "full_counts": ["the counts are for all transactions and not only the visible ones", "the numbers on the filter buttons change when I filter"],
+  "why_empty": ["different messages for an empty list and for a filter without results", "say No credits. if the filter finds nothing"],
+  "own_snapshot": ["return copies so that callers can't change the state"]
+}

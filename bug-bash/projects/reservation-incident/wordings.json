@@ -1,0 +1,14 @@
+{
+  "one_transaction": ["reserve needs BEGIN IMMEDIATE so the check and the insert can't be split by another request", "two people get the last seat at the same time"],
+  "active_only": ["ignore cancelled bookings when looking for an existing reservation of the user"],
+  "fresh_result": ["remaining is off by one after booking, it should already include the new reservation"],
+  "mark_cancelled": ["cancel only sets cancelled_at, it also has to update the status column", "set the status to cancelled when somebody cancels"],
+  "release_once": ["cancelling twice frees two seats, the second cancel should do nothing", "a double cancel gives the seat back twice"],
+  "own_only": ["users can cancel bookings of other users, check the user_id", "I can cancel somebody else's booking"],
+  "same_remaining": ["the list and the detail page show different free seats, compute both from the confirmed reservations", "free places = capacity - confirmed ones, on both pages"],
+  "dashboard_confirmed": ["the dashboard still shows cancelled bookings, filter by status"],
+  "dry_run": ["repair writes to the database even without apply", "only change something in repair when apply is true"],
+  "recount_last": ["do the recount of the counters after the duplicates have been cleaned up"],
+  "recorded": ["log each fix in the repairs table", "write down every change repair makes"],
+  "keep_rows": ["don't delete duplicate reservations, set the newer ones to cancelled", "never delete reservations in the repair"]
+}

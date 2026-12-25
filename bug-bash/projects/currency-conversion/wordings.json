@@ -1,0 +1,13 @@
+{
+  "plain_number": ["validate the rate with a regex, float() accepts nan, inf and 1e3", "a rate of nan or 1e3 is invalid"],
+  "codes": ["currency codes are 3 uppercase letters, and EUR/EUR is not allowed"],
+  "whole_batch": ["parse all lines before storing, if one is bad keep the old rates", "one broken line and none of the new rates count"],
+  "once_per_batch": ["a duplicate pair within the same batch is an error", "the same pair listed two times is a mistake"],
+  "one_way": ["don't invert rates, EUR/USD doesn't give you USD/EUR", "a rate only counts in the direction it was given"],
+  "error_order": ["check that both currencies are known first (UnknownCurrency), then raise NoRoute"],
+  "with_direct": ["include the direct rate in short_routes"],
+  "sorted_routes": ["sort the routes by rate ascending and then by path", "cheapest route first"],
+  "any_length": ["search routes of any length without repeating a currency", "a route may have more than two steps but no currency twice"],
+  "tolerance": ["treat rates within 1e-9 as equal and prefer fewer steps", "tiny float differences shouldn't decide which route wins"],
+  "own_result": ["don't cache and return the same lists, give out copies"]
+}

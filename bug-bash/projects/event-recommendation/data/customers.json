@@ -1,0 +1,6 @@
+[
+  {"id": "ada", "home_city": "Oslo", "shared_city": null},
+  {"id": "bob", "home_city": "Oslo", "shared_city": "Bergen"},
+  {"id": "cy", "home_city": "Rome", "shared_city": null},
+  {"id": "dee", "home_city": "Turku", "shared_city": null}
+]

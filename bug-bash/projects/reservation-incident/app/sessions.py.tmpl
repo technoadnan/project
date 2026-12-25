@@ -1,0 +1,36 @@
+"""What people see before they reserve."""
+
+from app.db import NotFound
+
+
+def describe(session, taken):
+    return {"id": session["id"], "title": session["title"], "starts_at": session["starts_at"],
+            "capacity": session["capacity"], "remaining": max(0, session["capacity"] - taken)}
+
+
+def list_sessions(db, now):
+    """Sessions that haven't started, the earliest first."""
+    #@if same_remaining
+    rows = db.execute("""
+        SELECT s.*, COUNT(r.id) AS taken
+        FROM sessions s LEFT JOIN reservations r ON r.session_id = s.id AND r.status = 'confirmed'
+        WHERE s.starts_at > ?
+        GROUP BY s.id
+        ORDER BY s.starts_at, s.id""", (now,))
+    #@else
+    rows = db.execute("""
+        SELECT s.*, COUNT(r.id) AS taken
+        FROM sessions s LEFT JOIN reservations r ON r.session_id = s.id
+        WHERE s.starts_at > ?
+        GROUP BY s.id
+        ORDER BY s.starts_at, s.id""", (now,))
+    #@end
+    return [describe(row, row["taken"]) for row in rows]
+
+
+def get_session(db, session_id):
+    """The detail page of one session."""
+    row = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    if row is None:
+        raise NotFound("no such session")
+    return describe(row, row["reserved"])

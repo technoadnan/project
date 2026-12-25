@@ -1,0 +1,111 @@
+"""Recommends movies from what a user has watched and rated."""
+
+#@if detached
+import copy
+#@end
+
+
+class InvalidInput(ValueError):
+    pass
+
+
+def check_input(user, limit):
+    """Raise InvalidInput unless the request makes sense."""
+    #@if limit_input
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise InvalidInput("limit must be a whole number from 1 to 50")
+    #@else
+    if isinstance(limit, int) and limit > 50:
+        raise InvalidInput("limit must be at most 50")
+    #@end
+    for movie_id, stars in user["ratings"].items():
+        if type(stars) is not int or not 1 <= stars <= 5:
+            raise InvalidInput(f"the rating of movie {movie_id} must be from 1 to 5")
+
+
+def ratings_of(user):
+    """The ratings of a user: movie id -> stars."""
+    #@if text_keys
+    return {int(movie_id): stars for movie_id, stars in user["ratings"].items()}
+    #@else
+    return dict(user["ratings"])
+    #@end
+
+
+def candidates(movies, user):
+    """The movies this user could watch next."""
+    #@if rated_too
+    seen = set(user["watched"]) | ratings_of(user).keys()
+    #@else
+    seen = set(user["watched"])
+    #@end
+    #@if available_only
+    return [movie for movie in movies if movie["available"] and movie["id"] not in seen]
+    #@else
+    return [movie for movie in movies if movie["id"] not in seen]
+    #@end
+
+
+def genre_weights(movies, user):
+    """How much the user likes each genre."""
+    ratings = ratings_of(user)
+    points = {}  # genre -> what each rated movie adds
+    for movie in movies:
+        if movie["id"] in ratings:
+            for genre in movie["genres"]:
+                #@if dislikes
+                points.setdefault(genre, []).append(ratings[movie["id"]] - 3)
+                #@else
+                points.setdefault(genre, []).append(ratings[movie["id"]])
+                #@end
+    #@if per_genre
+    return {genre: sum(values) / len(values) for genre, values in points.items()}
+    #@else
+    return {genre: sum(values) / len(ratings) for genre, values in points.items()}
+    #@end
+
+
+def score(movie, weights):
+    """How well a movie fits the user: the average weight of its genres."""
+    #@if no_genres
+    if not movie["genres"]:
+        return 0
+    #@end
+    return sum(weights.get(genre, 0) for genre in movie["genres"]) / len(movie["genres"])
+
+
+def recommend(movies, user, limit=10):
+    """The best movies for a user, the best one first."""
+    check_input(user, limit)
+    #@if cold_start
+    #@else
+    if not user["ratings"]:
+        return []
+    #@end
+    weights = genre_weights(movies, user)
+    #@if cut_last
+    pool = candidates(movies, user)
+    #@else
+    pool = candidates(movies, user)[:limit]
+    #@end
+    #@if round_last
+    ranked = [(score(movie, weights), movie) for movie in pool]
+    #@else
+    ranked = [(round(score(movie, weights), 1), movie) for movie in pool]
+    #@end
+    #@if ties
+    ranked.sort(key=lambda pair: (-pair[0], -pair[1]["popularity"], pair[1]["id"]))
+    #@bait
+    ranked.sort(key=lambda pair: (pair[0], pair[1]["popularity"], pair[1]["id"]), reverse=True)
+    #@else
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    #@end
+    #@if detached
+    return [{**copy.deepcopy(movie), "score": round(points, 1)} for points, movie in ranked[:limit]]
+    #@bait
+    return [{**movie, "score": round(points, 1)} for points, movie in ranked[:limit]]
+    #@else
+    for points, movie in ranked:
+        movie["score"] = round(points, 1)
+    return [movie for _, movie in ranked[:limit]]
+    #@end

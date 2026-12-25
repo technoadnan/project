@@ -1,0 +1,197 @@
+"""Loans between users, kept in memory. All amounts are whole cents."""
+
+#@if snapshots
+import copy
+#@end
+import threading
+
+
+class LoanError(Exception):
+    status, error = 400, "invalid"
+
+
+class InvalidAmount(LoanError):
+    error = "invalid_amount"
+
+
+class NotAllowed(LoanError):
+    status, error = 403, "not_allowed"
+
+
+class UnknownUser(LoanError):
+    status, error = 404, "unknown_user"
+
+
+class LoanNotFound(LoanError):
+    status, error = 404, "loan_not_found"
+
+
+class WrongState(LoanError):
+    status, error = 409, "wrong_state"
+
+
+class InsufficientFunds(LoanError):
+    status, error = 409, "insufficient_funds"
+
+
+def check_amount(amount):
+    """Raise InvalidAmount unless `amount` is a number of cents that can be moved."""
+    #@if whole_cents
+    if type(amount) is not int or amount < 1:
+        raise InvalidAmount("an amount is a whole number of cents, at least 1")
+    #@else
+    if amount <= 0:
+        raise InvalidAmount("an amount must be positive")
+    #@end
+
+
+class LoanService:
+    #@if own_state
+    #@else
+    _loans = {}  # id -> loan
+
+    #@end
+    def __init__(self, balances):
+        self._balances = dict(balances)
+        #@if own_state
+        self._loans = {}  # id -> loan
+        #@end
+        self._next_id = 1
+        self._lock = threading.Lock()
+
+    def balance(self, user):
+        self._check_user(user)
+        return self._balances[user]
+
+    def create_loan(self, borrower, amount):
+        """Ask for a loan. It stays pending until somebody funds it."""
+        check_amount(amount)
+        #@if known_borrower
+        self._check_user(borrower)
+        #@end
+        with self._lock:
+            loan = {"id": self._next_id, "borrower": borrower, "lender": None, "amount": amount, "repaid": 0,
+                    "status": "pending", "payments": []}
+            self._loans[loan["id"]] = loan
+            self._next_id += 1
+            return self._view(loan)
+
+    def get_loan(self, loan_id):
+        """One loan."""
+        return self._view(self._find(loan_id))
+
+    def loans_of(self, user):
+        """The loans of a user, oldest first."""
+        self._check_user(user)
+        #@if both_roles
+        return [self._view(loan) for loan in list(self._loans.values()) if user in (loan["borrower"], loan["lender"])]
+        #@else
+        return [self._view(loan) for loan in list(self._loans.values()) if loan["borrower"] == user]
+        #@end
+
+    def fund(self, loan_id, lender):
+        """Lend the full amount. The loan becomes active."""
+        #@wrap atomic
+        with self._lock:
+            loan = self._find(loan_id)
+            self._check_user(lender)
+            #@if not_your_own
+            if lender == loan["borrower"]:
+                raise NotAllowed("nobody can fund their own loan")
+            #@end
+            #@if pending_only
+            if loan["status"] != "pending":
+                raise WrongState(f"loan {loan_id} is {loan['status']}")
+            #@else
+            if loan["status"] == "repaid":
+                raise WrongState(f"loan {loan_id} is repaid")
+            #@end
+            #@if check_first
+            self._check_funds(lender, loan["amount"])
+            loan.update(lender=lender, status="active")
+            #@bait
+            loan.update(lender=lender, status="active")
+            try:
+                self._check_funds(lender, loan["amount"])
+            except InsufficientFunds:
+                loan["status"] = "pending"
+                raise
+            #@else
+            loan.update(lender=lender, status="active")
+            self._check_funds(lender, loan["amount"])
+            #@end
+            #@if atomic
+            self._move(lender, loan["borrower"], loan["amount"])
+            #@bait
+            with self._lock:
+                self._move(lender, loan["borrower"], loan["amount"])
+            #@else
+            self._move(lender, loan["borrower"], loan["amount"])
+            #@end
+            return self._view(loan)
+
+    def repay(self, loan_id, amount):
+        """Pay back part of a loan, or all of it."""
+        check_amount(amount)
+        #@wrap atomic
+        with self._lock:
+            loan = self._find(loan_id)
+            if loan["status"] != "active":
+                raise WrongState(f"loan {loan_id} is {loan['status']}")
+            owed = loan["amount"] - loan["repaid"]
+            #@if no_overpaying
+            if amount > owed:
+                raise InvalidAmount(f"only {owed} is still owed")
+            #@bait
+            amount = min(amount, owed)
+            #@end
+            self._check_funds(loan["borrower"], amount)
+            #@if no_overpaying
+            self._move(loan["borrower"], loan["lender"], amount)
+            #@bait
+            self._move(loan["borrower"], loan["lender"], amount)
+            #@else
+            self._balances[loan["borrower"]] -= amount
+            self._balances[loan["lender"]] += min(amount, owed)
+            #@end
+            loan["payments"].append(amount)
+            loan["repaid"] += amount
+            #@if sum_decides
+            if loan["repaid"] == loan["amount"]:
+            #@else
+            if amount == loan["amount"]:
+            #@end
+                loan["status"] = "repaid"
+            return self._view(loan)
+
+    def _check_user(self, user):
+        if user not in self._balances:
+            raise UnknownUser(f"no account for {user!r}")
+
+    def _check_funds(self, user, amount):
+        #@if exact_is_enough
+        if self._balances[user] < amount:
+        #@else
+        if self._balances[user] <= amount:
+        #@end
+            raise InsufficientFunds(f"{user} can't pay {amount}")
+
+    def _find(self, loan_id):
+        if loan_id not in self._loans:
+            raise LoanNotFound(f"no loan {loan_id}")
+        return self._loans[loan_id]
+
+    def _move(self, payer, receiver, amount):
+        self._balances[payer] -= amount
+        self._balances[receiver] += amount
+
+    @staticmethod
+    def _view(loan):
+        """The loan as callers see it."""
+        #@if snapshots
+        return copy.deepcopy(loan)
+        #@bait
+        return dict(loan)
+        #@else
+        return loan
+        #@end

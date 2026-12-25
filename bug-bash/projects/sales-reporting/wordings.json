@@ -1,0 +1,16 @@
+{
+  "one_format": ["only accept dates written as YYYY-MM-DD"],
+  "known_fields": ["raise Invalid for unknown keys in the request", "complain about fields we don't know"],
+  "right_way_round": ["start must not be after end"],
+  "top_range": ["top: int from 1 to 100, default 10", "top can't be more than 100"],
+  "known_status": ["only the four known statuses are valid"],
+  "empty_filter": ["None means no filter, but an empty string is invalid"],
+  "whole_last_day": ["include the complete last day, use < next day", "sales from the afternoon of the last day are missing"],
+  "placeholders": ["never put user input into the SQL string, use ? parameters", "protect it against sql injection"],
+  "counts_once": ["use COUNT(DISTINCT customer_id)", "a customer who bought twice is counted twice"],
+  "zero_not_none": ["coalesce the sums to 0 when there are no sales", "0 instead of None if nothing was sold"],
+  "by_id": ["group by the customer id and not by the name", "two different customers called Kim are merged into one"],
+  "ties": ["order by value, then name, then id"],
+  "row_budget": ["do the sorting and LIMIT in SQL instead of fetching all rows"],
+  "one_moment": ["run all queries in a single transaction so the numbers fit together", "all queries have to see the same data"]
+}

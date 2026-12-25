@@ -1,0 +1,5 @@
+{
+  "half_up": ["round .5 up, and do it with ints, not floats", "0.5 cents should go up to the next cent", "the tip has to be commercially rounded, 12.5 becomes 13"],
+  "leftover": ["if it doesn't divide evenly, hand the remaining cents to the first people", "extra pennies go to whoever is first in the list, one each"],
+  "no_people": ["throw a ValueError if people is 0 or negative", "zero people makes no sense, raise ValueError"]
+}

@@ -1,0 +1,29 @@
+"""Tips and shares for a dinner bill. Every amount is a whole number of cents."""
+
+
+def apply_tip(subtotal, percent):
+    """Return the subtotal plus a tip of `percent` percent."""
+    #@todo apply_tip
+    #@if half_up
+    tip = (subtotal * percent + 50) // 100
+    #@else
+    tip = round(subtotal * percent / 100)
+    #@end
+    return subtotal + tip
+    #@end
+
+
+def split_evenly(total, people):
+    """Return one share per person."""
+    #@todo split_evenly
+    #@if no_people
+    if people < 1:
+        raise ValueError("need at least one person")
+    #@end
+    #@if leftover
+    share, leftover = divmod(total, people)
+    return [share + 1 if i < leftover else share for i in range(people)]
+    #@else
+    return [total // people] * people
+    #@end
+    #@end

@@ -1,0 +1,14 @@
+{
+  "whole_cents": ["check_amount must refuse bools, floats and strings, only positive ints", "amounts are integers above 0"],
+  "known_borrower": ["raise UnknownUser if the borrower has no account"],
+  "own_state": ["the loans dict is shared between instances because it's a class attribute", "two service objects see each other's loans"],
+  "snapshots": ["return copies of loans, also of the payments list", "hand out copies of the loans"],
+  "both_roles": ["loans_of should also return loans where the user is the lender", "a lender doesn't see the loans they paid for"],
+  "not_your_own": ["a borrower must not be able to fund himself"],
+  "pending_only": ["fund can be called twice on the same loan, only allow it when the status is pending", "raise WrongState if somebody funds an active loan"],
+  "exact_is_enough": ["someone with exactly the loan amount can't fund it, use < instead of <=", "having exactly enough money should work"],
+  "check_first": ["do all validation before touching any balance"],
+  "atomic": ["use the lock in fund and repay"],
+  "no_overpaying": ["reject repayments larger than the remaining debt", "you can pay more than you owe"],
+  "sum_decides": ["mark it repaid when the sum of the payments equals the amount, not when one payment does", "add up all the payments to see if it's repaid"]
+}
