@@ -49,7 +49,7 @@ export class Player {
     if (m === this.mode) return;
     this.stop(); this.mode = m; this.root.dataset.mode = m;
     $$(".seg [data-mode]", this.root).forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
-    if (m === "watch") this.watch(this.item.code, this.item.at, this.run.frames, this.item.run, this.item.out);
+    if (m === "watch") this.example(this.shown || 0);
     if (m === "rebuild") this.rebuild();
     if (m === "write") this.write();
     this.cover();
@@ -63,13 +63,16 @@ export class Player {
   }
 
   /* ---------- watch ---------- */
+  /** The examples of the question, recorded: the first is the main run. */
+  get runs() { return [[this.item.run, this.item.out, this.run.frames], ...(this.run.more || [])]; }
+  example(k) { this.stop(); this.shown = k; const [call, out, frames] = this.runs[k]; this.watch(this.item.code, this.item.at, frames, call, out); }
   watch(code, at, frames, call, out, { mine, error } = {}) {
     this.frames = unpack(frames); this.at = at || []; this.i = 0; this.mine = mine;
     const body = $(".p-body", this.root), lines = code.split("\n");
     this.src = lines;
     const deep = this.frames.some(f => new Set(f.calls.map(c => c.split("(")[0])).size < f.calls.length);
     body.innerHTML = `
-      <div class="p-call"><label for="call-${this.item.id}">Input</label><input id="call-${this.item.id}" spellcheck="false" autocomplete="off" value="${esc(call)}"><button class="btn small" data-do="input">Run</button>${mine ? `<button class="btn small" data-do="edit">Edit my code</button>` : ""}<span class="p-msg" role="status"></span></div>
+      <div class="p-call">${mine || !this.run.more ? "" : `<div class="picks" role="group" aria-label="Examples from the question">${this.runs.map(([c], k) => `<button data-ex="${k}" aria-pressed="${c === call}">Example ${k + 1}</button>`).join("")}</div>`}<label for="call-${this.item.id}">Input</label><input id="call-${this.item.id}" spellcheck="false" autocomplete="off" value="${esc(call)}"><button class="btn small" data-do="input">Run</button>${mine ? `<button class="btn small" data-do="edit">Edit my code</button>` : ""}<span class="p-msg" role="status"></span></div>
       <div class="stage" style="--c:min(56%,max(42%,${Math.round(Math.max(...lines.map(l => l.length)) * 8.45 + 104)}px))">
         <div class="pane"><ol class="code">${codeHTML(lines, at)}</ol></div>
         ${mine ? "" : `<div class="veil" hidden><div><p>Try it first. The animation is there if you want a hint.</p><p class="row"><button class="btn main" data-show>${svg("eye", 18)} Show the solution</button><button class="btn" data-mode="write">Write it myself</button></p></div></div>`}
@@ -93,6 +96,8 @@ export class Player {
     this.deep = deep; this.scene = $(".scene", body); this.out = out; this.error = error;
     body.onclick = e => {
       if (e.target.closest(".veil")) { if (!e.target.closest("button[data-mode]")) { this.veil = false; this.cover(); $('.controls [data-do="play"]', body).focus({ preventScroll: true }); } return; }
+      const x = e.target.closest("[data-ex]")?.dataset.ex;
+      if (x) { this.example(+x); $(`[data-ex="${x}"]`, body).focus({ preventScroll: true }); return; }
       const s = e.target.closest("[data-step]"), l = e.target.closest(".code li"), b = e.target.closest("[data-do]")?.dataset.do;
       if (s) return this.jump(f => this.at[f.l - 1] === +s.dataset.step);
       if (l) return this.jump(f => f.l === +l.dataset.l);
@@ -106,7 +111,7 @@ export class Player {
     };
     $("input[type=range]", body).oninput = e => { this.stop(); this.go(+e.target.value); };
     $(".p-call input", body).onkeydown = e => { if (e.key === "Enter") this.input(); };
-    this.cover(); this.build(); this.draw(); this.ro.disconnect(); this.ro.observe(this.scene); document.fonts?.ready.then(() => this.scene?.isConnected && this.hold());
+    this.cover(); this.build(); this.draw(); this.ro.disconnect(); this.ro.observe(this.scene); this.hold(); if (document.fonts?.status !== "loaded") document.fonts?.ready.then(() => this.scene?.isConnected && this.hold());
   }
   build() {
     const cs = getComputedStyle(this.scene); this.cw = this.scene.clientWidth; this.W = Math.max(240, this.cw - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
