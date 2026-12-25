@@ -43,8 +43,15 @@ export function freshMemory(project) {
   return { units: project.kind === "build" ? [] : project.units.map((u) => u.id), flags: {}, told: [], pending: null, vague: 0 };
 }
 
+/* People also write "don’t", "deepcopy" and "someone else". */
+const plain = (text) => text.replace(/[‘’]/g, "'").replace(/\bdeep_?cop/gi, "deep cop").replace(/\bsomeone\b/gi, "somebody");
+const compiled = {};
+const matches = (source, text) => (compiled[source] = compiled[source] || new RegExp(source.replace(/someone/g, "somebody"), "i")).test(text);
+
+/* Does the text state this rule? A pattern with several parts needs all of them. */
 export function told(rule, text) {
-  return rule.match.some((alt) => (Array.isArray(alt) ? alt : [alt]).every((part) => new RegExp(part, "i").test(text)));
+  const words = plain(text);
+  return rule.match.some((alt) => [].concat(alt).every((part) => matches(part, words)));
 }
 
 export class Agent {
@@ -108,12 +115,27 @@ export class Agent {
     return found.filter((u) => className(u) || !twin(u)).map((u) => u.id);
   }
 
-  describes(unit, text) { return unit.match.some((m) => new RegExp(m, "i").test(text)); }
+  /* Is it certainly the function that is meant, and not a word like "recommend"? */
+  asCode(unit, text) {
+    const name = unit.split(".").pop();
+    return name.includes("_") || (unit !== name && text.includes(unit)) || spansOf(text).some((s) => new RegExp(`\\b${escapeRe(name)}\\b`).test(s)) ||
+      new RegExp(`\\b${escapeRe(name)}(\\(|\\s+(function|method)\\b)|(function|method)\\s+${escapeRe(name)}\\b`).test(text);
+  }
 
-  gives(rule, text) {
-    // The name of a function says nothing about its rules, whatever words are in it.
-    const prose = this.units.reduce((t, u) => t.split(u.id).join(" ").split(u.id.split(".").pop() + "`").join(" "), text);
-    return told(rule, text) || this.paraphrased(rule, prose);
+  describes(unit, text) { const words = plain(text); return unit.match.some((m) => matches(m, words)); }
+
+  /* The name of a function says nothing about its rules, whatever words are in it. */
+  prose(text) {
+    return this.units.reduce((t, u) => t.split(u.id).join(" ").split(u.id.split(".").pop() + "`").join(" "), text);
+  }
+
+  gives(rule, text) { return told(rule, text) || this.paraphrased(rule, this.prose(text)); }
+
+  /* The rules in a sentence that names no function. A clause that states one
+   * rule isn't also a loose wording of another. */
+  given(text) {
+    const prose = this.prose(text);
+    return this.rules.filter((r) => told(r, text) || this.paraphrased(r, prose, (clause) => this.rules.some((o) => told(o, clause))));
   }
 
   /* Which functions and rules a message is about. A function that is named gets
@@ -122,15 +144,16 @@ export class Agent {
    * order to change what a 303 does to the method. */
   read(msg, also = []) {
     const text = msg.replace(/```[\s\S]*?```/g, " ");
-    const named = this.namedIn(msg);
-    const units = new Set(named), rules = new Set(this.rules.filter((r) => named.length && this.touches(r, named) && this.gives(r, text)));
-    const mine = [...rules];
+    let named = this.namedIn(msg);
+    const mine = this.rules.filter((r) => named.length && this.touches(r, named) && this.gives(r, text));
+    // "Never recommend movies that aren't available" states a rule, but not one of `recommend`.
+    if (!mine.length && !named.some((u) => this.asCode(u, msg)) && this.given(text).length) named = [];
+    const units = new Set(named), rules = new Set(mine);
     for (const sentence of text.split(/(?<=[.;!?])\s+|\n+/)) {
       if (named.length && (this.namedIn(sentence).length || mine.some((r) => this.gives(r, sentence)))) continue;
       const described = this.units.filter((u) => this.describes(u, sentence)).map((u) => u.id);
-      const given = this.rules.filter((r) => this.gives(r, sentence));
-      const fitting = given.filter((r) => this.touches(r, [...described, ...also]));
-      this.clearest(fitting.length ? fitting : given, sentence).forEach((r) => rules.add(r));
+      const given = this.given(sentence);
+      this.clearest(given, sentence, given.filter((r) => this.touches(r, [...described, ...also]))).forEach((r) => rules.add(r));
       if (!given.length && (!named.length || ORDER.test(sentence))) described.forEach((u) => units.add(u));
     }
     // Patterns with several parts may be spread over sentences.
@@ -140,16 +163,18 @@ export class Agent {
   }
 
   /* A sentence close to one rule isn't also about another function's rule that
-   * only shares a number or a word with it. */
-  clearest(rules, sentence) {
+   * only shares a number or a word with it. Rules that fit what the sentence is
+   * about have an advantage. */
+  clearest(rules, sentence, fitting) {
     if (rules.length < 2) return rules;
-    const scored = rules.map((r) => [r, this.closeness(r, sentence).score]).sort((a, b) => b[1] - a[1]);
-    return scored.filter(([r, score]) => r.unit === scored[0][0].unit || score * 1.6 > scored[0][1]).map(([r]) => r);
+    const score = new Map(rules.map((r) => [r, this.closeness(r, sentence).score * (fitting.includes(r) ? 1.5 : 1)]));
+    const best = rules.reduce((a, b) => (score.get(b) > score.get(a) ? b : a));
+    return (fitting.includes(best) ? fitting : rules).filter((r) => r.unit === best.unit || score.get(r) * 1.6 > score.get(best));
   }
 
   /* Catches wordings the patterns miss: most of a clause's words come from
    * this rule, and at least one of them belongs to no other rule. */
-  paraphrased(rule, msg) {
+  paraphrased(rule, msg, taken = () => false) {
     if (!this.vocabulary) {
       this.vocabulary = Object.fromEntries(this.rules.map((r) => [r.id, new Set(stems(r.text))]));
       this.owners = {};
@@ -159,7 +184,7 @@ export class Agent {
     return msg.split(/[.;,:\n]|\b(?:and|but|so|then|while)\b/).some((clause) => {
       const mine = [...new Set(stems(clause))];
       const shared = mine.filter((w) => words.has(w));
-      return shared.length >= 2 && shared.length / mine.length >= 0.6 && shared.some((w) => this.owners[w] === 1);
+      return shared.length >= 2 && shared.length / mine.length >= 0.6 && shared.some((w) => this.owners[w] === 1) && !taken(clause);
     });
   }
 
@@ -183,7 +208,7 @@ export class Agent {
 
   /* ------------------------------------------------------------ the reply */
   respond(message, ctx) {
-    const msg = message.trim();
+    const msg = message.trim().replace(/(\w)[‘’](\w)/g, "$1'$2");
     const core = this.core(msg);
     const question = this.isQuestion(msg);
     // Answers to a plan's questions may be about any function in the plan.

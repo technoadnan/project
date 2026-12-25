@@ -87,7 +87,9 @@ PROJECT = dict(
              "A refused payment doesn't use up an id: the next one gets the next number.",
              say="stores nothing before it knows that the account exists",
              naive="stores the payment first and deletes it again if there is no account",
-             match=[r"use\w* up", r"next (number|id)", r"(consum|wast|skip|lose|lost)\w*.{0,20}\bids?\b", r"\bgaps?\b", r"(first|before) .{0,40}(exist|check|know)", r"delet\w* .{0,20}again"],
+             match=[r"\bcheck\w* (it |that |the account )?first\b",
+                    r"\bburn\w*.{0,20}\b(ids?|numbers?)\b",
+                    r"use\w* up", r"next (number|id)", r"(consum|wast|skip|lose|lost)\w*.{0,20}\bids?\b", r"\bgaps?\b", r"(first|before) .{0,40}(exist|check|know)", r"delet\w* .{0,20}again"],
              ask="Which id does the next payment get after one was refused?"),
     ],
     questions=[
