@@ -275,7 +275,7 @@ export function drill(el, i) {
   let pl, keys; const offs = [wireSolve(el, i)], w = $(".which", el), slot = $(".slot", el);
   const reveal = () => { const a = $(".after", el), t = document.createElement("div"); t.className = "two";
     t.innerHTML = `<section class="card"><h2>What the story was telling you</h2>${tells(i)}</section><section class="card glow"><h2>The catch</h2><p>${rich(i.catch)}</p><p class="from">${dot(i)}${A(D.by.get(i.pat))}</p></section>`; w.append(t);
-    player(slot, i, { mode: "write" }).then(p => (pl = p)); a.hidden = false; a.innerHTML = `<div class="two">${noteBox(i)}${connected(i)}</div><nav class="pager"><a href="${D.href(D.by.get(i.pat))}">${svg("prev", 16)} ${esc(D.by.get(i.pat).name)}</a>${nx ? `<a href="${D.href(nx)}">${esc(nx.name)} ${svg("next", 16)}</a>` : `<a href="#spot">Spot it ${svg("next", 16)}</a>`}</nav>`; offs.push(wireNote(el, i)); };
+    player(slot, i, { mode: "write", veil: true }).then(p => (pl = p)); a.hidden = false; a.innerHTML = `<div class="two">${noteBox(i)}${connected(i)}</div><nav class="pager"><a href="${D.href(D.by.get(i.pat))}">${svg("prev", 16)} ${esc(D.by.get(i.pat).name)}</a>${nx ? `<a href="${D.href(nx)}">${esc(nx.name)} ${svg("next", 16)}</a>` : `<a href="#spot">Spot it ${svg("next", 16)}</a>`}</nav>`; offs.push(wireNote(el, i)); };
   keys = guess(w, i, reveal);
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => keys(e) || pl?.press(e) };
 }
