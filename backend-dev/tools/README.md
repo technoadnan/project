@@ -2,6 +2,8 @@
 
 Everything here runs offline against files in this folder. The site itself is static: these scripts only regenerate files under `assets/`.
 
+The Markdown sources live in `_exercises/` and `_recall/`. The leading underscore keeps GitHub Pages (Jekyll) from treating them as pages: their Python code is full of `{{` and `{%`, which Jekyll reads as template tags, and one bad tag fails the whole site build. Keep any new Markdown source in an underscore folder too.
+
 ## Lessons: search index and lesson questions
 
 ```sh
@@ -12,7 +14,7 @@ Re-run after editing any `lessons/*.html`. Writes `assets/content.js`.
 
 ## Review deck: backend essentials
 
-The flashcards on the Review page come from two places: the end-of-lesson questions (in `assets/content.js`, above) and `recall/backend-essentials.md`, a hand-written deck of the questions every backend engineer should answer from memory.
+The flashcards on the Review page come from two places: the end-of-lesson questions (in `assets/content.js`, above) and `_recall/backend-essentials.md`, a hand-written deck of the questions every backend engineer should answer from memory.
 
 ```
 # Topic title {#topic-id}
@@ -31,7 +33,7 @@ Scheduling is SM-2 style (`BD.srs` in `assets/ui.js`): a new card goes to 1 day 
 
 ## Practice exercises
 
-Each exercise is one Markdown file in `exercises/`:
+Each exercise is one Markdown file in `_exercises/`:
 
 ```
 ---
