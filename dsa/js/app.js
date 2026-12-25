@@ -11,7 +11,7 @@ function route() {
   if (h === going) return; going = h;
   typeof view === "function" ? view() : view?.off?.(); view = null; main.innerHTML = "";
   const page = item ? item.kind : { map: "map", patterns: "patterns", spot: "spot", review: "review" }[h] || "home";
-  document.body.dataset.page = page; view = P[page](main, item, part) || null;
+  document.title = `${item ? item.name : { map: "Map", patterns: "Patterns", spot: "Spot it", review: "Review" }[page] || "DSA"} · Pattern map`; document.body.dataset.page = page; view = P[page](main, item, part) || null;
   $$("[data-nav]").forEach(a => (a.dataset.nav === ({ pattern: "patterns", problem: "patterns", drill: "patterns" }[page] || page) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   if (!part) scrollTo(0, 0); if (page !== "map" && page !== "home") main.focus({ preventScroll: true });
 }

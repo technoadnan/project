@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import { Graph, FAMILY } from "./graph.js";
 import { warm } from "./python.js";
 import { Player, paintCode, codeHTML, unpack } from "./player.js";
-import { parseViz, stage, paint } from "./views.js";
+import { parseViz, stage, paint, splitArgs } from "./views.js";
 
 const fam = i => FAMILY[D.by.get(i.pat).family];
 const A = (i, cls = "") => `<a href="${D.href(i)}"${cls ? ` class="${cls}"` : ""}>${esc(i.name)}</a>`;
@@ -52,12 +52,12 @@ function week() {
   const t = day(), [y, m, d] = t.split("-").map(Number), mon = plusDays(t, -((new Date(y, m - 1, d).getDay() + 6) % 7)), days = Array.from({ length: 7 }, (_, k) => plusDays(mon, k));
   const n = Object.fromEntries(days.map(x => [x, 0])); let done = 0;
   Object.entries(store.all()).forEach(([id, s]) => { if (!s.solved || !D.by.has(id)) return; [s.solved, ...(s.again || [])].forEach(x => { if (x in n) { n[x]++; done++; } }); const due = store.nextDue(s); if (due) { const x = due < t ? t : due; if (x in n && x > t) n[x]++; } });
-  const v = days.map(x => n[x]), top = Math.max(3, ...v), X = k => 12 + k * 49, Y = k => 78 - v[k] / top * 64, now = days.indexOf(t);
-  const line = (a, b) => { let p = `M${X(a)},${Y(a)}`; for (let k = a; k < b; k++) p += `C${X(k) + 22},${Y(k)} ${X(k + 1) - 22},${Y(k + 1)} ${X(k + 1)},${Y(k + 1)}`; return p; };
-  return { done, svg: `<svg class="week" viewBox="0 0 318 108" role="img" aria-label="${done} solved this week">${now < 6 ? `<path class="later" d="${line(now, 6)}"/>` : ""}${now > 0 ? `<path class="past" d="${line(0, now)}"/>` : ""}<circle cx="${X(now)}" cy="${Y(now)}" r="5"/>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w, k) => `<text x="${X(k)}" y="104"${k === now ? ` class="on"` : ""}>${w}</text>`).join("")}</svg>` };
+  const v = days.map(x => n[x]), top = Math.max(3, ...v), X = k => 50 + k * 100, Y = k => 90 - v[k] / top * 80, now = days.indexOf(t);
+  const line = (a, b) => { let p = `M${X(a)},${Y(a)}`; for (let k = a; k < b; k++) p += `C${X(k) + 45},${Y(k)} ${X(k + 1) - 45},${Y(k + 1)} ${X(k + 1)},${Y(k + 1)}`; return p; };
+  return { done, svg: `<div class="week" role="img" aria-label="${done} solved this week"><svg viewBox="0 0 700 100" preserveAspectRatio="none">${now < 6 ? `<path class="later" d="${line(now, 6)}"/>` : ""}${now > 0 ? `<path class="past" d="${line(0, now)}"/>` : ""}</svg><i style="left:${X(now) / 7}%;top:${Y(now)}px"></i>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w, k) => `<span${k === now ? ` class="on"` : ""}>${w}</span>`).join("")}</div>` };
 }
 export function home(el) {
-  el.innerHTML = `<section class="home"><div class="hero"><div class="say"><h1>Which pattern is it?</h1><p>Type the words from the question.</p>
+  el.innerHTML = `<section class="home"><div class="hero"><div class="say"><h1>Which pattern is&nbsp;it?</h1><p>Type the words from the question.</p>
       <div class="ask-box"><label class="sr" for="hunt">Words from the question</label>${svg("search")}<input id="hunt" type="search" placeholder="longest substring, k closest…" autocomplete="off" spellcheck="false"></div>
       <div class="chips">${TRY.slice(0, 6).map(t => `<button>${t}</button>`).join("")}</div><ol class="hits"></ol></div>
       <a class="tilt" href="#p-${NOTE}" aria-label="Open the sliding window pattern"><div class="player win" aria-hidden="true"></div></a></div>
@@ -134,25 +134,29 @@ export function patterns(el) {
 /* ---------- shared bits ---------- */
 /** The explorer on the left: every pattern is a folder. The one you are in opens by itself; the arrow folds any of them, and the whole list can be put away. */
 const LIST = "pattern-map:list", byHand = new Set(); let folded = null, wasIn = null;
-function shell(el, i, html) {
-  if (wasIn !== i.pat) { wasIn = i.pat; folded = null; }
-  const isOpen = p => byHand.has(p) || (p === i.pat && folded !== p);
-  const flip = p => { if (isOpen(p)) { byHand.delete(p); if (p === i.pat) folded = p; } else if (p === i.pat) folded = null; else byHand.add(p); };
-  const file = o => `<a href="${D.href(o)}" class="f${o === i ? " on" : ""}">${svg(o.kind === "drill" ? "star" : "file", 16)}<span>${esc(o.name)}</span>${solved(o) ? `<i class="ok">${svg("check", 13)}</i>` : ""}</a>`;
+/** `secret`: the pattern isn't named yet, so the list stays as it was. The function that comes back ends the page; its `tell` opens the right folder. */
+function shell(el, i, html, secret) {
+  const enter = () => { if (wasIn !== i.pat) { wasIn = i.pat; folded = null; } }; if (!secret) enter();
+  const isOpen = p => byHand.has(p) || (p === wasIn && folded !== p);
+  const flip = p => { if (isOpen(p)) { byHand.delete(p); if (p === wasIn) folded = p; } else if (p === wasIn) folded = null; else byHand.add(p); };
+  const file = o => `<a href="${D.href(o)}" title="${esc(o.name)}" class="f${o === i ? " on" : ""}"${o === i ? ` aria-current="page"` : ""}>${svg(o.kind === "drill" ? "star" : "file", 16)}<span>${esc(o.name)}</span>${solved(o) ? `<i class="ok">${svg("check", 13)}</i>` : ""}</a>`;
   const tree = () => Object.entries(FAMILY).map(([k, f]) => `<p>${f.name}</p>` + D.patterns().filter(p => p.family === k).map(p => { const open = isOpen(p.id); return `<div class="d${open ? " open" : ""}${p === i ? " on" : ""}"><button data-fold="${p.id}" aria-expanded="${open}" aria-label="Problems in ${esc(p.name)}">${svg("next", 14)}</button><a href="${D.href(p)}">${svg("folder", 16)}<span>${esc(p.name)}</span></a></div><div class="in"><div>${D.of(p.id, "problem").map(file).join("")}${D.of(p.id, "drill").map(file).join("")}</div></div>`; }).join("")).join("");
   el.innerHTML = `<div class="study"><nav class="explorer" aria-label="All patterns"><div class="ex-top"><b>All patterns</b><button class="ib" data-all aria-label="Fold all" title="Fold all">${svg("fold", 17)}</button><button class="ib" data-side>${svg("side", 18)}</button></div><div class="tree"></div></nav><article class="wrap">${html}</article></div>`;
-  const nav = $(".explorer", el), ex = $(".tree", nav), draw = () => (ex.innerHTML = tree()); draw(); const on = $(".on", ex); if (on) ex.scrollTop = Math.max(0, on.offsetTop - ex.clientHeight / 3);
+  const nav = $(".explorer", el), ex = $(".tree", nav), draw = () => (ex.innerHTML = tree()), find = () => { const on = $(".on", ex); if (on && isOpen(i.pat)) ex.scrollTop = Math.max(0, on.offsetTop - ex.clientHeight / 3); }; draw(); find();
   const show = () => $$(".d", ex).forEach(d => { const b = $("button", d), o = isOpen(b.dataset.fold); d.classList.toggle("open", o); b.setAttribute("aria-expanded", o); });
   const side = $("[data-side]", nav), away = hide => { $(".study", el).classList.toggle("slim", hide); const t = hide ? "Show the list" : "Hide the list"; side.title = t; side.setAttribute("aria-label", t); side.setAttribute("aria-expanded", !hide); };
   let hide = false; try { hide = localStorage.getItem(LIST) === "off"; } catch { /* private mode */ } away(hide);
   nav.onclick = e => {
     const b = e.target.closest("[data-fold]"), here = e.target.closest(".d.on a");
     if (b || here) { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); flip(b ? b.dataset.fold : i.pat); show(); }                // on its own page, the name folds too
-    if (e.target.closest("[data-all]")) { byHand.clear(); folded = i.pat; show(); }
+    if (e.target.closest("[data-all]")) { byHand.clear(); folded = wasIn; show(); }
     if (e.target.closest("[data-side]")) { away(hide = !hide); try { localStorage.setItem(LIST, hide ? "off" : "on"); } catch { /* private mode */ } }
   };
-  return store.on(() => { const y = ex.scrollTop; draw(); ex.scrollTop = y; });
+  const off = store.on(() => { const y = ex.scrollTop; draw(); ex.scrollTop = y; }); off.tell = () => { enter(); draw(); find(); }; return off;
 }
+const pager = (a, b) => `<nav class="pager" aria-label="Previous and next">${[[a, "prev"], [b, "next"]].map(([o, k]) => { const [to, name] = o ? (o.id ? [D.href(o), o.name] : o) : []; return !to ? "<span></span>" : `<a href="${to}">${k === "prev" ? svg(k, 16) : ""}<span>${esc(name)}</span>${k === "next" ? svg(k, 16) : ""}</a>`; }).join("")}</nav>`;
+/** In the order of the list on the left. From a pattern to the next pattern; from a problem to the next problem. */
+const beside = i => { const O = Object.keys(FAMILY).flatMap(f => D.patterns().filter(p => p.family === f)), L = i.kind === "pattern" ? O : O.flatMap(p => [p, ...D.of(p.id, "problem"), ...D.of(p.id, "drill")]), k = L.indexOf(i); return pager(L[k - 1] || ["#patterns", "All patterns"], L[k + 1] || ["#spot", "Spot it"]); };
 const crumbs = i => { const p = D.by.get(i.pat); return `<p class="crumbs"><a href="#patterns">${fam(i).name}</a>${svg("next", 14)}${i === p ? esc(p.name) : A(p) + svg("next", 14) + (i.kind === "drill" ? "Original problem" : esc(i.name))}</p>`; };
 async function player(slot, item, opt) {
   try { const run = await D.runOf(item); if (slot.isConnected) { warm(1500); return new Player(slot, item, run, { ask: task(item), ...opt }); } }
@@ -162,7 +166,7 @@ async function player(slot, item, opt) {
 function curve(s) {
   const P = s ? store.plan(s) : store.NAMES.map(name => ({ name })), done = s ? P.filter(d => d.done).length : 5, x = k => 16 + k * 62, top = 14, low = [66, 56, 46, 38, 32], late = s && store.nextDue(s) <= day();
   const seg = k => `C${x(k) + 14},${low[k]} ${x(k) + 40},${low[k] + 8} ${x(k + 1)},${top}`, path = (a, b) => { let p = `M${x(a)},${top}`; for (let k = a; k < b; k++) p += seg(k); return p; };
-  return `<svg class="curve" viewBox="0 0 352 124" role="img" aria-label="Repeat after 1 day, 3 days, 1 week, 2 weeks and 1 month"><path class="axis" d="M8,6V78H346"/>${done < 5 ? `<path class="later" d="${path(done, 5)}"/>` : ""}${done ? `<path class="past" d="${path(0, done)}"/>` : ""}${P.map((d, k) => `<g class="${k < done ? "done" : k === done && s ? (late ? "late" : "next") : ""}" transform="translate(${x(k + 1)},78)"><circle r="9"/>${k < done ? `<path d="M-4,.5L-1,3.5L4,-3"/>` : ""}<text y="25">${d.name}</text>${d.date ? `<text class="date" y="41">${nice(d.date)}</text>` : ""}</g>`).join("")}</svg>`;
+  return `<svg class="curve" viewBox="0 0 352 ${s ? 124 : 108}" role="img" aria-label="Repeat after 1 day, 3 days, 1 week, 2 weeks and 1 month"><path class="axis" d="M8,6V78H346"/>${done < 5 ? `<path class="later" d="${path(done, 5)}"/>` : ""}${done ? `<path class="past" d="${path(0, done)}"/>` : ""}${P.map((d, k) => `<g class="${k < done ? "done" : k === done && s ? (late ? "late" : "next") : ""}" transform="translate(${x(k + 1)},78)"><circle r="9"/>${k < done ? `<path d="M-4,.5L-1,3.5L4,-3"/>` : ""}<text y="25">${d.name}</text>${d.date ? `<text class="date" y="41">${nice(d.date)}</text>` : ""}</g>`).join("")}</svg>`;
 }
 const solveBox = i => { const s = store.get(i.id); if (!s.solved) return `<button class="btn main" data-solve>${svg("check", 18)} Mark as solved</button>`;
   return `<div class="plan"><p>Solved ${nice(s.solved)} <button class="link" data-unsolve>Undo</button></p>${curve(s)}${store.nextDue(s) ? `<button class="btn${store.nextDue(s) <= day() ? " main" : ""} wide" data-again>Solved it again today</button>` : `<p>All five repeats done.</p>`}</div>`; };
@@ -225,7 +229,8 @@ export function pattern(el, i, part) {
     <h2 class="sec">See it run</h2><p class="lead">One small example, step by step.</p><div class="slot"></div>
     <h2 class="sec">Tips and pitfalls</h2><ol class="tips" style="--n:${{ 4: 2 }[i.tip.length] || 3}">${i.tip.map((t, n) => `<li style="--i:${n / Math.max(1, i.tip.length - 1)}">${tip(t)}</li>`).join("")}</ol>
     <h2 class="sec">Problems</h2><p class="lead">Which template, and what changes.</p><ul class="rows small">${P.map(p => row(p, `<span class="tpl-tags">${p.fits.map(f => `<em>${esc(tplName(p, f).name)}</em>`).join("")}</span><span>${rich(p.diff)}</span>`)).join("")}</ul>
-    <h2 class="sec">Original problems</h2><p class="lead">Told as stories, not on LeetCode.</p><ul class="rows small">${R.map(p => row(p, `<span class="one">${esc(p.story.replace(/`/g, ""))}</span>`)).join("")}</ul>`)];
+    <h2 class="sec">Original problems</h2><p class="lead">Told as stories, not on LeetCode.</p><ul class="rows small">${R.map(p => row(p, `<span class="one">${esc(p.story.replace(/`/g, ""))}</span>`)).join("")}</ul>
+    ${beside(i)}`)];
   templates($(".tpls", el), i, part); if (part) requestAnimationFrame(() => $("#templates", el)?.scrollIntoView());
   const near = new Set([i.id]); D.items.forEach(o => { if (o.kind !== "pattern") return; const ns = (o.not || []).map(s => D.ref(s).item?.id); if (o.id === i.id) ns.forEach(n => n && near.add(n)); else if (ns.includes(i.id)) near.add(o.id); });
   D.items.forEach(o => { if (o.pat !== i.id) links(o).forEach(l => { if (l.item.id === i.id || l.item.pat === i.id) near.add(o.pat); }); else links(o).forEach(l => near.add(l.item.pat)); });
@@ -242,20 +247,25 @@ const words = ({ full: f }) => `${f.q.map(t => `<p>${rich(t)}</p>`).join("")}<h3
 const exs = ({ full: f }) => { const out = e => { const v = show(e.out).replace(/'/g, '"'); return e.in.some(([k]) => k === "grid") ? table(v) : v; };
   return `<div class="exs">${f.ex.map((e, n) => `<div class="exa"><h3>Example ${n + 1}</h3><dl>${e.in.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${paintCode(k === "grid" || v[0] === "{" ? table(v) : v)}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out(e))}</dd></dl><p>${rich(e.why)}</p></div>`).join("")}</div>`; };
 const asked = i => `<section class="card glow asked"><div><h2>The question</h2>${words(i)}</div>${exs(i)}</section>`;
+/** The one example of an original problem, value by value like the others: "f(tree([1, 2]), 3)" is root and k. */
+const one = i => { const [, f, inner] = i.run.match(/^(\w+)\((.*)\)$/s), P = i.code.match(new RegExp(`^def ${f}\\((.*)\\)`, "m"))[1].split(","), val = v => v.match(/^(?:tree|linked)\((.*)\)$/s)?.[1] || v, out = show(i.out).replace(/'/g, '"');
+  return `<div class="exs"><div class="exa"><h3>Example</h3><dl>${splitArgs(inner).map((v, k) => `<dt>${esc(P[k].split("=")[0].trim())}</dt><dd>${paintCode(/^\[\[/.test(v) && v.length > 60 ? table(val(v)) : val(v))}</dd>`).join("")}<dt class="o">result</dt><dd class="o">${paintCode(out)}</dd></dl></div></div>`; };
 /** The same question for the left side of the editor. A pattern has none: its idea and one run say what to write. */
-const task = i => `<h2>${esc(i.name)}</h2>${i.full ? words(i) + exs(i) : `<p>${rich(i.story || i.idea)}</p>${example(i)}`}`;
+const task = i => `<h2>${esc(i.name)}</h2>${i.full ? words(i) + exs(i) : `<p>${rich(i.story || i.idea)}</p>${i.story ? one(i) : example(i)}`}`;
+const hint = i => `<section class="card glow hint"><h2>The catch</h2><p inert>${rich(i.catch)}</p><button class="btn small">${svg("eye", 17)} Show the hint</button></section>`;
+const wireHint = el => ($(".hint", el).onclick = e => { const c = e.currentTarget; $("p", c).inert = false; c.classList.remove("hint"); $("button", c)?.remove(); c.onclick = null; });
 export function problem(el, i) {
-  const n = i.lc?.split(" ")[0], u = D.url(i), sib = D.of(i.pat, "problem"), at = sib.indexOf(i), nx = sib[at + 1];
+  const n = i.lc?.split(" ")[0], u = D.url(i);
   const offs = [shell(el, i, `
     <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="out">${u ? `<a href="${esc(u)}" rel="noopener">${n ? "LeetCode " + n : "Problem page"} ${svg("out", 15)}</a>` : ""}${(i.vid || "").split(" ").filter(Boolean).map((v, k, a) => `<a href="https://www.youtube.com/watch?v=${esc(v)}" rel="noopener">Video${a.length > 1 ? " " + (k + 1) : ""} ${svg("out", 15)}</a>`).join("")}</p>${cost(i)}</div><div class="solve"></div></header>
     ${asked(i)}${walk(i)}
-    <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section><section class="card glow hint"><h2>The catch</h2><p inert>${rich(i.catch)}</p><button class="btn small">${svg("eye", 17)} Show the hint</button></section></div>
+    <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section>${hint(i)}</div>
     <div class="slot"></div>
     <div class="two"><section class="card tint stuck"><h2>Where people get stuck</h2><ul>${(i.stuck || []).map(s => `<li>${rich(s)}</li>`).join("")}</ul></section>${noteBox(i)}
       <section class="card tint diff"><h2>Compared with the template</h2><p>${rich(i.diff)}</p><p class="from">Template: ${i.fits.map(f => `<a href="${D.href(D.by.get(i.pat))}:${f}">${esc(tplName(i, f).name)}</a>`).join(" + ")}</p></section>${connected(i)}</div>
-    <nav class="pager">${at ? `<a href="${D.href(sib[at - 1])}">${svg("prev", 16)} ${esc(sib[at - 1].name)}</a>` : "<span></span>"}${nx ? `<a href="${D.href(nx)}">${esc(nx.name)} ${svg("next", 16)}</a>` : `<a href="${D.href(D.of(i.pat, "drill")[0])}">Original problems ${svg("next", 16)}</a>`}</nav>`)];
+    ${beside(i)}`)];
   offs.push(wireSolve(el, i), wireNote(el, i)); let pl; player($(".slot", el), i, { veil: true }).then(x => (pl = x));
-  $(".hint", el).onclick = e => { const c = e.currentTarget; $("p", c).inert = false; c.classList.remove("hint"); $("button", c)?.remove(); c.onclick = null; };
+  wireHint(el);
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => pl?.press(e) };
 }
 
@@ -276,16 +286,20 @@ function guess(box, i, after) {
   delete box.dataset.done; $(".guess", box).onclick = e => pick(e.target.closest("[data-p]"));
   return e => { if (/^[1-4]$/.test(e.key) && !box.dataset.done) { pick($$("[data-p]", box)[+e.key - 1]); return true; } };
 }
+/** The pattern is asked once. Until it is answered, neither the path on top nor the list on the left says it. */
 export function drill(el, i) {
-  const sib = D.of(i.pat, "drill"), nx = sib[sib.indexOf(i) + 1];
-  el.innerHTML = `<article class="wrap"><header class="top2"><div><p class="crumbs">Original problem</p><h1>${esc(i.name)}</h1></div><div class="solve"></div></header>
-    <div class="tale"><p class="story">${rich(i.story)}</p>${example(i)}</div>
-    <section class="which"></section><div class="slot"></div><section class="after" hidden></section></article>`;
-  let pl, keys; const offs = [wireSolve(el, i)], w = $(".which", el), slot = $(".slot", el);
-  const reveal = () => { const a = $(".after", el), t = document.createElement("div"); t.className = "two";
-    t.innerHTML = `<section class="card"><h2>What the story was telling you</h2>${tells(i)}</section><section class="card glow"><h2>The catch</h2><p>${rich(i.catch)}</p><p class="from">${dot(i)}${A(D.by.get(i.pat))}</p></section>`; w.append(t);
-    player(slot, i, { mode: "write", veil: true }).then(p => (pl = p)); a.hidden = false; a.innerHTML = `<div class="two">${noteBox(i)}${connected(i)}</div><nav class="pager"><a href="${D.href(D.by.get(i.pat))}">${svg("prev", 16)} ${esc(D.by.get(i.pat).name)}</a>${nx ? `<a href="${D.href(nx)}">${esc(nx.name)} ${svg("next", 16)}</a>` : `<a href="#spot">Spot it ${svg("next", 16)}</a>`}</nav>`; offs.push(wireNote(el, i)); };
-  keys = guess(w, i, reveal);
+  const s = store.get(i.id), known = !!(s.ok || s.no || solved(i)); let pl, keys = () => {};
+  const frame = shell(el, i, `
+    <header class="top2"><div>${known ? crumbs(i) : `<p class="crumbs"><a href="#patterns">Patterns</a>${svg("next", 14)}Original problem</p>`}<h1>${esc(i.name)}</h1></div><div class="solve"></div></header>
+    <section class="card glow asked"><div><h2>The question</h2><p>${rich(i.story)}</p></div>${one(i)}</section>
+    <section class="which"></section><section class="after"></section>`, !known);
+  const offs = [frame, wireSolve(el, i)], w = $(".which", el), a = $(".after", el);
+  const rest = () => {
+    a.innerHTML = `<div class="two"><section class="card"><h2>What the story tells you</h2>${tells(i)}</section>${hint(i)}</div>
+      <div class="slot"></div><div class="two">${noteBox(i)}${connected(i)}</div>${beside(i)}`;
+    offs.push(wireNote(el, i)); wireHint(el); player($(".slot", el), i, { mode: "write", veil: true }).then(p => (pl = p));
+  };
+  if (known) { w.remove(); rest(); } else keys = guess(w, i, () => { $(".crumbs", el).outerHTML = crumbs(i); frame.tell(); rest(); });
   return { off: () => { offs.forEach(f => f()); pl?.destroy(); }, key: e => keys(e) || pl?.press(e) };
 }
 
@@ -300,7 +314,7 @@ export function spot(el) {
     if (round.length === ROUND) return finish();
     const pool = D.items.filter(i => i.kind === "drill" && !last.includes(i.id)), W = pool.map(i => { const s = store.get(i.id); return 1 + (s.no || 0) * 2 - Math.min(.8, (s.ok || 0) * .4); });
     let r = Math.random() * W.reduce((a, b) => a + b, 0), k = 0; while ((r -= W[k]) > 0 && k < pool.length - 1) k++; cur = pool[k]; last = [cur.id, ...last].slice(0, 40);
-    bar(); say("Read the story, name the pattern."); box.innerHTML = `<p class="story">${rich(cur.story)}</p>${example(cur)}<section class="which"></section>`;
+    bar(); say("Read the story, name the pattern."); box.innerHTML = `<div><p class="story">${rich(cur.story)}</p>${example(cur)}</div><section class="which"></section>`;
     const w = $(".which", box); keys = guess(w, cur, ok => { round.push([cur, ok]); $(".prog i", el).style.setProperty("--p", round.length / ROUND * 100 + "%"); const d = document.createElement("div"); d.className = "reveal"; d.innerHTML = `${tells(cur)}<p class="point">${rich(cur.catch)}</p><p class="row"><button class="btn main" data-next>${round.length === ROUND ? "See the result" : "Next story"}</button><a class="btn" href="${D.href(cur)}">Solve this one</a></p>`; w.append(d); const b = $("[data-next]", d); b.onclick = deal; b.focus({ preventScroll: true }); d.scrollIntoView({ block: "nearest" }); });
     box.scrollIntoView({ block: "nearest" });
   };
@@ -323,7 +337,7 @@ export function review(el) {
     const line = (id, d) => { const i = D.by.get(id), n = (store.get(id).again || []).length; return `<li>${dot(i)}${A(i)}<span>${d <= t ? (daysBetween(d, t) ? `${daysBetween(d, t)} ${daysBetween(d, t) === 1 ? "day" : "days"} late` : "today") : nice(d)}, repeat ${n + 1}/5</span>${d <= t ? `<button class="btn small" data-id="${esc(id)}">Solved it again</button>` : ""}</li>`; }, nx = nextUp();
     el.innerHTML = `<section class="wrap"><header class="head"><h1>${late.length ? `${late.length} to solve again today` : S.length ? "Nothing due today" : "Review"}</h1><p>${S.length ? "Solve it from an empty editor. If it goes wrong, look at the catch, not at the code." : "Mark a problem as solved and it comes back five times."}</p></header>
       <div class="rev"><div>${late.length ? `<ul class="conn big">${late.map(id => line(id, store.nextDue(store.get(id)))).join("")}</ul>` : nx ? `<a class="box lime" href="${D.href(nx)}"><h2>${S.length ? "A good day for a new one" : "Start here"}</h2><p class="next">${esc(nx.name)}</p><p>${esc(D.by.get(nx.pat).name)}</p><span class="go">${svg("out", 18)}</span></a>` : ""}
-        ${soon.length ? `<h2 class="sec">Coming up</h2><ul class="conn big">${soon.map(([id, d]) => line(id, d)).join("")}</ul>` : ""}
+        ${soon.length ? `<section><h2 class="sec">Coming up</h2><ul class="conn big">${soon.map(([id, d]) => line(id, d)).join("")}</ul></section>` : ""}
         <section class="card memory"><h2>Every repeat lifts it back up, and it fades slower</h2>${curve()}</section></div>
       <div class="cal"><div class="stats"><p>Solved<b>${S.length}</b></p><p>Due<b>${late.length}</b></p><p>Remembered<b>${kept}</b></p></div>
         <div class="page"><div class="cal-h"><button class="ib" data-m="-1" aria-label="Previous month">${svg("prev")}</button><b>${first.toLocaleDateString("en", { month: "long", year: "numeric" })}</b><button class="ib" data-m="1" aria-label="Next month">${svg("next")}</button></div>
