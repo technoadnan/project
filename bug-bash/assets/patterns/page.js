@@ -229,8 +229,8 @@ function renderPattern(p, c, tab) {
       ${before ? `<a class="card" href="#${before.id}"><small>Before</small>${escapeHtml(before.name)}</a>` : '<a class="card" href="#"><small>Back to</small>All patterns</a>'}
       ${after ? `<a class="card next" href="#${after.id}"><small>Next pattern</small>${escapeHtml(after.name)}</a>` : '<a class="card next" href="#"><small>Back to</small>All patterns</a>'}
     </nav>`;
-  view.editor = new Editor({ onInput: keep, onCursor() {} });
-  freeTab($("editor"));
+  view.editor = new Editor({ box: $("editor"), onInput: keep, onCursor() {} });
+  $("editor").addEventListener("focusin", wakePython);
   renderSteps();
   renderProblem();
 }
@@ -307,8 +307,8 @@ function renderProblem() {
   $("help").innerHTML = `<span>Stuck?</span><button class="btn" data-hint aria-expanded="false" aria-controls="hint">Hint</button>${buttonHtml("problem", false)}`;
   $("hint").innerHTML = "";
   showSolution("problem", false);
-  editor.show(q.file, code, false);
-  $("editor").scrollTop = $("editor").scrollLeft = 0;
+  editor.show(`${tab}/${q.file}`, code, false);
+  editor.restore();
   renderChecks();
 }
 
@@ -374,16 +374,6 @@ async function run() {
   status(value.error ? "The code can't start." : good ? "All checks pass." : `${failed} of ${value.rows.length} fail.`, good ? "good" : "bad");
 }
 
-/* Tab indents in the editor. After Escape it moves on, as everywhere else. */
-function freeTab(box) {
-  let free = false;
-  box.addEventListener("keydown", (e) => {
-    if (e.key === "Tab" && free) e.stopPropagation();
-    else if (e.key !== "Shift") free = e.key === "Escape";
-  }, true);
-  box.addEventListener("focusin", () => { free = false; wakePython(); });
-}
-
 /* --------------------------------------------------------------- places */
 function placesHtml(c) {
   if (!c.exercises.length && !c.projects.length) return "";
@@ -434,12 +424,11 @@ document.addEventListener("click", (e) => {
     $("editor").scrollIntoView({ block: "nearest", behavior: "smooth" });
   } else if (at("#reset")) {
     const q = view.c.problems[view.tab];
-    view.editor.show(q.file, q.code, false);
-    keep(null, q.code);
+    view.editor.rewrite(q.code);
     Object.assign(view, { rows: q.rows, ran: false, error: null });
     renderChecks();
     status("");
-    view.editor.area.focus();
+    view.editor.focus();
   } else if (at("#run")) run();
 });
 

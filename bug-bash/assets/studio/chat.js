@@ -92,8 +92,8 @@ export class Chat {
     await new Promise((done) => setTimeout(done, 350 + Math.min(700, text.length * 6)));
     const files = this.session.files();
     this.agent.sync(files, this.session.starter);
-    const open = data.openFile && files[data.openFile] !== undefined && data.openFile.endsWith(".py") ? data.openFile : this.project.modules[0];
-    const reply = this.agent.respond(text, { mode: data.mode, files, editable: this.session.editable(), openFile: open, lastRun: data.lastRun, message: text });
+    const { openFile } = this.session;
+    const reply = this.agent.respond(text, { mode: data.mode, files, editable: this.session.editable(), openFile: openFile && openFile.endsWith(".py") ? openFile : this.project.modules[0], lastRun: data.lastRun, message: text });
     const message = { role: "agent", at: Date.now(), intent: reply.intent, text: reply.text, tools: reply.tools, told: reply.told, naive: reply.naive, bait: reply.bait, units: reply.units };
     if (reply.undo) message.text = this.undoLast();
     if (reply.run) await this.runTests(message);

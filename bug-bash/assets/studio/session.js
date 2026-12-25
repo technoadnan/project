@@ -13,14 +13,18 @@ export class Session {
     this.starter = Object.fromEntries(project.files.map((f) => [f.path, f.text]));
     this.lockedPaths = new Set(project.files.filter((f) => f.locked).map((f) => f.path));
     const saved = load(this.key, null);
-    this.data = Object.assign(this.fresh(), saved && saved.v === 1 ? saved : {});
+    const data = this.data = Object.assign(this.fresh(), saved && saved.v === 1 ? saved : {});
+    // Before the editor could be split, there was only one row of tabs.
+    if (data.tabs) data.groups = [{ tabs: data.tabs, open: data.openFile }];
+    delete data.tabs;
+    delete data.openFile;
     this.data.edits = Object.fromEntries(Object.entries(this.data.edits).filter(([p]) => !this.lockedPaths.has(p)));
   }
 
   fresh() {
     return {
       v: 1, edits: {}, answers: {}, events: [], memory: null, startedAt: null, elapsedMs: 0,
-      sessions: [{ at: null, messages: [] }], tabs: ["OVERVIEW.md"], openFile: "OVERVIEW.md", source: {}, folded: {},
+      sessions: [{ at: null, messages: [] }], groups: [{ tabs: ["OVERVIEW.md"], open: "OVERVIEW.md" }], focus: 0, split: 0.5, source: {}, folded: {},
       mode: "agent", approve: "manual", panel: "tests", raw: false, lastRun: null, shell: [], history: [],
       open: { files: true, agent: true, panel: true },
     };
@@ -80,6 +84,12 @@ export class Session {
   }
 
   get chat() { return this.data.sessions[this.data.sessions.length - 1]; }
+
+  /* The file in front, in the half of the editor that was used last. */
+  get openFile() {
+    const { open } = this.data.groups[this.data.focus] || {};
+    return open ? open.replace(/^diff:/, "") : null;
+  }
 }
 
 /* The browser gives a site about 5 MB. When they are used up, other projects

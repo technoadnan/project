@@ -40,7 +40,7 @@ function banner() {
 function head() {
   const before = loadHistory(slug).slice(0, -1).map((h) => h.total);
   return `<h1>${escapeHtml(report.title)}</h1>
-    <p class="meta">Python ${escapeHtml(report.python || "3")}<i>·</i>Submitted ${date(report.submittedAt)}<i>·</i>Time spent: ${time(report.timeMs)} of ${report.minutes}m<i>·</i>Agent exchanges: ${report.exchanges}${before.length ? `<i>·</i>Earlier scores: ${before.slice(-5).join(", ")}` : ""}</p>`;
+    <p class="meta">Python ${escapeHtml(report.python || "3")}<i>·</i>Submitted ${date(report.submittedAt)}<i>·</i>Time spent: ${time(report.timeMs)} of ${report.minutes}m${report.earlierMs >= 1000 ? `, plus ${time(report.earlierMs)} before the timer was reset` : ""}<i>·</i>Agent exchanges: ${report.exchanges}${before.length ? `<i>·</i>Earlier scores: ${before.slice(-5).join(", ")}` : ""}</p>`;
 }
 
 const PARTS = [

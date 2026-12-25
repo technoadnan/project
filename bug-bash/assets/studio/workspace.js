@@ -3,16 +3,16 @@
 import { Python } from "./python.js";
 import { Session, fromBase64, saveReport, loadReport } from "./session.js";
 import { Layout } from "./layout.js";
-import { Editor } from "./editor.js";
-import { Chat, diffHtml } from "./chat.js";
+import { Groups } from "./groups.js";
+import { Chat } from "./chat.js";
 import { NAME } from "./agent.js";
-import { markdown, inline } from "./markdown.js";
+import { inline } from "./markdown.js";
 import { unified, counts } from "./diff.js";
 import { outline } from "./code.js";
 import { grade, fingerprint } from "./grade.js";
 import * as shell from "./shell.js";
 
-const { escapeHtml, highlightPython, themeToggleHtml, applyTheme, markActive, ICONS } = window.BugBash;
+const { escapeHtml, themeToggleHtml, applyTheme, markActive, ICONS } = window.BugBash;
 const $ = (id) => document.getElementById(id);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const svg = (d) => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -49,6 +49,7 @@ $("level").classList.add(project.difficulty);
 $("theme").innerHTML = themeToggleHtml();
 applyTheme(document.documentElement.dataset.theme);
 $("run").innerHTML = `${ICONS.play}Run`;
+$("timer-reset").innerHTML = svg('<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/>');
 $("new-file").innerHTML = svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4M14 3l5 5v3M14 3v5h5M17 15v6M14 18h6"/>');
 
 /* ---------------------------------------------------------------- python */
@@ -69,120 +70,38 @@ const python = new Python((status, detail) => {
 const failing = () => (data.lastRun ? data.lastRun.tests.filter((t) => t.status === "failed" || t.status === "error").length : 0);
 const layout = new Layout({ open: data.open, icons: ACTIVITY, onChange: () => session.save(), badge: (which) => (which === "panel" ? failing() : 0) });
 
+let naming = false;    // while a new file is being named in the explorer
 let saveTimer = null;
-const editor = new Editor({
-  onInput(path, text) {
-    session.setText(path, text);
-    session.log("edit", { path });
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => session.save(), 250);
-    renderTree();
-    renderTabs();
-    renderBar();
-    renderStatus();
-  },
-  onCursor(line, col) { $("cursor").textContent = `Ln ${line}, Col ${col}`; },
-});
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => session.save(), 250);
+}
 window.addEventListener("pagehide", () => session.save());
 
-const isDiff = (id) => id.startsWith("diff:");
-const realPath = (id) => (isDiff(id) ? id.slice(5) : id);
-const isPreview = (id) => /\.md$/.test(id) && !isDiff(id) && !data.source[id];
-data.tabs = data.tabs.filter((id) => session.exists(realPath(id)));
-if (data.openFile && !session.exists(realPath(data.openFile))) data.openFile = data.tabs[0] || null;
+const SHORTCUTS = [["Run the tests", "Ctrl + Enter"], ["Explorer", "Ctrl + B"], ["Tests and terminal", "Ctrl + J"], [NAME, "Ctrl + L"], ["Split the editor", "Ctrl + \\"]];
 
-function openFile(id, line) {
-  if (!session.exists(realPath(id))) return;
-  if (!data.tabs.includes(id)) data.tabs.push(id);
-  if (line && /\.md$/.test(id)) data.source[id] = true;
-  data.openFile = id;
-  session.log("open", { path: realPath(id) });
-  session.save();
-  renderTree();
-  renderEditor(line);
-}
-
-function closeTab(id) {
-  const i = data.tabs.indexOf(id);
-  if (i < 0) return;
-  data.tabs.splice(i, 1);
-  if (data.openFile === id) data.openFile = data.tabs[Math.min(i, data.tabs.length - 1)] || null;
-  session.save();
-  renderTree();
-  renderEditor();
-}
+const groups = new Groups({
+  root: $("groups"), session, icon: iconFor, documents: { "REFLECTION.essay": renderEssay },
+  hooks: {
+    edited() { saveSoon(); renderTree(); renderStatus(); },
+    switched: () => renderTree(),
+    cursor(line, column) { $("cursor").textContent = line ? `Ln ${line}, Col ${column}` : ""; },
+    dragging() { if (layout.drawer) layout.toggle(layout.drawer, false); },
+    empty: () => `<div><div class="big-logo">${ICONS.bug}</div><p>No file open. Start with <a href="#" data-open="OVERVIEW.md">OVERVIEW.md</a> and <a href="#" data-open="README.md">README.md</a>.</p>
+      <dl class="shortcuts">${SHORTCUTS.map(([what, keys]) => `<dt>${what}</dt><dd>${keys}</dd>`).join("")}</dl></div>`,
+    reset(path) {
+      const isNew = session.isNew(path);
+      if (!confirm(isNew ? `Delete ${path}?` : `Undo all your changes to ${path}?`)) return;
+      session.log("reset", { path });
+      applyFiles({ [path]: isNew ? null : session.starter[path] });
+    },
+  },
+});
+const openFile = (id, line) => groups.open(id, line);
 
 function applyFiles(files) {
-  for (const [path, text] of Object.entries(files)) {
-    session.setText(path, text);
-    if (!session.exists(path)) data.tabs = data.tabs.filter((id) => realPath(id) !== path);
-  }
-  if (data.openFile && !session.exists(realPath(data.openFile))) data.openFile = data.tabs[0] || null;
-  session.save();
-  refresh();
-}
-
-function refresh() {
-  renderTree();
-  renderEditor(undefined, true);
+  groups.write(files);
   renderStatus();
-}
-
-function renderTabs() {
-  $("ed-tabs").innerHTML = data.tabs.map((id) => {
-    const path = realPath(id), name = path.split("/").pop();
-    const label = isDiff(id) ? `${name} (changes)` : isPreview(id) ? `Preview ${name}` : name;
-    const edited = !isDiff(id) && session.text(path) !== session.starter[path];
-    return `<div class="ed-tab ${id === data.openFile ? "on" : ""} ${isPreview(id) || isDiff(id) ? "locked" : ""}" role="tab" data-tab="${escapeHtml(id)}" title="${escapeHtml(path)}">
-      ${iconFor(path)}<span class="nm">${escapeHtml(label)}</span>${edited ? '<span class="mod" title="Edited">●</span>' : ""}
-      <button class="x" data-close="${escapeHtml(id)}" aria-label="Close ${escapeHtml(name)}">×</button></div>`;
-  }).join("");
-}
-
-function renderBar() {
-  const id = data.openFile, path = id && realPath(id);
-  if (!id) return;
-  $("path").innerHTML = path.split("/").map((seg, i, all) => (i === all.length - 1 ? `<b>${iconFor(path)}${escapeHtml(seg)}</b>` : `${escapeHtml(seg)}<span class="bc-sep">›</span>`)).join("");
-  $("readonly").innerHTML = ICONS.lock + (/(^|\/)test_/.test(path) ? " Provided tests are read-only" : " Read-only");
-  $("readonly").classList.toggle("hidden", !session.isLocked(path) || isDiff(id) || isPreview(id));
-  const canToggle = /\.md$/.test(path) && !isDiff(id);
-  $("view-toggle").classList.toggle("hidden", !canToggle);
-  $("view-toggle").textContent = data.source[id] ? "Preview" : "View source";
-  const edited = session.text(path) !== session.starter[path];
-  $("reset-file").classList.toggle("hidden", !edited || path === "REFLECTION.essay");
-  $("reset-file").textContent = session.isNew(path) ? "Delete file" : isDiff(id) ? "Discard changes" : "Reset file";
-}
-
-function renderEditor(line, keepScroll) {
-  const id = data.openFile;
-  renderTabs();
-  $("breadcrumbs").classList.toggle("hidden", !id);
-  $("editor-empty").classList.toggle("hidden", !!id);
-  const path = id && realPath(id);
-  const asDoc = !!id && (isDiff(id) || isPreview(id) || path === "REFLECTION.essay");
-  $("editor").classList.toggle("hidden", !id || asDoc);
-  $("doc").classList.toggle("hidden", !asDoc);
-  if (!id) {
-    $("editor-empty").innerHTML = `<div><div class="big-logo">${ICONS.bug}</div><p>No file open.</p><p class="muted">Start with <a href="#" data-open="OVERVIEW.md">OVERVIEW.md</a> and <a href="#" data-open="README.md">README.md</a>.</p></div>`;
-    return;
-  }
-  renderBar();
-  if (!asDoc) {
-    const top = $("editor").scrollTop;
-    editor.show(path, session.text(path), session.isLocked(path));
-    if (line || !keepScroll) editor.reveal(line); else $("editor").scrollTop = top;
-  } else {
-    const doc = $("doc"), top = doc.scrollTop;
-    if (isDiff(id)) {
-      const diff = unified(path, session.starter[path] || "", session.text(path) || "");
-      doc.innerHTML = `<div class="diff full">${diff ? diffHtml(diff) : '<p class="muted">No changes.</p>'}</div>`;
-    } else if (path === "REFLECTION.essay") renderEssay(doc);
-    else doc.innerHTML = `<article class="md">${markdown(session.text(path), highlightPython)}</article>`;
-    doc.scrollTop = keepScroll ? top : 0;
-    $("cursor").textContent = "";
-  }
-  const tab = document.querySelector(".ed-tab.on");
-  if (tab) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function renderEssay(doc) {
@@ -196,15 +115,13 @@ function renderEssay(doc) {
   doc.querySelectorAll("textarea").forEach((area) => area.addEventListener("input", () => {
     data.answers[area.dataset.q] = area.value;
     area.nextElementSibling.textContent = count(area.value);
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => session.save(), 250);
+    saveSoon();
     renderTree();
-    renderTabs();
+    groups.redraw("REFLECTION.essay");
   }));
 }
 
 /* --------------------------------------------------------------- explorer */
-let naming = false;
 
 function renderTree() {
   const files = Object.keys(session.files());
@@ -212,7 +129,7 @@ function renderTree() {
     const edited = session.text(path) !== session.starter[path];
     const badge = session.isLocked(path) ? `<span class="lock" title="Read-only">${ICONS.lock}</span>`
       : edited ? `<span class="mod" title="${session.isNew(path) ? "New" : "Edited"}">${session.isNew(path) ? "U" : "M"}</span>` : "";
-    return `<button class="row file${path === data.openFile ? " active" : ""}${edited ? " edited" : ""}" style="--d:${depth}" data-path="${escapeHtml(path)}" title="${escapeHtml(path)}">
+    return `<button class="row file${path === session.openFile ? " active" : ""}${edited ? " edited" : ""}" style="--d:${depth}" data-path="${escapeHtml(path)}" title="${escapeHtml(path)}">
       ${iconFor(path)}<span class="name">${escapeHtml(path.split("/").pop())}</span>${badge}</button>`;
   };
   const sorted = (paths) => paths.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
@@ -409,6 +326,32 @@ function startClock() {
   }, 1000);
 }
 
+/* Only the clock starts again. The time before that still shows up in the report. */
+function resetTimer() {
+  const spent = data.elapsedMs;
+  setTimer(0, spent);
+  toast(`The timer is back at ${clock(project.minutes * 60)}. Your code stays as it is.`, "Undo", () => setTimer(data.elapsedMs + spent, -spent));
+}
+
+function setTimer(elapsed, earlier) {
+  data.elapsedMs = elapsed;
+  data.earlierMs = (data.earlierMs || 0) + earlier;
+  lastTick = Date.now();
+  session.save();
+  renderClock();
+}
+
+let toastTimer = null;
+function toast(text, action, does) {
+  const el = $("toast");
+  el.innerHTML = `<span>${escapeHtml(text)}</span><button class="link-btn">${action}</button>`;
+  el.classList.remove("hidden");
+  const hide = () => { clearTimeout(toastTimer); el.classList.add("hidden"); };
+  el.querySelector("button").addEventListener("click", () => { hide(); does(); $("timer-reset").focus(); });
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hide, 9000);
+}
+
 /* ----------------------------------------------------------------- modals */
 const modal = {
   open(html) { $("modal").innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`; $("modal").classList.remove("hidden"); const b = $("modal").querySelector(".primary"); if (b) b.focus(); },
@@ -483,7 +426,7 @@ async function submit() {
   });
   saveReport(project.slug, {
     v: 1, slug: project.slug, title: project.title, difficulty: project.difficulty, kind: project.kind, minutes: project.minutes,
-    python: python.version, submittedAt: now, timeMs: data.elapsedMs, approve: data.approve, ...report,
+    python: python.version, submittedAt: now, timeMs: data.elapsedMs, earlierMs: data.earlierMs || 0, approve: data.approve, ...report,
     changes: report.changes.map((c) => ({ ...c, diff: unified(c.path, starter[c.path] || "", files[c.path] || "") })),
     sessions: data.sessions.filter((s) => s.messages.length),
   });
@@ -503,13 +446,7 @@ $("run").addEventListener("click", runTests);
 $("submit").addEventListener("click", confirmSubmit);
 $("new-file").addEventListener("click", () => { naming = true; data.folded["/"] = false; renderTree(); });
 $("raw-toggle").addEventListener("click", () => { data.raw = !data.raw; session.save(); renderPanel(); });
-$("view-toggle").addEventListener("click", () => { data.source[data.openFile] = !data.source[data.openFile]; session.save(); renderEditor(); });
-$("reset-file").addEventListener("click", () => {
-  const path = realPath(data.openFile), isNew = session.isNew(path);
-  if (!confirm(isNew ? `Delete ${path}?` : `Undo all your changes to ${path}?`)) return;
-  session.log("reset", { path });
-  applyFiles({ [path]: isNew ? null : session.starter[path] });
-});
+$("timer-reset").addEventListener("click", resetTimer);
 $("restart").addEventListener("click", () => {
   if (!confirm("Start over? Your code, answers and chat for this project are deleted. Your last report stays.")) return;
   restart();
@@ -533,15 +470,8 @@ $("modal").addEventListener("click", (e) => {
   else { modal.close(); if (!ticking) startTickingAgain(); }
 });
 
-$("ed-tabs").addEventListener("click", (e) => {
-  const x = e.target.closest("[data-close]"), t = e.target.closest("[data-tab]");
-  if (x) closeTab(x.dataset.close);
-  else if (t) openFile(t.dataset.tab);
-});
-$("ed-tabs").addEventListener("auxclick", (e) => {
-  const t = e.target.closest("[data-tab]");
-  if (t && e.button === 1) closeTab(t.dataset.tab);
-});
+groups.drag.watch($("tree"));
+groups.drag.watch($("changes"));
 $("files").addEventListener("click", (e) => {
   const fold = e.target.closest("[data-fold]"), file = e.target.closest("[data-path]"), diff = e.target.closest("[data-diff]");
   if (fold) { data.folded[fold.dataset.fold] = !data.folded[fold.dataset.fold]; session.save(); renderTree(); }
@@ -573,10 +503,9 @@ document.addEventListener("keydown", (e) => {
   else if (key === "j") { e.preventDefault(); layout.toggle("panel"); }
   else if (key === "l") { e.preventDefault(); layout.toggle("agent"); if (layout.shown("agent")) $("ask").focus(); }
   else if (key === "s") { e.preventDefault(); session.save(); }
+  else if (key === "\\") { e.preventDefault(); groups.toggleSplit(); }
 });
 
-renderTree();
-renderEditor();
 renderPanel();
 renderStatus();
 renderClock();
