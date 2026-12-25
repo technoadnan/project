@@ -156,10 +156,9 @@ input::placeholder, textarea::placeholder { color: var(--faint); opacity: 1; }
 
 /* file tree beside the note */
 .study { display: grid; grid-template-columns: 272px minmax(0, 1fr); align-items: start; width: 100%; max-width: 1560px; margin: 0 auto; }
-.study.slim { grid-template-columns: 60px minmax(0, 1fr); }
 .explorer { position: sticky; top: var(--top); height: calc(100dvh - var(--top)); display: flex; flex-direction: column; font-size: 14px; border-right: 1px solid var(--line); }
 .ex-top { display: flex; align-items: center; flex: none; padding: 8px 8px 6px 20px; } .ex-top b { flex: 1; font-weight: 500; font-size: 14.5px; } .ex-top .ib { width: 38px; height: 38px; border-radius: 10px; }
-.slim .explorer { border-right: 0; } .slim .tree, .slim .ex-top b, .slim [data-all] { display: none; } .slim .ex-top { padding: 8px 0 0 14px; } .slim .ex-top .ib { background: var(--card); border: 1px solid var(--line); }
+/* list put away: the page takes all the room */ @media (min-width: 1081px) { .study.slim { grid-template-columns: 60px minmax(0, 1fr); max-width: none; } .slim .wrap { max-width: 1960px; padding-inline: 10px 28px; } } .slim .explorer { border-right: 0; } .slim .tree, .slim .ex-top b, .slim [data-all] { display: none; } .slim .ex-top { padding: 8px 0 0 14px; } .slim .ex-top .ib { background: var(--card); border: 1px solid var(--line); }
 .tree { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; padding: 0 8px 40px 12px; position: relative; } .tree :focus-visible { outline-offset: -2px; }
 .tree p { font-size: 13px; color: var(--soft); padding: 14px 8px 4px; } .tree p:first-child { padding-top: 4px; }
 .tree a { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 8px 0 4px; border-radius: 9px; color: var(--soft); text-decoration: none; flex: 1; min-width: 0; } .tree a span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tree svg { flex: none; }
