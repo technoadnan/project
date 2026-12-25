@@ -36,6 +36,7 @@ function change(id, edit) {
   edit(state);
   save("pattern:" + id, state);
 }
+const SOLVED = { own: "Solved", helped: "Solved after looking at the solution" };
 const solvedIn = (p) => progress(p.id).problems.filter((q) => q.solved).length;
 const allSolved = () => order.reduce((n, p) => n + solvedIn(p), 0);
 const total = order.reduce((n, p) => n + p.problems, 0);
@@ -59,7 +60,7 @@ function renderSidebar(current) {
     <a class="brand" href="index.html"><span class="logo">${ICONS.bug}</span>Bug Bash</a>
     <div class="pt-side"><a class="btn small" href="index.html">${ICONS.back}Projects and exercises</a>${themeToggleHtml()}</div>
     <nav class="card nav pt-nav" id="pt-nav" aria-label="Bug patterns">
-      <a href="#"${current ? "" : ' class="on" aria-current="page"'}>${ICONS.shape}All patterns<span class="count">${allSolved()}/${total}</span></a>
+      <a href="#"${current ? "" : ' class="on" aria-current="page"'}>${ICONS.shape}All patterns<span class="count">${order.filter((p) => solvedIn(p) === p.problems).length}/${order.length}</span></a>
       ${groups.map((g) => `<span class="nav-label">${escapeHtml(g.name)}</span>${g.patterns.map(link).join("")}`).join("")}
     </nav>`;
   applyTheme(document.documentElement.dataset.theme);
@@ -89,7 +90,7 @@ function renderOverview() {
       <div class="card pt-moves">
         <h2>The same four steps every time</h2>
         <ol>${MOVES.map(([what, how]) => `<li><b>${what}</b> ${how}</li>`).join("")}</ol>
-        ${next ? `<a class="btn primary" href="#${link}">${allSolved() ? "Go on with" : "Start with"} “${escapeHtml(next.name)}”</a>`
+        ${next ? `<a class="btn primary" href="#${link}">${allSolved() ? "Go on with" : "Start with"} “${escapeHtml(next.name)}”</a>${allSolved() ? `<span class="pt-so-far">${allSolved()} of ${total} problems solved</span>` : ""}`
           : '<p class="pt-all">✓ You have solved every problem on this page.</p>'}
       </div>
     </section>
@@ -112,7 +113,7 @@ function renderList() {
         return `<a class="pt-card" href="#${p.id}">
           <h3>${escapeHtml(p.name)}</h3>
           <p>${inlineMd(clue)}</p>
-          <span class="foot">${state.map((q) => `<i class="${q.solved || ""}"></i>`).join("")}${done === p.problems ? "Solved" : `${done} of ${p.problems} solved`}</span>
+          <span class="foot">${state.map((q) => `<i class="${q.solved || ""}" title="${SOLVED[q.solved] || "Not solved yet"}"></i>`).join("")}${done === p.problems ? "Solved" : `${done} of ${p.problems} solved`}</span>
         </a>`;
       }).join("")}</div>
     </section>`).join("")
@@ -252,7 +253,7 @@ function renderSteps() {
   const marked = step === 1 || step === 2 || (step === 3 && !open) ? e.suspect.lines : [];
   $("example-code").innerHTML = `<div>${lines.map((_, i) => `<div class="demo-line${marked.includes(i + 1) ? " hl" : ""}">${numbered(i)}</div>`).join("")}</div>`;
   const fixed = step === 3 && open;
-  $("example-checks").innerHTML = `<h4>${fixed ? "With the solution, all checks pass" : `${e.rows.filter((r) => r.ok).length} of ${e.rows.length} checks pass`}</h4>
+  $("example-checks").innerHTML = `<h3 class="pt-count">${fixed ? "With the solution, all checks pass" : `${e.rows.filter((r) => r.ok).length} of ${e.rows.length} checks pass`}</h3>
     ${checksHtml(e.rows.map((r) => ({ ...r, ok: r.ok || fixed })), true, (n) => (n ? ` in line ${n}` : ""))}`;
   showSolution("example", fixed);
 }
@@ -293,7 +294,7 @@ function toggleSolution(button) {
 function renderTabs() {
   const { problems } = progress(view.p.id);
   $("tabs").innerHTML = view.c.problems.map((q, i) => `<button data-tab="${i}" class="${i === view.tab ? "on" : ""}" aria-pressed="${i === view.tab}">
-    ${problems[i].solved ? `<i class="pt-done ${problems[i].solved}" title="${problems[i].solved === "own" ? "Solved" : "Solved after looking at the solution"}">✓</i>` : ""}${escapeHtml(q.title)}</button>`).join("");
+    ${problems[i].solved ? `<i class="pt-done ${problems[i].solved}" title="${SOLVED[problems[i].solved]}">✓</i>` : ""}${escapeHtml(q.title)}</button>`).join("");
 }
 
 function renderProblem() {
@@ -320,7 +321,7 @@ function renderChecks() {
   $("checks").innerHTML = `
     ${error ? `<div class="pt-broken"><b>The code can't start.</b> <code>${escapeHtml(error.message)}</code>${lineLink(error.line)}</div>` : ""}
     ${good ? `<div class="pt-good"><p><b>Solved.</b> Say in one sentence what was wrong, then compare it with the solution.</p>${onward}</div>` : ""}
-    <h4>${!ran || error ? `${q.rows.length} checks` : `${n} of ${rows.length} checks pass`}</h4>
+    <h4 class="pt-count">${!ran || error ? `${q.rows.length} checks` : `${n} of ${rows.length} checks pass`}</h4>
     ${checksHtml(ran && !error ? rows : q.rows, ran && !error)}`;
 }
 

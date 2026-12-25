@@ -22,6 +22,7 @@
 .pt-moves li { counter-increment: move; position: relative; padding: 5px 0 5px 40px; color: var(--muted); }
 .pt-moves li b { color: var(--text); }
 .pt-moves li::before { content: counter(move); position: absolute; left: 0; top: 4px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: 13px; line-height: 26px; text-align: center; }
+.pt-so-far { margin-left: 14px; font-size: 14px; color: var(--muted); }
 .pt-all { margin: 0; color: var(--green); font-weight: 650; }
 #list { display: flex; flex-direction: column; gap: 14px; }
 .pt-group .section-head { margin-bottom: 12px; }
@@ -111,7 +112,7 @@
 .pt-story p { margin: 0 0 8px; }
 .pt-editor { grid-area: code; align-self: start; }
 #checks { grid-area: checks; }
-.patterns h4 { margin: 4px 4px 2px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.pt-count { margin: 4px 4px 2px; font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .pt-editor .editor { flex: none; max-height: 560px; min-height: 0; }
 .pt-editor .gutter { min-width: 48px; padding-right: 14px; }
 .pt-editor .gutter, .pt-editor .code pre, .pt-editor .code textarea { padding-bottom: 12px; }
