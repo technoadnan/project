@@ -291,7 +291,14 @@ def trace(code, call, limit=700):
         frames.append(fr)
     return {"frames": frames, "result": result(res), "error": err}
 
-def grade(code, tests):
+def fits(same, got, want, call):
+    """For questions with several right answers: same is a check of (got, want, inputs)."""
+    try:
+        ns = namespace(); args = [result(eval(ast.unparse(a), ns)) for a in ast.parse(call, mode="eval").body.args]
+        return bool(eval(same, ns)(got, want, *args))
+    except Exception: return False
+
+def grade(code, tests, same=None):
     """Run every test without tracing. A step cap stops endless loops."""
     out = []
     for call, want in tests:
@@ -305,7 +312,7 @@ def grade(code, tests):
             sys.settrace(on)
             try: got = result(eval(call, ns))
             finally: sys.settrace(None)
-            out.append([got == want, got, None])
+            out.append([got == want or bool(same) and fits(same, got, want, call), got, None])
         except Exception as e:
             sys.settrace(None)
             out.append([False, None, "never finishes. Does something move in every round of the loop?" if isinstance(e, TooLong) else type(e).__name__ + ": " + str(e)])

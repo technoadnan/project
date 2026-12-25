@@ -12,7 +12,7 @@ export const icon = {
   start: '<path d="M17 5l-7 7 7 7M7 5v14"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', out: '<path d="M8 16L17 7M9 7h8v8"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
   map: '<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="9" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.4 7.4l7.2 1.2M7 9.3l2.2 6.3M16.3 10.9l-4.7 5.3"/>',
-  list: '<path d="M5 7h14M5 12h14M5 17h9"/>', eye: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>', shut: '<path d="M4 4l16 16M10 6.2A9 9 0 0 1 12 6c5.5 0 9 6 9 6a16 16 0 0 1-2.7 3.3M6.4 8A15.5 15.5 0 0 0 3 12s3.5 6 9 6a9 9 0 0 0 4.2-1M10.3 10.3a2.5 2.5 0 0 0 3.4 3.4"/>',
+  list: '<path d="M5 7h14M5 12h14M5 17h9"/>', box: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.5 2.5 4.5-5"/>', term: '<path d="M5 7l5 5-5 5M12.5 17.5H19"/>', eye: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>', shut: '<path d="M4 4l16 16M10 6.2A9 9 0 0 1 12 6c5.5 0 9 6 9 6a16 16 0 0 1-2.7 3.3M6.4 8A15.5 15.5 0 0 0 3 12s3.5 6 9 6a9 9 0 0 0 4.2-1M10.3 10.3a2.5 2.5 0 0 0 3.4 3.4"/>',
   home: '<path d="M4 11l8-7 8 7M6.5 9.5V20h11V9.5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', fit: '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>',
   file: '<path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4"/>', folder: '<path d="M3.5 6.5h6l2 2.5h9v10h-17z"/>', star: '<path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7 9.6 9z"/>',
   side: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14"/>', fold: '<path d="M7 4l5 5 5-5M7 20l5-5 5 5"/>',

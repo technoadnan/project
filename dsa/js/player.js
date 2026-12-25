@@ -8,6 +8,7 @@ import * as store from "./store.js";
 const WORD = /("[^"]*"|'[^']*')|(#.*$)|\b(def|return|if|elif|else|while|for|in|not|and|or|is|break|continue|lambda|nonlocal|import|from|del|None|True|False|try|except|class|pass)\b|\b(\d+)\b|\b([A-Za-z_]\w*)(?=\()/g;
 export const paintCode = s => esc(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(WORD, (m, str, com, kw, num, fn) =>
   str ? `<i class="s">${str}</i>` : com ? `<i class="c">${com}</i>` : kw ? `<i class="k">${kw}</i>` : num ? `<i class="n">${num}</i>` : `<i class="f">${fn}</i>`);
+const quotes = s => s.replace(/'([^'"\\]*)'/g, '"$1"');
 const indent = l => l.match(/^ */)[0].length;
 
 /** How many blocks each line sits in. An empty line counts the spaces already typed. */
@@ -253,17 +254,60 @@ export class Player {
     out.push(this.lines.find(l => l.startsWith("def " + main + "(")), "    ");
     return out.join("\n");
   }
+  /** A test call as the text around its inputs and the inputs: "f(tree([1, 2]), 3)" has two. tree() and linked() only build an input, so they stay out of sight. */
+  cut(call) {
+    const [, f, inner, end = ""] = call.match(/^(\w+)\((.*)\)(\.\w+)?$/s), P = (this.lines.find(l => l.startsWith(`def ${f}(`)) || "").match(/\((.*)\)/)?.[1].split(",").map(p => p.split("=")[0].trim()) || [];
+    const glue = [f + "("], names = [], vals = [], add = t => (glue[glue.length - 1] += t);
+    splitArgs(inner).forEach((a, i) => {
+      const w = a.match(/^(tree|linked)\((.*)\)$/s), many = a.match(/^\[(?=.*linked\()/s);
+      if (many) { add((i ? ", " : "") + "[linked(x or []) for x in "); names.push(P[i]); vals.push(a.replace(/linked\((\[.*?\])\)/g, "$1")); glue.push("]"); return; }
+      add((i ? ", " : "") + (w ? w[1] + "(" : ""));
+      (w ? splitArgs(w[2]) : [a]).forEach((v, k) => { if (k) add(", "); names.push(k ? "pos" : P[i] || "input " + (i + 1)); vals.push(quotes(v)); glue.push(""); });
+      if (w) add(")");
+    });
+    add(")" + end); return { glue, names, vals };
+  }
   write() {
     this.frames = null; this.ro.disconnect(); this.key = null;
     const id = this.item.id, saved = store.get(id).code, tests = this.run.tests, body = $(".p-body", this.root); body.onclick = null;
     body.innerHTML = `<div class="wr"><div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div>
-      <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see>Watch my code</button><button class="btn quiet" data-reset>Start over</button></p></div>
-      <section class="under"><p class="msg" role="status">${tests.length > 1 ? `${tests.length} tests` : "One test"}, in Python. Click one to watch your code run on it.</p><ol class="tests"></ol></section></div>`;
-    const ta = $("textarea", body), msg = $(".msg", body), list = $(".tests", body);
+      <p class="row"><button class="btn main" data-run>Run tests</button><button class="btn" data-see></button><button class="btn quiet" data-reset>Start over</button></p></div>
+      <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
+        <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div><div class="fields out-exp"></div></div></div></section></div>`;
+    const ta = $("textarea", body), msg = $(".msg", body), io = $(".io", body);
     ta.value = saved || this.starter();
-    /** All tests, before the first run too, so nothing jumps. res: [passed, got, error] for each. */
-    const table = res => (list.innerHTML = tests.map(([call, want], i) => { const [ok, got, err] = res?.[i] || [], s = esc(show(want)); return `<li class="${!res ? "" : ok ? "ok" : "no"}"><button data-t="${i}"><i>${!res ? "" : svg(ok ? "check" : "close", 13)}</i><code>${esc(call)}</code><span>${!res || ok ? `gives ${s}` : err ? esc(err) : `got ${esc(show(got))}, expected ${s}`}</span></button></li>`; }).join(""));
-    table(); list.onclick = e => { const b = e.target.closest("[data-t]"); if (b) see(tests[+b.dataset.t][0]); };
+    /* The panel under the code. Testcase: the inputs, yours to change. Test Result: what your code gave for each. */
+    const call = c => c.glue.map((g, k) => g + (c.vals[k] ?? "")).join(""), look = v => quotes(show(v));
+    const fresh = () => { this.cases = tests.map(([t, want]) => ({ ...this.cut(t), want })); this.at0 = this.cases.map(call); this.sel = 0; this.res = null; };
+    const pick = r => this.cases.map((c, k) => { const ok = r?.[k][0]; return `<button data-case="${k}" aria-pressed="${k === this.sel}">${!r ? "" : `<i class="${ok ? "ok" : "no"}">${svg(ok ? "check" : "close", 11)}</i>`}Case ${k + 1}</button>${!r && c.own ? `<button class="x" data-drop="${k}" aria-label="Remove case ${k + 1}">${svg("close", 13)}</button>` : ""}`; }).join("");
+    const box = (h, v, cls = "") => `<div class="${cls}"><h4>${h}</h4><pre>${esc(v)}</pre></div>`;
+    const tab = t => {
+      this.tab = t; const c = this.cases[this.sel], r = this.res, [ok, got, err] = r?.[this.sel] || [], P = $(`[data-pane="${t}"]`, io);
+      $$("[data-tab]", io).forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); $$("[data-pane]", io).forEach(p => (p.inert = p !== P));
+      $("[data-see]", body).textContent = `Watch Case ${this.sel + 1}`;
+      if (t === "case") {
+        $(".cases", P).innerHTML = pick() + (this.cases.length < 15 ? `<button class="add" data-add aria-label="Add your own case">${svg("plus", 17)}</button>` : "");
+        $(".fields", P).innerHTML = c.vals.map((v, k) => `<label><span>${esc(c.names[k])} =</span><input data-k="${k}" value="${esc(v)}" spellcheck="false" autocomplete="off" autocapitalize="off"></label>`).join(""); return;
+      }
+      const bad = r?.findIndex(x => !x[0]), e = r?.[bad]?.[2], good = r?.filter(x => x[0]).length;
+      msg.className = "msg" + (!r ? "" : bad < 0 ? " yes" : " no");
+      msg.textContent = !r ? "Run your code first." : bad < 0 ? "Accepted" : this.cases[bad].wrong ? "Invalid Testcase" : !e ? "Wrong Answer" : /^never/.test(e) ? "Time Limit Exceeded" : /^(Syntax|Indentation|Tab)Error/.test(e) ? "Syntax Error" : "Runtime Error";
+      msg.nextElementSibling.textContent = r ? `${good} / ${r.length} cases passed` : "";
+      $(".cases", P).innerHTML = r ? pick(r) : "";
+      $(".fields", P).innerHTML = !r ? "" : `<div class="given"><h4>Input</h4><div>${c.vals.map((v, k) => `<pre><span>${esc(c.names[k])} =</span>${esc(v)}</pre>`).join("")}</div></div>${err ? box("Error", err.replace(/<\w+>, /, "").replace(/^never/, "Never"), "bad") : box("Output", look(got), ok ? "" : "bad")}${c.wrong ? "" : box("Expected", look(c.want), ok ? "" : "good")}`;
+    };
+    if (!this.cases) fresh();
+    tab(this.tab || "case");
+    io.onclick = e => {
+      const b = e.target.closest("button"), d = b?.dataset; if (!b) return;
+      if (d.tab) return tab(d.tab);
+      if (d.case) this.sel = +d.case;
+      if ("add" in d) { const c = this.cases[this.sel]; this.cases.push({ ...c, vals: [...c.vals], want: undefined, wrong: false, own: true }); this.sel = this.cases.length - 1; this.res = null; }
+      if (d.drop) { this.cases.splice(+d.drop, 1); this.sel = Math.min(this.sel, this.cases.length - 1); this.res = null; }
+      tab(this.tab); $("add" in d ? ".fields input" : `[data-pane="${this.tab}"] [data-case="${this.sel}"]`, io).focus({ preventScroll: true });
+    };
+    io.oninput = e => { const c = this.cases[this.sel]; c.vals[+e.target.dataset.k] = e.target.value; const k = this.cases.indexOf(c); c.want = !c.own && call(c) === this.at0[k] ? tests[k][1] : undefined; c.wrong = false; this.res = null; };
+    io.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); test(); } };
     // The same painted code as in Watch, with an invisible text field exactly on top of it.
     const ink = $(".type .code", body), win = $(".type", body);
     const mark = () => {
@@ -290,27 +334,26 @@ export class Player {
       else if (e.key === "Backspace" && s === ta.selectionEnd && /^( {4})+$/.test(line)) { e.preventDefault(); ta.setSelectionRange(s - 4, s); put(""); }
       esced = false;
     };
-    const test = async () => {
-      msg.textContent = "Running.";
-      try {
-        const py = await python(t => (msg.textContent = t)), res = py.grade(ta.value, tests), good = res.filter(r => r[0]).length;
-        msg.textContent = good === res.length ? good > 1 ? `All ${good} tests pass.` : "The test passes." : `${good} of ${res.length} tests pass. Watch the first one that fails.`;
-        table(res); msg.scrollIntoView({ block: "nearest" });
-        this.fail = res.findIndex(r => !r[0]);
-        if (good === res.length) store.set(id, { passed: true, code: ta.value });
-      } catch (e) { msg.textContent = e.message; }
+    /** Both buttons may have to load Python first; that is told where the result will be. */
+    const wait = async (say, work) => {
+      const was = this.tab; tab("result"); io.classList.add("busy"); msg.className = "msg"; msg.textContent = say; msg.nextElementSibling.textContent = "";
+      try { await work(await python(t => (msg.textContent = t)), was); } catch (e) { msg.textContent = e.message; } finally { io.classList.remove("busy"); }
     };
-    const see = async call => {
-      msg.textContent = "Running.";
-      try {
-        const py = await python(t => (msg.textContent = t)), r = py.trace(ta.value, call);
-        if (!r.frames.length) { msg.textContent = r.error || "Nothing ran yet. Write at least one line inside the function."; return; }
-        this.watch(ta.value, null, r.frames, call, r.result, { mine: ta.value, error: r.error });
-      } catch (e) { msg.textContent = e.message; }
-    };
-    $("[data-run]", body).onclick = test;
-    $("[data-see]", body).onclick = () => see(tests[Math.max(0, this.fail ?? 0)][0]);
-    $("[data-reset]", body).onclick = () => { ta.value = this.starter(); ta.dispatchEvent(new Event("input")); ta.focus(); };
+    const test = () => wait("Running.", py => {
+      const own = this.cases.filter(c => c.want === undefined);                                              // your own inputs: the solution says what is right
+      if (own.length) py.grade(this.item.code, own.map(c => [call(c), null])).forEach(([, got, err], k) => { own[k].want = err ? undefined : got; own[k].wrong = !!err; });
+      this.res = py.grade(ta.value, this.cases.map(c => [call(c), c.want ?? null]), this.item.same).map((r, k) => (this.cases[k].wrong ? [false, null, r[2] || "The solution can't handle this input."] : r));
+      const bad = this.res.findIndex(r => !r[0]); if (bad >= 0) this.sel = bad;
+      tab("result"); io.scrollIntoView({ block: "nearest" });
+      if (bad < 0 && this.at0.every((t, k) => this.cases[k] && call(this.cases[k]) === t)) store.set(id, { passed: true, code: ta.value });
+    });
+    const see = () => wait("Running.", (py, was) => {
+      const run = call(this.cases[this.sel]), r = py.trace(ta.value, run);
+      if (!r.frames.length) { msg.textContent = !r.error || /expected an indented block after function/.test(r.error) ? "Nothing to watch yet. Write at least one line inside the function." : r.error.replace(/<\w+>, /, ""); return; }
+      this.tab = was; this.watch(ta.value, null, r.frames, run, r.result, { mine: ta.value, error: r.error });
+    });
+    $("[data-run]", body).onclick = test; $("[data-see]", body).onclick = see;
+    $("[data-reset]", body).onclick = () => { ta.value = this.starter(); ta.dispatchEvent(new Event("input")); fresh(); tab("case"); ta.focus(); };
   }
 
   /** Keyboard: space, arrows, 1-4. Returns true when used. */

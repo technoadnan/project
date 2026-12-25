@@ -17,6 +17,6 @@ export function python(say = () => {}) {
     py.FS.writeFile("tracer.py", src);
     py.runPython("import sys, json\nsys.path.insert(0, '.')\nimport tracer");
     const ask = (fn, args) => { py.globals.set("_args", JSON.stringify(args)); return JSON.parse(py.runPython(`json.dumps(tracer.${fn}(*json.loads(_args)))`)); };
-    return { trace: (code, call) => ask("trace", [code, call]), grade: (code, tests) => ask("grade", [code, tests]) };
+    return { trace: (code, call) => ask("trace", [code, call]), grade: (code, tests, same = null) => ask("grade", [code, tests, same]) };
   })().catch(e => { ready = null; throw e; });
 }
