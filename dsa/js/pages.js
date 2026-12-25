@@ -175,7 +175,16 @@ function wireSolve(el, i) {
 }
 const noteBox = i => `<section class="card tint note"><h2><label for="note-${i.id}">My notes</label></h2><textarea id="note-${i.id}" placeholder="The bug or wrong turn."></textarea></section>`;
 function wireNote(el, i) { const t = $("#note-" + i.id, el); t.value = store.get(i.id).note || ""; t.oninput = () => store.set(i.id, { note: t.value }, true); return store.on(() => { if (document.activeElement !== t) t.value = store.get(i.id).note || ""; }); }
-const row = (i, text) => `<li><a href="${D.href(i)}"><span class="tick${solved(i) ? " on" : ""}">${solved(i) ? svg("check", 14) : ""}</span><b>${esc(i.name)}</b><span>${text}</span></a></li>`;
+const row = (i, text) => `<li><a href="${D.href(i)}"><span class="tick${solved(i) ? " on" : ""}">${solved(i) ? svg("check", 14) : ""}</span><b>${esc(i.name)}</b><span class="what">${text}</span>${svg("next", 16)}</a></li>`;
+/** A tip as headline and explanation. "Lead: rest" splits at the colon, everything else after its first sentence. Two leads in one tip ("First yes: … Last yes: …") become two. */
+function tip(t) {
+  const L = [], up = s => s.replace(/^(?!(?:slow|low|high|fast|a)\b)[a-z]+(?=[ ,])/, w => w[0].toUpperCase() + w.slice(1)); let pairs = false;
+  t.split(/(?<=[.?!]"?) (?=[^a-z])/).forEach((s, k) => {
+    const m = (!k || pairs) && s.match(/^((?:`[^`]*`|[^:{"`]){2,34}): (.+)$/);
+    if (m) { pairs = true; L.push([m[1], up(m[2])]); } else if (!k) L.push([s.replace(/(?<!\.)\.$/, ""), ""]); else L[L.length - 1][1] += " " + s;
+  });
+  return L.map(([a, b]) => `<b>${rich(a)}</b>${b.trim() ? `<span>${rich(b.trim())}</span>` : ""}`).join("");
+}
 const connected = i => { const own = links(i), L = [...own, ...back(i).filter(o => !own.some(r => r.item === o)).map(o => ({ item: o, why: "builds on this" }))]; return L.length ? `<section class="card tint conn2"><h2>Connected</h2><ul class="conn">${L.map(r => `<li>${dot(r.item)}${A(r.item)}<span>${rich(r.why)}</span></li>`).join("")}</ul></section>` : ""; };
 
 /* ---------- blank templates ---------- */
@@ -209,8 +218,8 @@ export function pattern(el, i, part) {
       <section class="card"><h2>Not this one when</h2><ul class="nots">${(i.not || []).map(D.ref).filter(r => r.item).map(r => `<li><span class="from">${dot(r.item)}${A(r.item)}</span>${rich(r.why)}</li>`).join("")}</ul></section></div>
     <h2 class="sec" id="templates">Templates</h2><p class="lead">Pick by what the question asks.</p><section class="tpls"></section>
     <h2 class="sec">See it run</h2><p class="lead">One small example, step by step.</p><div class="slot"></div>
-    <h2 class="sec">Tips and pitfalls</h2><ol class="tips">${i.tip.map(t => `<li>${rich(t)}</li>`).join("")}</ol>
-    <h2 class="sec">Problems</h2><p class="lead">Which template, and what changes.</p><ul class="rows small">${P.map(p => row(p, `<b>${p.fits.map(f => esc(tplName(p, f).name)).join(" + ")}</b>${rich(p.diff)}`)).join("")}</ul>
+    <h2 class="sec">Tips and pitfalls</h2><ol class="tips" style="--n:${{ 4: 2 }[i.tip.length] || 3}">${i.tip.map((t, n) => `<li style="--i:${n / Math.max(1, i.tip.length - 1)}">${tip(t)}</li>`).join("")}</ol>
+    <h2 class="sec">Problems</h2><p class="lead">Which template, and what changes.</p><ul class="rows small">${P.map(p => row(p, `<span class="tpl-tags">${p.fits.map(f => `<em>${esc(tplName(p, f).name)}</em>`).join("")}</span><span>${rich(p.diff)}</span>`)).join("")}</ul>
     <h2 class="sec">Original problems</h2><p class="lead">Told as stories, not on LeetCode.</p><ul class="rows small">${R.map(p => row(p, `<span class="one">${esc(p.story.replace(/`/g, ""))}</span>`)).join("")}</ul>`)];
   templates($(".tpls", el), i, part); if (part) requestAnimationFrame(() => $("#templates", el)?.scrollIntoView());
   const near = new Set([i.id]); D.items.forEach(o => { if (o.kind !== "pattern") return; const ns = (o.not || []).map(s => D.ref(s).item?.id); if (o.id === i.id) ns.forEach(n => n && near.add(n)); else if (ns.includes(i.id)) near.add(o.id); });
