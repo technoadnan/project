@@ -20,12 +20,17 @@ export const NAME = "Rookie";
 
 /* Function names that are also everyday words: only count them when the
  * message makes clear that code is meant. */
-const COMMON = new Set(("add all allow apply block book build buy cancel candidates captures check checkout clear close collect conditions " +
-  "convert count create current delete divide dollars drop edit evaluate fee fetch find follow follows fund get guess handle insert " +
+const COMMON = new Set(("add all allow apply at block book build buy cancel candidates captures check checkout clear close collect conditions " +
+  "connect convert count create current delete divide dollars drop edit evaluate fee fetch find follow follows fund get guess handle insert " +
   "invoice item items leave list lists load match merge move neighbors next normalize open parse pay plan play position post prepare process " +
-  "query quote rank ranking read receipt recommend record redirect register remove rename render repair report request requested reserve " +
-  "reset resolve result results reveal review run save score send set settle show snapshot split start stats status stop submit sum " +
+  "query quote rank ranking read receipt recommend record redirect register remind remove rename render repair report request requested reserve " +
+  "reset resolve result results reveal review run sales save score send set settle show snapshot split start stats status stop submit sum " +
   "summary sweep take tick total totals transfer undo update validate value view watch winner won write").split(" "));
+
+const MODULES = new Set(("abc array ast asyncio base64 bisect calendar collections concurrent contextlib copy csv dataclasses datetime decimal difflib email " +
+  "enum errno fractions functools glob gzip hashlib heapq hmac html http inspect io ipaddress itertools json locale logging math mimetypes operator " +
+  "os pathlib pickle pprint pytest queue random re secrets shutil signal socket sqlite3 statistics string struct subprocess sys tempfile textwrap " +
+  "threading time timeit traceback types typing unicodedata unittest urllib uuid warnings weakref xml zipfile zlib zoneinfo").split(" "));
 
 const VERB = "implement|write|fix|change|update|make|add|rewrite|refactor|finish|complete|build|create|correct|repair|edit|code|do|handle|start with|work on|adjust|modify|patch";
 const ORDER = new RegExp(`\\b(${VERB})\\b`, "i");
@@ -132,7 +137,7 @@ export class Agent {
       const name = u.id.split(".").pop();
       const word = new RegExp(`(^|[^\\w.])${escapeRe(name)}\\b`, "i");
       if (!COMMON.has(name)) return word.test(text);
-      return word.test(" " + code) || new RegExp(`\\b${escapeRe(name)}\\s*\\(|\\b(${VERB})\\s+(the\\s+)?${escapeRe(name)}\\b(?!\\s+(the|a|an|to|for|that|this|all|in|and|it)\\b)|\\b${escapeRe(name)}\\s+(function|method)\\b|(function|method)\\s+${escapeRe(name)}\\b`, "i").test(text);
+      return word.test(" " + code) || new RegExp(`\\b${escapeRe(name)}\\s*\\(|\\b(what|how|why) (does|should) ${escapeRe(name)}\\b|\\b(${VERB}|explain|describe)\\s+(the\\s+)?${escapeRe(name)}\\b(?!\\s+(the|a|an|to|for|that|this|all|in|and|it)\\b)|\\b${escapeRe(name)}\\s+(function|method)\\b|(function|method)\\s+${escapeRe(name)}\\b`, "i").test(text);
     });
     // "SlidingWindow.check" also contains "check": keep the class that was named.
     const className = (u) => u.id.includes(".") && (text.toLowerCase().includes(u.id.split(".")[0].toLowerCase()) || this.describes(u, text));
@@ -211,7 +216,10 @@ export class Agent {
 
   isQuestion(msg) {
     const core = this.core(msg);
-    if (/^(explain|describe|tell me|walk me|summari[sz]e|teach|show me|what'?s|help me understand|review|audit|look over|verify)\b/i.test(core)) return true;
+    const [, asked, next = "the"] = core.match(/^(explain|describe|tell me|walk me|summari[sz]e|teach|show me|what'?s|help me understand|review|audit|look over|verify)\b(?:\s+([\w']+))?/i) || [];
+    // "summarize only needs one loop" is about the function with that name.
+    const isName = asked && this.units.some((u) => u.id.split(".").pop() === asked.toLowerCase()) && !/^(the|this|that|it|my|your|an?|all|what|how|why)$/i.test(next);
+    if (asked && !isName) return true;
     const asks = /^(what|why|how|where|which|who|is|are|was|were|does|do(?!\s+(not|the|it|this|that|all|everything|n't)\b)|did|should|has|have|am)\b/i.test(core);
     if (/^do the\b.*\?\s*$/i.test(core) && core.split(/\s+/).length > 7) return true;
     const order = new RegExp(`^(${VERB}|replace|rename|remove|delete|run|use|undo)\\b`, "i").test(core);
@@ -449,6 +457,13 @@ export class Agent {
 
   /* ------------------------------------------------------------ questions */
   answer(msg, units, ctx) {
+    // "What is a generator?" is about Python, unless the README has a word for it.
+    const idea = (msg.match(/^\W*(?:what(?:'s| is| are| does)|explain|define|describe|tell me about)\s+(?:an?\s+|the\s+)?((?:[\w-]+\s+){0,2}[\w-]+?)(?:\s+(?:mean|in python))?\s*[?.!]*\s*$/i) || [])[1];
+    if (idea && !this.namedIn(msg).length) {
+      const readme = new Set(stems(this.project.files.find((f) => f.path === "README.md").text));
+      const found = !stems(idea).some((w) => readme.has(w)) && glossary.find(([re]) => re.test(idea.toLowerCase()));
+      if (found) return [found[1], {}];
+    }
     const failing = (ctx.lastRun ? ctx.lastRun.tests : []).filter((t) => t.status === "failed" || t.status === "error");
     if (/\b(fail\w*|broken|red|error|traceback|not pass\w*|pass)\b/i.test(msg) && /\btests?\b|\bfail|\berror|traceback/i.test(msg)) {
       if (!ctx.lastRun) return ["No tests have run yet, so I can't say. Click Run, or tell me to run them.", {}];
@@ -654,9 +669,11 @@ export class Agent {
       }
     }
 
-    const imported = core.match(/^(?:add|include|insert)?\s*(?:the |an? )?(?:import (?:for |of )?)?`?((?:from [\w.]+ )?import [\w., ]+?)`?(?:\s+(?:at the top|to|in|into)\b.*)?[.!]?$/i)
-      || core.match(/^import `?([\w.]+)`?(?:\s+(?:in|into|at)\b.*)?[.!]?$/i);
-    if (imported && path && editable(path)) {
+    const imported = core.match(/^(?:(?:add|include|insert|put) +(?:the |an? )?(?:line |statement )?)?`?((?:from [\w.]+ )?import [\w.]+(?: as \w+)?(?:, ?[\w.]+(?: as \w+)?)*)`?(?:\s+(?:at|to|in|into)\b.*)?[.!]?$/i)
+      || core.match(/^(?:(?:add|include|insert|put) +(?:the |an? )?)?import (?:for |of )?`?([\w.]+)`?(?:\s+(?:at|to|in|into)\b.*)?[.!]?$/i);
+    // "The import stops" is no order to import a module called `stops`.
+    const module = imported && imported[1].replace(/^(from|import)\s+/i, "").match(/^\w+/)[0];
+    if (imported && path && editable(path) && (spans.length || MODULES.has(module) || files[`${module}.py`])) {
       const statement = /import/.test(imported[1]) ? imported[1].trim() : `import ${imported[1]}`;
       const text = addImport(files[path], statement);
       return text ? done(path, text, `added ${quote(statement)} to ${quote(path)}.`) : say("done", `${quote(path)} already has ${quote(statement)}.`);

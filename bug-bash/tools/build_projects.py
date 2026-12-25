@@ -68,6 +68,10 @@ def read(path):
         return f.read()
 
 
+def slugs():
+    return sorted(s for s in os.listdir(PROJECTS) if os.path.isfile(os.path.join(PROJECTS, s, "spec.py")))
+
+
 def load(slug):
     folder = os.path.join(PROJECTS, slug)
     scope = dict(unit=unit, rule=rule, question=question, point=point)
@@ -445,16 +449,15 @@ def renders(p):
 def main(argv):
     verbose = "-v" in argv
     wanted = [a.strip("/").split("/")[-1] for a in argv if not a.startswith("-")]
-    slugs = sorted(s for s in os.listdir(PROJECTS) if os.path.isfile(os.path.join(PROJECTS, s, "spec.py")))
-    unknown = set(wanted) - set(slugs)
+    unknown = set(wanted) - set(slugs())
     if unknown:
         sys.exit(f"no such project: {', '.join(sorted(unknown))}")
     if "--renders" in argv:
-        print(json.dumps({slug: renders(load(slug)) for slug in wanted or slugs}))
+        print(json.dumps({slug: renders(load(slug)) for slug in wanted or slugs()}))
         return
     os.makedirs(OUT, exist_ok=True)
     errors, projects = [], []
-    for slug in slugs:
+    for slug in slugs():
         try:
             projects.append(load(slug))
         except Exception as exc:

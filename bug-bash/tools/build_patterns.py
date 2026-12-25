@@ -133,8 +133,13 @@ def places(patterns, everything):
             need(name in known[slug], f"{p['id']}: {slug} has no rule {name!r}")
             need(slug not in [f["slug"] for f in found], f"{p['id']}: {slug} is named twice")
             found.append(dict(slug=slug, id=name, text=known[slug][name]))
-        need(len(found) <= 4, f"{p['id']}: at most four projects")
+        need(1 <= len(found) <= 4, f"{p['id']}: needs one to four projects")
         p["exercises"], p["projects"] = bugs[p["id"]], found
+    if everything:
+        without = [p["id"] for p in patterns if not p["exercises"]]
+        need(not without, f"no exercise for {', '.join(without)}")
+        unused = sorted(set(build_projects.slugs()) - set(known))
+        need(not unused, f"no pattern for the projects {', '.join(unused)}")
 
 
 def write(name, text):

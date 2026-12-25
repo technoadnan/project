@@ -86,7 +86,7 @@ function renderOverview() {
     <section class="hero pt-hero">
       <div>
         <h1 id="top" tabindex="-1">Know the <em>pattern</em></h1>
-        <p>Most bugs are old friends. See what each one looks like, follow it once step by step, then solve two problems yourself. So, what do you see?</p>
+        <p>Most bugs are old friends. See what each one looks like, follow it once step by step, and solve two problems. Then meet it again in an exercise and a project. So, what do you see?</p>
         <label class="search">${ICONS.search}<span class="sr-only">Search the patterns by what you see</span>
           <input id="q" type="search" placeholder="missing, twice, midnight…" autocomplete="off" value="${escapeHtml(query)}"></label>
       </div>

@@ -619,7 +619,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "no_games",
+    "text": "In August nobody has played yet, and the front page crashes with a `ZeroDivisionError`."
+   }
+  ],
   "projects": [
    {
     "slug": "payments-api",
@@ -1032,6 +1038,11 @@
     "text": "An exact amount comes before one that is only close: `memo`, then `exact`, then `close`, each over all invoices."
    },
    {
+    "slug": "feature-flags",
+    "id": "all_hold",
+    "text": "A rule applies when all of its conditions hold, and the first rule that applies decides."
+   },
+   {
     "slug": "movie-recommendation",
     "id": "cut_last",
     "text": "`limit` is applied at the very end, after all movies were ranked."
@@ -1194,7 +1205,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "own_table",
+    "text": "The table of the first weekend is saved for later. After the second weekend, the saved one shows the new points."
+   }
+  ],
   "projects": [
    {
     "slug": "comments-replies",
@@ -2591,7 +2608,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "league-table",
+    "id": "both_sides",
+    "text": "City lose 2-1 at Rovers. Their row should say 1 goal scored and 2 conceded, but it says 1 and 1."
+   }
+  ],
   "projects": [
    {
     "slug": "comment-moderation",
@@ -2789,7 +2812,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "zero_price",
+    "text": "A customer got a pen for free, so the line says `pen; 1; 0`. The import counts it with the full price of 120 cents."
+   }
+  ],
   "projects": [
    {
     "slug": "aggregate-transactions",
@@ -4484,8 +4513,20 @@
     ]
    }
   ],
-  "exercises": [],
-  "projects": []
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "all_due",
+    "text": "Ana and Bo both want a reminder for 9:00. Ana gets hers. Bo's comes a minute late."
+   }
+  ],
+  "projects": [
+   {
+    "slug": "transactions-list",
+    "id": "only_hides",
+    "text": "A filter only hides. With the next one, everything that matches it is there again."
+   }
+  ]
  },
  "same-or-equal": {
   "id": "same-or-equal",
@@ -4835,7 +4876,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "own_channel",
+    "text": "The service has mail and SMS. Ana wants a mail, but gets a text message. With only one channel, everything works."
+   }
+  ],
   "projects": [
    {
     "slug": "event-recommendation",
@@ -4996,7 +5043,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "any_sales",
+    "text": "With a list of sales, `summarize` is right. With the sales straight from `read_sales`, it finds 2 sales, but 0 pieces and no revenue."
+   }
+  ],
   "projects": [
    {
     "slug": "return-risk",
@@ -5184,7 +5237,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "seats_first",
+    "text": "Ana buys the last five seats. While she is looking for her card, Bo buys the same five. Both have paid, and there are -5 seats left."
+   }
+  ],
   "projects": [
    {
     "slug": "rate-limiter",
@@ -5372,7 +5431,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "reminder-service",
+    "id": "once_per_key",
+    "text": "The network was slow, so the app sent the same request again. Now Ana has two reminders for one appointment."
+   }
+  ],
   "projects": [
    {
     "slug": "payment-reconciliation",
@@ -5548,7 +5613,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "sales-import",
+    "id": "reported",
+    "text": "A line with a mistake in it isn't imported, which is right. But nobody finds out: the list of problems stays empty."
+   }
+  ],
   "projects": [
    {
     "slug": "comment-moderation",
@@ -5748,7 +5819,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "own_order",
+    "text": "Bo types in the number of Ana's order and gets a refund for it."
+   }
+  ],
   "projects": [
    {
     "slug": "url-shortener",
@@ -5936,7 +6013,13 @@
     ]
    }
   ],
-  "exercises": [],
+  "exercises": [
+   {
+    "slug": "ticket-office",
+    "id": "counted_once",
+    "text": "Ana buys 2 tickets, a programme and the coat check. The report says that 4 tickets were sold. Without extras, or with only one, it is right."
+   }
+  ],
   "projects": [
    {
     "slug": "sales-reporting",

@@ -1,0 +1,107 @@
+{
+  "title": "Reminder Service",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Reminders by mail, text message and push, sent at the right minute.",
+  "brief": "A calendar app asks this service to remind people of their appointments. `service.py` takes the requests, `scheduler.py` keeps the jobs until their time has come, and `channels.py` sends the messages by mail, SMS or push. `main.py` plays a short morning.",
+  "quiz": [
+    {
+      "q": "`tick` runs once a minute, but the server was down from 9:00 to 9:10. What happens to a reminder for 9:05?",
+      "options": [
+        "It is lost",
+        "It is sent with the first `tick` after the break",
+        "It is sent the next day at 9:05",
+        "The first `tick` raises an error"
+      ],
+      "answer": 1,
+      "explain": "`run_due` runs every job with `time <= now`, so whatever was missed is still in the list and comes a little late."
+    },
+    {
+      "q": "What does `shorten(\"Dentist at 10\", 10)` return?",
+      "options": [
+        "`\"Dentist at\"`",
+        "`\"Dentist at…\"`",
+        "`\"Dentist a…\"`",
+        "`\"Dentist at 10\"`"
+      ],
+      "answer": 2,
+      "explain": "The `…` counts as one of the 10 characters, so 9 characters of the text are left."
+    }
+  ],
+  "bugs": [
+    {
+      "title": "Mail goes out as a text message",
+      "file": "channels.py",
+      "test": "test_each_channel_gets_its_own_messages",
+      "description": "The service has mail and SMS. Ana wants a mail, but gets a text message. With only one channel, everything works.",
+      "hints": [
+        "Which channel do all the messages take? Look at where it stands in `gateways`.",
+        "`send` looks up `channel` and `deliver` when it's called, and by then the loop is over. Give each function its own values: `def send(address, text, channel=channel, deliver=deliver)`."
+      ],
+      "explain": "A function that is made in a loop doesn't keep the values of that moment, only the names. When `send` is called, both names have the values of the last round. Default arguments are worked out when the function is made, so `channel=channel, deliver=deliver` keeps the right ones. A separate function that makes one sender does the same.",
+      "fix": [
+        {
+          "find": "        def send(address, text):\n",
+          "replace": "        def send(address, text, channel=channel, deliver=deliver):\n"
+        }
+      ],
+      "pattern": "closure"
+    },
+    {
+      "title": "Two reminders at nine",
+      "file": "scheduler.py",
+      "test": "test_two_jobs_at_the_same_time",
+      "description": "Ana and Bo both want a reminder for 9:00. Ana gets hers. Bo's comes a minute late.",
+      "hints": [
+        "Write down which entries the loop sees, and what the list looks like after each step.",
+        "The loop removes entries from the list that it walks through, and so it jumps over the next one. Walk through a copy: `for entry in list(self.waiting)`."
+      ],
+      "explain": "After `remove`, all later entries move up by one, but the loop goes on to the next position and misses one. Loop over a copy, `list(self.waiting)`, or collect the jobs that are due first and take them off the list afterwards.",
+      "fix": [
+        {
+          "find": "        for entry in self.waiting:\n",
+          "replace": "        for entry in list(self.waiting):\n"
+        }
+      ],
+      "pattern": "remove"
+    },
+    {
+      "title": "Asked twice, reminded twice",
+      "file": "service.py",
+      "test": "test_the_same_request_again",
+      "description": "The network was slow, so the app sent the same request again. Now Ana has two reminders for one appointment.",
+      "hints": [
+        "`remind` asks if it knows the key. Search for the line where it learns a new one.",
+        "Add `self.known.add(key)`. Where does it belong, so that a request with a wrong channel can be corrected and sent again?"
+      ],
+      "explain": "The check was there, but nothing ever put a key into `self.known`. It belongs after the check of the channel: a request that was refused has not been dealt with, and must be able to come again with the same key.",
+      "fix": [
+        {
+          "find": "        self.scheduler.at(time, lambda: send(address, text))\n",
+          "replace": "        self.scheduler.at(time, lambda: send(address, text))\n        self.known.add(key)\n"
+        }
+      ],
+      "pattern": "retry"
+    }
+  ],
+  "spec": {
+    "task": "Take requests for reminders from a calendar app, and send each reminder at its time by mail, SMS or push.",
+    "rules": [
+      "A reminder goes out through the channel that was asked for.",
+      "An SMS has at most 160 characters and a push message 80. In a longer text, the last character is `…`.",
+      "`run_due` runs every job whose time has come, the earliest first, and each one only once.",
+      "The app sends a key with each request. If a request with the same key comes again, nothing new is planned, and `remind` returns `False`.",
+      "An unknown channel raises `UnknownChannel`. A request that was refused doesn't use up its key."
+    ],
+    "example": {
+      "call": "service.remind(\"k1\", 540, \"sms\", \"ana\", \"Dentist at 10\")\nservice.tick(540)",
+      "result": "sends the text message, and returns 1"
+    },
+    "files": {
+      "channels.py": "Sends messages by mail, SMS or push",
+      "scheduler.py": "Keeps jobs until their time has come",
+      "service.py": "Takes the requests of the app",
+      "main.py": "Plays a short morning (not tested)"
+    }
+  }
+}

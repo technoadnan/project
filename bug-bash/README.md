@@ -5,10 +5,11 @@ Interview practice in the browser, on GitHub Pages and without a backend:
 * **33 projects**: a README with the rules, several files, public and hidden
   tests, an AI agent, and a report at the end. 21 are written from a spec and
   12 are broken and need repair.
-* **11 exercises**: a small program with two or three bugs, each with a ticket and
+* **15 exercises**: a small program with two or three bugs, each with a ticket and
   a failing test. They open in the same workspace and get the same kind of report.
 * **31 bug patterns**: what gives each one away, an example to follow step by
-  step, and two short problems. Every solution waits behind a button.
+  step, two short problems, and at least one exercise and one project where the
+  same bug comes back. Every solution waits behind a button.
 
 Python runs in [Pyodide](https://pyodide.org) in a Web Worker. Progress is kept
 in the browser's local storage.
@@ -92,7 +93,10 @@ in the browser's local storage.
    `call == value` or `call raises SomeError`. `at_once(f, g)` runs two calls as
    if two people had made them at the same moment, and gives back both results.
    `fix` lists the pieces to replace. Lines have at most 78 characters.
+   `rules` names one to four projects as `<slug>:<rule>`. An exercise belongs to
+   a pattern if one of its bugs has one of the pattern's `tags`.
 2. Run `python3 bug-bash/tools/build_patterns.py`. It checks that every broken
    program passes at least one check and fails another, that every solution
-   passes all of them, and that the exercises and projects it points to exist.
+   passes all of them, that every pattern has at least one exercise and one
+   project, and that every exercise and every project has a pattern.
 3. Commit the regenerated files in `assets/patterns/`.

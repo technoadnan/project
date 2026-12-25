@@ -89,7 +89,9 @@ class TransactionList:
         self._filter = name
         #@if only_hides
         #@else
-        self._items = [item for item in self._items if name in ("all", item["kind"])]
+        for item in self._items:
+            if name not in ("all", item["kind"]):
+                self._items.remove(item)
         #@end
         #@end
 

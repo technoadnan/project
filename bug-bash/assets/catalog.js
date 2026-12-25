@@ -268,7 +268,7 @@
     const solved = allPatterns.reduce((n, p) => n + solvedIn(p), 0), all = allPatterns.reduce((n, p) => n + p.problems, 0);
     document.getElementById("patterns").innerHTML = `
       <div class="section-head"><h2>Bug patterns</h2><span>${solved} of ${all} problems solved</span><a class="btn small" href="patterns.html">See all patterns</a></div>
-      <p class="section-note">Most bugs are one of these. For each pattern you see what gives it away, follow one example step by step and solve two short problems. The solutions stay behind a button.</p>
+      <p class="section-note">Most bugs are one of these. For each pattern you see what gives it away, follow one example step by step and solve two short problems. Then it comes back in an exercise and in a project. The solutions stay behind a button.</p>
       ${groups.length ? `<div class="pattern-grid">${groups.map((g) => `<div class="card pattern-group"><h3>${escapeHtml(g.name)}</h3>
         ${g.patterns.map((p) => `<a href="patterns.html#${p.id}">${escapeHtml(p.name)}${solvedIn(p) === p.problems ? '<span title="Solved">✓</span>' : ""}</a>`).join("")}</div>`).join("")}</div>` : nothing("pattern")}`;
     document.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.chip === query));

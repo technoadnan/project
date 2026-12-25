@@ -7,7 +7,7 @@ clues = [
 ]
 test = "Put the right answer last. Does the code get that far?"
 tags = ["early return", "first-fit vs best-fit"]
-rules = ["payment-reconciliation:steps", "movie-recommendation:cut_last", "file-dedup:isolated"]
+rules = ["payment-reconciliation:steps", "feature-flags:all_hold", "movie-recommendation:cut_last", "file-dedup:isolated"]
 
 example = dict(
     file="tables.py",

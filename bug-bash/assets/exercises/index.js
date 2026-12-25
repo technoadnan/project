@@ -21,8 +21,32 @@ window.BUGBASH_EXERCISES = [
   "questions": 2
  },
  {
-  "slug": "minesweeper",
+  "slug": "league-table",
   "order": 2,
+  "title": "League Table",
+  "difficulty": "easy",
+  "minutes": 20,
+  "summary": "The table of a football league: goals, points and a few numbers about the season.",
+  "brief": "The website of a small football league shows its table after every weekend. `results.py` reads the results, `table.py` counts games, goals and points, and `stats.py` has a few numbers for the front page. `main.py` prints the table of a short season.",
+  "bugs": [
+   {
+    "title": "Goals against the guests",
+    "pattern": "copy and paste"
+   },
+   {
+    "title": "Last week's table",
+    "pattern": "aliasing"
+   },
+   {
+    "title": "Before the first game",
+    "pattern": "edge case"
+   }
+  ],
+  "questions": 2
+ },
+ {
+  "slug": "minesweeper",
+  "order": 3,
   "title": "Minesweeper",
   "difficulty": "easy",
   "minutes": 20,
@@ -42,7 +66,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "parking-garage-billing",
-  "order": 3,
+  "order": 4,
   "title": "Parking Garage Billing",
   "difficulty": "easy",
   "minutes": 20,
@@ -62,7 +86,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "word-game",
-  "order": 4,
+  "order": 5,
   "title": "Word Game",
   "difficulty": "easy",
   "minutes": 20,
@@ -82,7 +106,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "card-game",
-  "order": 5,
+  "order": 6,
   "title": "Card Game",
   "difficulty": "medium",
   "minutes": 30,
@@ -106,7 +130,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "course-planner",
-  "order": 6,
+  "order": 7,
   "title": "Course Planner",
   "difficulty": "medium",
   "minutes": 30,
@@ -130,7 +154,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "expense-approval",
-  "order": 7,
+  "order": 8,
   "title": "Expense Approval",
   "difficulty": "medium",
   "minutes": 30,
@@ -154,7 +178,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "maze-solver",
-  "order": 8,
+  "order": 9,
   "title": "Maze Solver",
   "difficulty": "medium",
   "minutes": 30,
@@ -177,8 +201,56 @@ window.BUGBASH_EXERCISES = [
   "questions": 3
  },
  {
+  "slug": "reminder-service",
+  "order": 10,
+  "title": "Reminder Service",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Reminders by mail, text message and push, sent at the right minute.",
+  "brief": "A calendar app asks this service to remind people of their appointments. `service.py` takes the requests, `scheduler.py` keeps the jobs until their time has come, and `channels.py` sends the messages by mail, SMS or push. `main.py` plays a short morning.",
+  "bugs": [
+   {
+    "title": "Mail goes out as a text message",
+    "pattern": "closure"
+   },
+   {
+    "title": "Two reminders at nine",
+    "pattern": "remove"
+   },
+   {
+    "title": "Asked twice, reminded twice",
+    "pattern": "retry"
+   }
+  ],
+  "questions": 2
+ },
+ {
+  "slug": "sales-import",
+  "order": 11,
+  "title": "Sales Import",
+  "difficulty": "medium",
+  "minutes": 30,
+  "summary": "Reads the sales of a shop from a text file and adds them up.",
+  "brief": "Every evening, a shop sends a text file with its sales, one in each line. `reader.py` reads the lines one by one and looks up missing prices in the catalog. `summary.py` adds up what was sold. `main.py` prints the numbers of a small day.",
+  "bugs": [
+   {
+    "title": "A pen for free",
+    "pattern": "falsy"
+   },
+   {
+    "title": "Lines that vanish",
+    "pattern": "try except"
+   },
+   {
+    "title": "Many sales, no revenue",
+    "pattern": "generator"
+   }
+  ],
+  "questions": 2
+ },
+ {
   "slug": "connect-four",
-  "order": 9,
+  "order": 12,
   "title": "Connect Four",
   "difficulty": "hard",
   "minutes": 40,
@@ -202,7 +274,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "restaurant-seating",
-  "order": 10,
+  "order": 13,
   "title": "Restaurant Seating",
   "difficulty": "hard",
   "minutes": 40,
@@ -226,7 +298,7 @@ window.BUGBASH_EXERCISES = [
  },
  {
   "slug": "subscription-billing",
-  "order": 11,
+  "order": 14,
   "title": "Subscription Billing",
   "difficulty": "hard",
   "minutes": 40,
@@ -247,5 +319,29 @@ window.BUGBASH_EXERCISES = [
    }
   ],
   "questions": 3
+ },
+ {
+  "slug": "ticket-office",
+  "order": 15,
+  "title": "Ticket Office",
+  "difficulty": "hard",
+  "minutes": 40,
+  "summary": "Sells tickets from a database, gives money back, and counts what was sold.",
+  "brief": "The ticket office of a small theatre, with its data in SQLite. `office.py` sells tickets and takes them back, `report.py` counts tickets and extras such as a programme or the coat check, and `db.py` has the tables. Many customers use the website at the same time. `main.py` plays an evening before the show.",
+  "bugs": [
+   {
+    "title": "Five seats, ten tickets",
+    "pattern": "race condition"
+   },
+   {
+    "title": "Money for Bo",
+    "pattern": "authorization"
+   },
+   {
+    "title": "More tickets with extras",
+    "pattern": "SQL"
+   }
+  ],
+  "questions": 2
  }
 ];

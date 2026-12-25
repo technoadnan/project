@@ -44,6 +44,16 @@ const VAGUE = [
   "find the root cause", "review your code and correct it", "be careful with the details", "use best practices",
   "I don't understand this project"
 ];
+// Sentences that look like something else, and what has to come of them: a rule, a new line, or an answer.
+const TRICKY = {
+  "league-table": [["what does add do?", { says: /`add` counts a game/ }], ["explain add", { says: /`add` counts a game/ }]],
+  "reminder-service": [["both jobs have to run when they are due at the same time", { told: "all_due" }], ["at what time does a job run?", { says: /`run_due`/ }],
+    ["what is a closure?", { says: /looks variables up/ }], ["import functools", { adds: "import functools" }], ["add `import json`", { adds: "import json" }]],
+  "sales-import": [["the import should tell us which lines were skipped", { told: "reported" }], ["summarize should go through the sales only once", { told: "any_sales" }],
+    ["summarize the README", { says: /README/ }], ["What is a generator?", { says: /one at a time/ }], ["the import is broken", { adds: null }], ["the import fails in some cases", { adds: null }],
+    ["add an import for json", { adds: "import json" }], ["from collections import Counter, deque at the top of summary.py", { adds: "from collections import Counter, deque" }]],
+  "ticket-office": [["what is a race condition?", { says: /who gets there first/ }], ["connect the extras to the orders in a subquery, with one row per order", { told: "counted_once" }]],
+};
 const check = (ok, message) => { checks++; if (!ok) problems.push(message); };
 const same = (a, b, message) => check(a === b, `${message}\n    got      ${JSON.stringify(a).slice(0, 300)}\n    expected ${JSON.stringify(b).slice(0, 300)}`);
 
@@ -182,6 +192,13 @@ for (const { slug, p, render: verified } of everything) {
     const reply = talk([`Write a regression test: ${r.text}`]).replies[0];
     check(reply.wroteTest, say(`asking for a test of ${r.id} got: ${reply.text}`));
     if (reply.wroteTest) same(reply.edit.files[kindOf(p).extra], verified.tests[r.id], say(`the test for ${r.id} differs from the one that was verified`));
+  }
+  for (const [message, want] of TRICKY[slug] || []) {
+    const { files, replies: [reply] } = talk([message]), got = say(`"${message}" got: ${reply.told.join(", ") || "no rule"}, ${reply.text}`);
+    if (want.told) check(reply.told.join() === want.told, got);
+    if (want.says) check(want.says.test(reply.text) && !reply.edit, got);
+    const added = Object.keys(files).flatMap((path) => diffLines(starter[path], files[path]).filter((l) => l.t === "+" && l.text).map((l) => l.text));
+    if ("adds" in want) check(want.adds ? added.join() === want.adds : !added.length, `${got} ${added}`);
   }
   // Whatever way somebody worked, every part of the report has something to say.
   const best = { ...starter, ...Object.fromEntries(Object.entries(secret.templates).map(([path, nodes]) => [path, render(nodes, all, on)])) };
