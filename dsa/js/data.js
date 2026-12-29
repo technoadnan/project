@@ -14,6 +14,8 @@ export const of = (pat, kind) => items.filter(i => i.pat === pat && i.kind === k
 export const href = i => "#" + { pattern: "p-", problem: "q-", drill: "d-" }[i.kind] + i.id;
 export const ref = s => { const [id, why] = s.split("|").map(x => x.trim()); return { item: by.get(id), why }; };
 export const url = i => (i.lc ? `https://leetcode.com/problems/${i.lc.split(" ")[1]}/` : i.link || "");
+/** What a link is called: the site it leads to. */
+export const site = u => (/leetcode\.com/.test(u) ? "LeetCode" : /geeksforgeeks\.org/.test(u) ? "GeeksforGeeks" : /codertrain/.test(u) ? "Codertrain" : "Problem page");
 
 const STOP = new Set("a an the of to in on is it and or for with that this you your i how many what which can at most one two each every be as by from are was not no do does if my me s t all find return given".split(" "));
 const stem = w => w.replace(/(ing|ed|es|s)$/, "");

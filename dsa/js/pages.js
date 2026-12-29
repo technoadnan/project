@@ -258,7 +258,7 @@ const wireHint = el => ($(".hint", el).onclick = e => { const c = e.currentTarge
 export function problem(el, i) {
   const n = i.lc?.split(" ")[0], u = D.url(i);
   const offs = [shell(el, i, `
-    <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="out">${u ? `<a href="${esc(u)}" rel="noopener">${n ? "LeetCode " + n : "Problem page"} ${svg("out", 15)}</a>` : ""}${(i.vid || "").split(" ").filter(Boolean).map((v, k, a) => `<a href="https://www.youtube.com/watch?v=${esc(v)}" rel="noopener">Video${a.length > 1 ? " " + (k + 1) : ""} ${svg("out", 15)}</a>`).join("")}</p>${cost(i)}</div><div class="solve"></div></header>
+    <header class="top2"><div>${crumbs(i)}<h1>${esc(i.name)}</h1><p class="out">${[u, i.more].filter(Boolean).map((x, k) => `<a href="${esc(x)}" rel="noopener">${D.site(x)}${!k && n ? " " + n : ""} ${svg("out", 15)}</a>`).join("")}${(i.vid || "").split(" ").filter(Boolean).map((v, k, a) => `<a href="https://www.youtube.com/watch?v=${esc(v)}" rel="noopener">Video${a.length > 1 ? " " + (k + 1) : ""} ${svg("out", 15)}</a>`).join("")}</p>${cost(i)}</div><div class="solve"></div></header>
     ${asked(i)}${walk(i)}
     <div class="two"><section class="card"><h2>Restate it</h2><p>${rich(i.ask)}</p></section>${hint(i)}</div>
     <div class="slot"></div>

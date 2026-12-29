@@ -21,17 +21,18 @@ export const icon = {
 };
 export const svg = (n, size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon[n]}</svg>`;
 
-/** How a value looks in Python. */
-export function show(v) {
+/** How a value looks in Python. With the nodes of the run, a node inside it shows its value. */
+export function show(v, nodes) {
+  const s = x => show(x, nodes);
   if (v === null || v === undefined) return "None";
   if (v === true) return "True";
   if (v === false) return "False";
   if (typeof v === "string") return v === "∞" || v === "-∞" ? v : `'${v}'`;
-  if (Array.isArray(v)) return "[" + v.map(show).join(", ") + "]";
+  if (Array.isArray(v)) return "[" + v.map(s).join(", ") + "]";
   if (typeof v !== "object") return String(v);
-  if (v.$m) return "{" + v.$m.map(([k, x]) => show(k) + ": " + show(x)).join(", ") + "}";
-  if (v.$s) return v.$s.length ? "{" + v.$s.map(show).join(", ") + "}" : "set()";
-  if ("$n" in v) return "node";
+  if (v.$m) return "{" + v.$m.map(([k, x]) => s(k) + ": " + s(x)).join(", ") + "}";
+  if (v.$s) return v.$s.length ? "{" + v.$s.map(s).join(", ") + "}" : "set()";
+  if ("$n" in v) return nodes?.[v.$n] ? "node " + bare(nodes[v.$n][0]) : "node";
   return String(v);
 }
 export const bare = v => (typeof v === "string" ? v : show(v));

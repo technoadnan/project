@@ -81,10 +81,10 @@ function row(o, st, _, W, prev) {
 }
 
 /* ---------- chips that flow: map, set, stack, queue ---------- */
-function chips(o, st, _, W, prev) {
-  const v = st[o.name];
+function chips(o, st, nodes, W, prev) {
+  const v = st[o.name], put = x => (typeof x === "string" ? x : x && nodes?.[x.$n] ? bare(nodes[x.$n][0]) : show(x, nodes));
   if (v === undefined || v === null) return null;
-  const isMap = !!v.$m, list = isMap ? v.$m.map(([k, x]) => [bare(k), bare(x)]) : (v.$s || (Array.isArray(v) ? v : [])).map(x => [bare(x)]);
+  const isMap = !!v.$m, list = isMap ? v.$m.map(([k, x]) => [put(k), put(x)]) : (v.$s || (Array.isArray(v) ? v : [])).map(x => [put(x)]);
   const old = prev && prev[o.name] ? show(prev[o.name]) : null;
   const els = []; let x = 0, y = 2; const seen = {};
   if (!list.length) els.push({ k: "none", t: "text", x: 2, y: 20, text: "empty", cls: "note start" });
@@ -246,7 +246,7 @@ function intervals(o, st, _, W, prev, full, scale) {
     if (!Array.isArray(v)) return;
     const a = v[0], b = v[1], w = Math.max(6, x(b) - x(a));
     els.push({ k: "b" + k, t: "box", x: x(a), y: k * 28 + 2, w, h: 20, text: "", cls: "cell span" + (k === i ? " cur" : "") });
-    els.push({ k: "t" + k, t: "text", x: x(a) + w + 8, y: k * 28 + 12, text: v.map(bare).join("–"), cls: "note start" });
+    els.push({ k: "t" + k, t: "text", x: x(a) + w + 8, y: k * 28 + 12, text: bare(a) + "–" + bare(b) + v.slice(2).map(z => " · " + bare(z)).join(""), cls: "note start" });
   });
   if (!list.length) els.push({ k: "none", t: "text", x: 2, y: 14, text: "empty", cls: "note start" });
   return { els, w: W, h: Math.max(1, list.length) * 28 + 4 };
