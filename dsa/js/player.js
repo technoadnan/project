@@ -207,7 +207,7 @@ export class Player {
     const f = this.frames[i];
     const fresh = new Set(f.d), val = n => { if (/^\w+\(/.test(n)) return f.calls.findLast(c => c.startsWith(n.split("(")[0] + "(")) ?? null; const base = n.split(/[\[(]/)[0]; if (n.includes("[")) { let a = f.st[base]; for (const [, k] of n.matchAll(/\[([^\]]+)\]/g)) { const i = calc(k, f.st); a = i === null || a === undefined || a === null ? undefined : a.$m ? a.$m.find(e => String(e[0]) === String(i))?.[1] : a[i]; } return a === undefined ? null : show(a, f.nodes); } return base in f.st ? show(f.st[base], f.nodes) : null; };
     const line = (names, text) => { const seen = names.every(n => this.drawn.has(n) && f.st[n] !== null && typeof f.st[n] === "object"), vs = seen ? [] : names.map(val), some = vs.some(x => x !== null); return `<div class="${names.some(n => fresh.has(n.split(/[\[(]/)[0])) ? "new" : ""}${text ? "" : " bare"}"><dt>${esc(names.join(", "))}</dt><dd class="v">${some ? esc(vs.map(x => x ?? "–").join(", ").slice(0, 44)) : seen ? "" : "–"}</dd>${text ? `<dd class="m">${rich(text)}</dd>` : ""}</div>`; };
-    return this.vars.map(v => line(v.names, v.text)).join("") + (this.rest.length ? `<div class="more">${this.rest.map(n => { const v = val(n) ?? "–"; return `<span class="${fresh.has(n) ? "new" : ""}"><b>${esc(n)}</b> ${esc(v.replace(/^node /, "").slice(0, 40))}</span>`; }).join("")}</div>` : "");
+    return this.vars.map(v => line(v.names, v.text)).join("") + this.rest.map(n => line([n])).join("");
   }
   /** The line under the code at step i: what just happened, and the verdict. */
   said(i) {
