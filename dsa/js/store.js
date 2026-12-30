@@ -1,4 +1,5 @@
-/* Your progress. One small document per problem: { solved, again[], note, code, slips, ok, no }.
+/* Your progress. One small document per problem: { solved, again[], note, "code:2026-12-30", slips, ok, no }.
+   What you write is kept for each day of its own. `code` without a day is from before there were days.
    Saved in this browser at once, and to your private space of the artifact's database when it answers. */
 const KEY = "pattern-map:v1";
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -61,6 +62,9 @@ export async function connect() {
     }, () => { status.where = "browser"; tell(); });
   } catch { /* stays in this browser */ }
 }
+
+/** The texts you wrote, newest day first. */
+export const pages = s => Object.keys(s).filter(k => /^code(:\d{4}-\d\d-\d\d)?$/.test(k) && s[k]).sort().reverse();
 
 /* ---- the 1d / 3d / 1w / 2w / 1m plan ---- */
 import { plusDays, day } from "./util.js";

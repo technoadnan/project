@@ -1,6 +1,6 @@
 /* The player: one panel, three ways to work with a solution.
    Watch: step through the recorded run. Rebuild: pick each next line. Write: type it yourself and watch your own code. */
-import { $, $$, esc, rich, svg, show, bare, shuffle } from "./util.js";
+import { $, $$, esc, rich, svg, show, bare, shuffle, day, nice } from "./util.js";
 import { parseViz, stage, paint, calc, callTree, splitArgs } from "./views.js";
 import { python, warm } from "./python.js";
 import { editor } from "./edit.js";
@@ -318,10 +318,12 @@ export class Player {
     const whole = P.every(p => /^[A-Za-z_]\w*\s*=(?!=)/.test(p) || /^(["'\u201c\u2018[({]|-?\d|None$|True$|False$)/.test(p));
     return P.length === vals.length && whole ? P.map((p, k) => tidy(p, names[k], vals[k])) : null;
   }
+  /** Every day you practise has its own editor. A new day starts empty, unless you are still in the middle of it at midnight. */
   write() {
     warm(); this.frames = this.mine = null; this.ro.disconnect(); this.key = null;
-    const id = this.item.id, saved = store.get(id).code, { tests, hidden } = this.run, body = $(".p-body", this.root); body.onclick = null;
-    body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div></div></div>
+    const today = () => "code:" + day(), idle = () => Date.now() - (this.wrote || 0) > 36e5; if (!this.page || (this.day !== today() && idle())) this.page = today(); this.day = today();
+    const id = this.item.id, page = this.page, saved = store.get(id)[page], { tests, hidden } = this.run, body = $(".p-body", this.root); body.onclick = null;
+    body.innerHTML = `<div class="wr"><div class="desk">${this.ask && `<aside class="task"><div tabindex="0" role="region" aria-label="The question">${this.ask}</div></aside>`}<div class="ed"><div class="cases days" role="group" aria-label="Your practice days"></div><label class="sr" for="code-${id}">Your code</label><div class="pane type"><div><ol class="code" aria-hidden="true"></ol><textarea id="code-${id}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div></div></div>
       <section class="io"><div class="io-tabs" role="tablist" aria-label="Tests"><button role="tab" data-tab="case">${svg("box", 17)} Testcase</button><button role="tab" data-tab="result">${svg("term", 17)} Test Result</button></div>
         <div class="io-body"><div data-pane="case"><div class="cases"></div><div class="fields"></div></div><div data-pane="result"><div class="sum"><p class="verdict-line"><b class="msg" role="status"></b><span></span></p><div class="cases"></div></div><div class="fields"></div></div></div></section></div>`;
     $(".acts", this.root).innerHTML = `<button class="btn small main" data-run title="Cmd or Ctrl + Enter">Run tests</button><button class="btn small" data-see></button><button class="btn small quiet hist" data-undo aria-label="Undo">${svg("undo", 18)}</button><button class="btn small quiet hist" data-redo aria-label="Redo">${svg("redo", 18)}</button><button class="btn small quiet" data-reset title="Start over" aria-label="Start over">${svg("back", 18)}</button>`;
@@ -379,11 +381,21 @@ export class Player {
       const x = left + pen.measureText(line).width; if (x - left - 24 < win.scrollLeft) win.scrollLeft = line.length < 8 ? 0 : x - left - 24; else if (x + 36 > win.scrollLeft + win.clientWidth) win.scrollLeft = x + 36 - win.clientWidth;
     };
     draw(); ["keyup", "click", "select", "focus"].forEach(t => ta.addEventListener(t, mark));
-    const ed = editor(ta, id, { change: v => { draw(); follow(); store.set(id, { code: v }, true); }, mod: key => key === "Enter" && (test(), true) });
+    const ed = editor(ta, id + page, { change: v => { draw(); follow(); this.wrote = Date.now(); store.set(id, { [page]: v }, true); }, mod: key => key === "Enter" && (test(), true) });
     ta.addEventListener("keydown", e => requestAnimationFrame(() => { mark(); if (/^(Arrow|Page|Home|End)/.test(e.key)) follow(); }));
     win.scrollTop = ed.back(); mark();
-    const off = store.on(() => { const c = store.get(id).code; if (c !== undefined && c !== ta.value && !ed.touched) ed.take(c); });                  // your code from another device or tab came in after this page
-    this.leave = () => { ed.leave(win.scrollTop); off(); this.leave = null; };
+    /* The days, only when there is more than today. A day nobody wrote anything on isn't one. */
+    const days = $(".days", body), empty = this.starter().trim(), list = () => {
+      const s = store.get(id), P = [...new Set([today(), page, ...store.pages(s).filter(k => s[k].trim() !== empty)])].sort().reverse(), name = k => (k === today() ? "Today" : k === "code" ? "Earlier" : nice(k.slice(5)));
+      const html = P.length < 2 ? "" : P.map(k => `<button data-page="${k}" aria-pressed="${k === page}">${name(k)}</button>`).join(""); if (days.innerHTML === html) return;
+      days.innerHTML = html; if (html) days.scrollLeft = $("[aria-pressed=true]", days).offsetLeft - 60;
+    };
+    const turn = k => { const q = $(".desk .task > div", body), y = q?.scrollTop; this.leave(); this.page = k; this.res = this.more = null; this.tab = "case"; this.write(); if (y) $(".desk .task > div", body).scrollTop = y; };
+    days.onclick = e => { const k = e.target.closest("button")?.dataset.page; if (k && k !== page) { turn(k); $(`[data-page="${k}"]`, body).focus({ preventScroll: true }); } };
+    const wake = () => { if (document.hidden || this.day === today()) return; if (idle()) return turn(today()); this.day = today(); list(); };          // the page stayed open over night
+    list(); addEventListener("focus", wake); document.addEventListener("visibilitychange", wake);
+    const off = store.on(() => { const c = store.get(id)[page]; if (c && c !== ta.value && !ed.touched) ed.take(c); list(); });                  // your code from another device or tab came in after this page
+    this.leave = () => { ed.leave(win.scrollTop); off(); removeEventListener("focus", wake); document.removeEventListener("visibilitychange", wake); this.leave = null; };
     ed.hear((u, r) => { $("[data-undo]", this.root).disabled = !u; $("[data-redo]", this.root).disabled = !r; });
     /** Both buttons may have to load Python first; that is told where the result will be. */
     const wait = async (say, work) => {
