@@ -37,7 +37,7 @@ export function room(main, P) {
     side.innerHTML = `<h2>${s.name}</h2><p class="soft">${s.goal}</p>${redo ? "" : `<ul class="hints">${s.hints.map(h => `<li>${h}</li>`).join("")}</ul>`}
       <label for="r-notes">Your notes</label><textarea id="r-notes" spellcheck="false" placeholder="${{ req: "Users can …", ent: "Order, User, …", api: "POST /…", hld: "What each box is for, and what you want to come back to", deep: "Problem, options, what you take, what it costs" }[s.id]}"></textarea>
       <div class="r-qs">${q.map(a => `<p class="bubble">${esc(P[s.id].ask[a[1]][0])}</p>`).join("")}</div>
-      <div class="row between"><button class="btn" data-q ${left ? "" : "disabled"}>${icon("ask", 16)} ${left ? "Ask me something" : "No more questions here"}</button>${l.step < 4 ? `<button class="btn main" data-next>Next: ${STEPS[l.step + 1].short}</button>` : `<button class="btn main" data-end>Finish</button>`}</div>`;
+      <div class="r-act"><button class="btn" data-q ${left ? "" : "disabled"}>${icon("ask", 16)} ${left ? "Ask me something" : "No more questions here"}</button>${l.step < 4 ? `<button class="btn main" data-next>Next: ${STEPS[l.step + 1].short}</button>` : `<button class="btn main" data-end>Finish</button>`}</div>`;
     $("#r-notes", side).value = l.notes[s.id] || "";
     $$("[data-s]", main).forEach((b, i) => (i === l.step ? b.setAttribute("aria-current", "step") : b.removeAttribute("aria-current")));
   }
@@ -47,7 +47,7 @@ export function room(main, P) {
     $$("[data-s]", main).forEach((b, i) => { const x = l.per[i] + (i === l.step ? run : 0), max = budget(l.m, i); $("b", b).style.width = `${Math.min(100, (x / max) * 100)}%`; b.classList.toggle("late", x > max); b.title = `${STEPS[i].name}: ${clock(x)} of ${max / 60} minutes`; });
     if (left < 0 && !warned) { warned = true; toast("Time is up. An interviewer would stop here."); }
   }
-  const go = i => { put(s => { settle(s.live); s.live.step = i; if (s.live.voice.length) s.live.marks = [...(s.live.marks || []), [i, Math.round(s.live.used)]]; }); step(); tick(); };
+  const go = i => { put(s => { settle(s.live); s.live.step = i; if (s.live.voice.length) s.live.marks = [...(s.live.marks || []), [i, Math.round(s.live.used)]]; }); step(); $(".r-side", main).scrollTop = 0; tick(); };
   function face() { const on = !!L().since; $("[data-pause]", main).innerHTML = icon(on ? "pause" : "play"); $("[data-pause]", main).setAttribute("aria-label", on ? "Pause" : "Go on"); stop.hidden = on; $(".room", main).classList.toggle("paused", !on); }
   const pause = () => { put(s => { const l = s.live; if (l.since) { settle(l); l.since = null; } else l.since = l.beat = Date.now(); }); L().since ? mic?.resume() : mic?.pause(); face(); tick(); };
 
@@ -82,7 +82,7 @@ export function room(main, P) {
   main.onclick = e => {
     const b = e.target.closest("button"); if (!b || !L()) return; const D = b.dataset;
     if ("s" in D) go(+D.s); else if ("next" in D) go(L().step + 1); else if ("end" in D) end(); else if ("pause" in D || "pause2" in D) pause(); else if ("mic" in D) mic ? micOff() : micOn(); else if ("leave" in D) location.hash = `#/p/${P.id}`;
-    else if ("q" in D) { const s = L().step, n = L().asked.filter(a => a[0] === s).length; put(x => { x.live.asked.push([s, n]); }); const at = $("#r-notes", side).selectionStart; step(); const t = $("#r-notes", side); t.focus(); t.setSelectionRange(at, at); }
+    else if ("q" in D) { const s = L().step, n = L().asked.filter(a => a[0] === s).length; put(x => { x.live.asked.push([s, n]); }); const at = $("#r-notes", side).selectionStart; step(); const t = $("#r-notes", side); t.focus({ preventScroll: true }); t.setSelectionRange(at, at); $(".r-qs", side).lastElementChild?.scrollIntoView({ block: "nearest" }); }
     else if (D.v) { $(".r-body", main).dataset.v = D.v; $$("[data-v]", $(".r-tabs", main)).forEach(x => x.setAttribute("aria-pressed", x === b)); board?.refresh(); }
   };
   side.oninput = e => { if (e.target.id === "r-notes") put(s => { if (s.live) s.live.notes[STEPS[s.live.step].id] = e.target.value; }); };

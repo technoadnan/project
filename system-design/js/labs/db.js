@@ -86,7 +86,7 @@ export function shards(el) {
     const pc = load.map(x => (x / T) * 100), top = Math.max(...pc), note = NOTE[k], asks = k === 3 ? "1" : k === 4 ? (big ? "1, or up to 8 for the huge one" : "1") : k === 1 ? "one for each day" : "8";
     el.innerHTML = `<p class="soft">A chat app stores messages. The main query is “the newest messages of this channel”. Which column picks the machine?</p>${seg("k", KEYS, k, "Partition key")}<label class="tick"><input type="checkbox" id="huge" ${big ? "checked" : ""}> One channel is huge and gets 40% of all messages</label>
     <div class="bars">${pc.map((p, i) => `<div title="Machine ${i + 1}: ${p.toFixed(1)}% of the writes"><span>Machine ${i + 1}</span><i class="${p > 25 ? "hot" : ""}" style="width:${Math.max(p, .4)}%"></i><b>${p.toFixed(0)}%${p > 25 ? " hot" : ""}</b></div>`).join("")}</div>
-    <dl class="nums"><div><dt>Busiest machine</dt><dd>${(top / 12.5).toFixed(1)}× <small>its fair share</small></dd></div><div><dt>Machines asked to open a channel</dt><dd class="txt">${asks}</dd></div></dl><p class="tip">${typeof note === "string" ? note : note(big)}</p><p class="fine">Simulated with 12,000 messages.</p>`;
+    <dl class="nums"><div><dt>Busiest machine</dt><dd>${(top / 12.5).toFixed(1)}× <small>its fair share</small></dd></div><div><dt>Machines asked to open a channel</dt><dd class="${asks.length > 1 ? "txt" : ""}">${asks}</dd></div></dl><p class="tip">${typeof note === "string" ? note : note(big)}</p><p class="fine">Simulated with 12,000 messages.</p>`;
   }
   el.onclick = e => { const b = e.target.closest("[data-k]"); if (b) { k = +b.dataset.k; draw(); } }; el.onchange = e => { if (e.target.id === "huge") { big = e.target.checked; draw(); } };
   draw();

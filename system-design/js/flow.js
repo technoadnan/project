@@ -50,7 +50,7 @@ export function flow(el, data, { auto = false } = {}) {
     });
     const text = $("text", pk), r = $("rect", pk);
     text.textContent = s.tag || ""; pk.removeAttribute("hidden"); pk.setAttribute("class", `pk ${s.tone || ""}`);
-    const w = s.tag ? text.getComputedTextLength() + 16 : 14; r.setAttribute("width", w); r.setAttribute("x", -w / 2);
+    const w = s.tag ? text.getComputedTextLength() + 16 : 14; r.setAttribute("width", w); r.setAttribute("x", -w / 2); r.setAttribute("height", s.tag ? 20 : 14); r.setAttribute("y", s.tag ? -10 : -7);
     const wide = view.scrollWidth - view.clientWidth > 4, k1 = view.scrollWidth / W, half = view.clientWidth / 2;      // on a phone the drawing is wider than the screen and follows the request
     // the label rides above two boxes that stand side by side if there is no room for it between them
     const put = (leg, t) => { const c = leg.p.getPointAtLength((leg.way > 0 ? t : 1 - t) * leg.len); pk.setAttribute("transform", `translate(${c.x} ${leg.room < w + 12 ? leg.top : c.y})`); if (wide) view.scrollLeft = c.x * k1 - half; };

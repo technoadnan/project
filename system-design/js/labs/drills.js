@@ -69,7 +69,7 @@ export function sort(el, { set }) {
       const n = L.length - missed.length; put(s => { s.best = { ...s.best, [set]: Math.max(n / L.length, s.best?.[set] || 0) }; });
       el.innerHTML = `<div class="drill end"><p class="big">${n} of ${L.length}</p><p>${missed.length ? "Say why, for the ones you missed. Then try those again." : "All of them. That's the goal."}</p><div class="row">${missed.length ? `<button class="btn main" data-again="m">Try the ${missed.length} again</button>` : ""}<button class="btn" data-again="a">Start over</button></div></div>`; return;
     }
-    el.innerHTML = `<div class="drill"><div class="bar"><i style="width:${(at / L.length) * 100}%"></i></div><p class="card-text">${esc(L[at][0])}</p><div class="picks">${D.options.map((o, i) => `<button class="pick" data-i="${i}">${esc(o)}</button>`).join("")}</div><div class="why" aria-live="polite"></div></div>`;
+    el.innerHTML = `<div class="drill"><div class="bar"><i style="width:${(at / L.length) * 100}%"></i></div><p class="card-text">${esc(L[at][0])}</p><div class="picks">${D.options.map((o, i) => `<button class="pick" data-i="${i}">${esc(o)}</button>`).join("")}</div><div class="why" aria-live="polite"><p class="soft">${at + 1} of ${L.length}</p></div></div>`;
   };
   el.onclick = e => {
     const b = e.target.closest("button"); if (!b) return;

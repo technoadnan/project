@@ -35,10 +35,12 @@ export function library(main) {
   if (o) o.onclick = async () => { if (await sure("Remove the PDF from this browser?", "Your file on the computer stays where it is.", "Remove")) { doc = null; await file.del("book").catch(() => {}); put(s => { s.book = null; }); library(main); } };
 }
 
+/** Ends the page that took the place of the one before it, once. */
+const leave = main => { const f = main.pdfOff; main.pdfOff = null; f?.(); };
 export function reader(main, page) {
   let at = clamp(+page || 1, 1, SIZE), gone = false, job = null, zoom = 1, turn = 0;
   const p = pageOf(at);
-  if (!doc && !S.book) { main.innerHTML = `<div class="page narrow"><a class="up" href="#/library">${icon("back", 16)} Library</a><h1>${p ? esc(p[2]) : `Page ${at}`}</h1><p class="lead">This is page ${at} of the ByteByteGo PDF. Open your copy once, and all links like this one go to the right page.</p>${dropZone()}</div>`; wire(main, () => { main.innerHTML = ""; const off = reader(main, at); main.pdfOff = off; }); return () => { main.pdfOff?.(); main.pdfOff = null; }; }
+  if (!doc && !S.book) { main.innerHTML = `<div class="page narrow"><a class="up" href="#/library">${icon("back", 16)} Library</a><h1>${p ? esc(p[2]) : `Page ${at}`}</h1><p class="lead">This is page ${at} of the ByteByteGo PDF. Open your copy once, and all links like this one go to the right page.</p>${dropZone()}</div>`; wire(main, () => { main.innerHTML = ""; const off = reader(main, at); main.pdfOff = off; }); return () => leave(main); }
   main.innerHTML = `<div class="reader"><aside class="rd-list"><a class="up" href="#/library">${icon("back", 16)} Library</a><input type="search" id="rd-q" placeholder="Find an article" aria-label="Find an article"><div class="rd-items"></div></aside><section class="rd-main"><div class="rd-bar"><button class="btn sq" data-d="-1" aria-label="Page before">${icon("back")}</button><label>Page <input id="rd-n" inputmode="numeric" aria-label="Page"></label><button class="btn sq" data-d="1" aria-label="Next page">${icon("next")}</button><span class="rd-t"></span><span class="spacer"></span><button class="btn sq" data-z="-1" aria-label="Smaller">−</button><button class="btn sq" data-z="1" aria-label="Bigger">+</button></div><div class="rd-page"><p class="soft">Opening your PDF…</p><canvas hidden></canvas></div><p class="rd-topics"></p></section></div>`;
   const items = $(".rd-items", main), cv = $("canvas", main), box = $(".rd-page", main), msg = $("p", box);
   function list() { const q = $("#rd-q", main).value.trim().toLowerCase(); items.innerHTML = BOOK.map(g => { const L = g.list.filter(x => !q || q.split(/\s+/).every(w => x[2].toLowerCase().includes(w))); return L.length ? `<h3>${g.name}</h3>${L.map(x => `<a href="#/library/pdf/${x[0]}" data-p="${x[0]}" class="${x[0] <= at && at <= x[1] ? "on" : ""}"><i>${x[0]}</i>${esc(x[2])}</a>`).join("")}` : ""; }).join("") || `<p class="soft">No article with that name.</p>`; }
@@ -56,5 +58,5 @@ export function reader(main, page) {
   main.onclick = e => { const b = e.target.closest("[data-d],[data-z],[data-p]"); if (!b) return; if (b.dataset.p) { e.preventDefault(); go(+b.dataset.p); scrollTo({ top: 0 }); } else if (b.dataset.d) go(at + +b.dataset.d); else { zoom = clamp(zoom + b.dataset.z * .25, .5, 3); draw(); } };
   const keys = e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || $("dialog[open]")) return; if (e.key === "ArrowRight") go(at + 1); if (e.key === "ArrowLeft") go(at - 1); }; addEventListener("keydown", keys);
   let rt = 0; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => !gone && doc && !cv.hidden && draw(), 200); }); ro.observe(box);
-  list(); draw(); $(".on", items)?.scrollIntoView({ block: "center" }); return () => { gone = true; job?.cancel(); ro.disconnect(); removeEventListener("keydown", keys); main.onclick = null; main.pdfOff?.(); main.pdfOff = null; };
+  list(); draw(); $(".on", items)?.scrollIntoView({ block: "center" }); return () => { gone = true; job?.cancel(); ro.disconnect(); removeEventListener("keydown", keys); main.onclick = null; leave(main); };
 }

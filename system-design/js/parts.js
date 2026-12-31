@@ -7,7 +7,7 @@ import { resource } from "./data/resources.js";
 import { pageOf } from "./data/book.js";
 
 export const resRow = r => `<li class="res-row"><input type="checkbox" data-read="${r.id}" id="rd-${r.id}" ${S.read[r.id] ? "checked" : ""} aria-label="Read: ${esc(r.name)}"><a href="${r.url}" target="_blank" rel="noopener"><b>${esc(r.name)}</b><span>${esc(r.by)}, about ${r.min} min. ${esc(r.why)}</span></a>${icon("out", 16)}</li>`;
-export const pageRow = n => { const p = pageOf(n); return p ? `<li class="res-row pdf"><i>${p[0]}</i><a href="#/library/pdf/${p[0]}"><b>${esc(p[2])}</b><span>Your PDF, page ${p[0]}${p[1] > p[0] ? ` to ${p[1]}` : ""}</span></a></li>` : ""; };
+export const pageRow = n => { const p = pageOf(n); return p ? `<li class="res-row">${icon("book", 19)}<a href="#/library/pdf/${p[0]}"><b>${esc(p[2])}</b><span>Your PDF, page ${p[0]}${p[1] > p[0] ? ` to ${p[1]}` : ""}</span></a></li>` : ""; };
 export const readList = (ids, pages) => `<ul class="res">${ids.map(i => resRow(resource(i))).join("")}${pages.map(pageRow).join("")}</ul>`;
 /** One listener for all “read” boxes of the site. */
 document.addEventListener("change", e => { const id = e.target.dataset?.read; if (id) put(s => { if (e.target.checked) s.read[id] = 1; else delete s.read[id]; }); });
