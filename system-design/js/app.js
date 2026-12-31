@@ -17,7 +17,7 @@ const main = $("main"); let off = null;
 const spots = new Map(); let here = ""; try { history.scrollRestoration = "manual"; } catch { /* the browser's own way */ }
 let popped = false; addEventListener("popstate", () => (popped = true));
 function route() {
-  if (here) spots.set(here, scrollY); off?.(); off = null; main.innerHTML = ""; main.onclick = null;
+  $$("dialog[open]").forEach(d => d.close()); if (here) spots.set(here, scrollY); off?.(); off = null; main.innerHTML = ""; main.onclick = null;
   const raw = location.hash, [a = "", b, c, d] = raw.replace(/^#\/?/, "").split("/").map(x => { try { return decodeURIComponent(x); } catch { return x; } }), p = a === "p" && problem(b), t = a === "topic" && topic(b);
   let page = a, name = ""; document.body.dataset.page = "";
   if (t) { off = P.topic(main, b); name = t.name; page = "topics"; }
@@ -50,6 +50,6 @@ function find() {
 }
 const openPal = () => { if (pal.open) return; pal.showModal(); box.value = ""; find(); box.focus(); };
 $$("[data-find]").forEach(b => { $("i", b).outerHTML = icon("search"); b.onclick = openPal; }); box.oninput = find; found.onclick = e => { if (e.target.closest("a")) pal.close(); }; pal.onclick = e => { if (e.target === pal) pal.close(); };
-box.onkeydown = e => { const L = $$("[role=option]", found); if (e.key === "Enter") { e.preventDefault(); $("a", L[sel])?.click(); } if ((e.key === "ArrowDown" || e.key === "ArrowUp") && L.length) { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + L.length) % L.length; L.forEach((x, i) => x.setAttribute("aria-selected", i === sel)); L[sel].scrollIntoView({ block: "nearest" }); } };
+box.onkeydown = e => { const L = $$("[role=option]", found); if (e.key === "Escape") { e.preventDefault(); pal.close(); } if (e.key === "Enter") { e.preventDefault(); $("a", L[sel])?.click(); } if ((e.key === "ArrowDown" || e.key === "ArrowUp") && L.length) { e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + L.length) % L.length; L.forEach((x, i) => x.setAttribute("aria-selected", i === sel)); L[sel].scrollIntoView({ block: "nearest" }); } };
 addEventListener("keydown", e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable || document.body.dataset.page === "room") return; if (e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "k")) { e.preventDefault(); openPal(); } });
 route();
