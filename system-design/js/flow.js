@@ -45,14 +45,15 @@ export function flow(el, data, { auto = false } = {}) {
     $$(".nd", box).forEach(n => n.classList.toggle("on", s.path.includes(n.dataset.n)));
     const legs = s.path.slice(1).map((b, k) => {
       const [d, way] = line[`${s.path[k]}>${b}`], p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      p.setAttribute("d", d); return { p, way, len: p.getTotalLength() };
+      p.setAttribute("d", d); const [ax, ay] = N[s.path[k]], [bx, by] = N[b], dx = Math.abs(ax - bx), dy = Math.abs(ay - by), side = dx / SIZE.w > dy / SIZE.h;
+      return { p, way, len: p.getTotalLength(), room: side ? dx - SIZE.w : 999, top: Math.min(ay, by) - SIZE.h / 2 - 14 };
     });
     const text = $("text", pk), r = $("rect", pk);
     text.textContent = s.tag || ""; pk.removeAttribute("hidden"); pk.setAttribute("class", `pk ${s.tone || ""}`);
     const w = s.tag ? text.getComputedTextLength() + 16 : 14; r.setAttribute("width", w); r.setAttribute("x", -w / 2);
     const wide = view.scrollWidth - view.clientWidth > 4, k1 = view.scrollWidth / W, half = view.clientWidth / 2;      // on a phone the drawing is wider than the screen and follows the request
-    // the label rides above the boxes if there is no room for it between them
-    const put = (leg, t) => { const c = leg.p.getPointAtLength((leg.way > 0 ? t : 1 - t) * leg.len); pk.setAttribute("transform", `translate(${c.x} ${c.y - (leg.len < w + 12 ? SIZE.h / 2 + 14 : 0)})`); if (wide) view.scrollLeft = c.x * k1 - half; };
+    // the label rides above two boxes that stand side by side if there is no room for it between them
+    const put = (leg, t) => { const c = leg.p.getPointAtLength((leg.way > 0 ? t : 1 - t) * leg.len); pk.setAttribute("transform", `translate(${c.x} ${leg.room < w + 12 ? leg.top : c.y})`); if (wide) view.scrollLeft = c.x * k1 - half; };
     const done = () => { if (on) wait = setTimeout(() => (at + 1 < data.steps.length ? show(at + 1) : auto ? show(0) : stop()), 2600); };
     if (!move || still()) { put(legs.at(-1), .5); return done(); }
     const all = legs.reduce((n, l) => n + l.len, 0), T = 500 + all * 2.4, t0 = performance.now();

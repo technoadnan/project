@@ -19,6 +19,7 @@ export const BOOK = [
     [358, 359, "Latency vs. Throughput"],
     [360, 361, "Top 20 System Design Concepts You Should Know"],
     [362, 363, "How to Debug a Slow API?"],
+    [367, 368, "10 Key Data Structures We Use Every Day"],
     [429, 430, "System Performance Metrics Every Engineer Should Know"],
     [441, 442, "A picture is worth a thousand words: 9 best practices for developing microservices"],
   ] },
@@ -139,6 +140,17 @@ export const BOOK = [
     [280, 281, "Concurrency is NOT Parallelism"],
     [355, 355, "Popular interview question: What is the difference between Process and Thread?"],
     [399, 400, "Things Every Developer Should Know: Concurrency is NOT parallelism"],
+  ] },
+  { name: "Language models", list: [
+    [102, 103, "What is Retrieval-Augmented Generation (RAG)?"],
+    [164, 165, "How Transformers Architecture Works?"],
+    [194, 195, "Top 20 AI Concepts You Should Know"],
+    [208, 209, "RAG vs Agentic RAG"],
+    [276, 277, "How OpenAI’s GPT-OSS 120B and 20B Models Work?"],
+    [326, 327, "Full Fine-Tuning vs LoRA vs RAG"],
+    [356, 357, "How AI Agents Chain Tools, Memory, and Reasoning?"],
+    [364, 365, "How LLMs See the World"],
+    [366, 366, "RAG vs Fine-tuning: Which one should you use?"],
   ] },
 ];
 export const PAGES = BOOK.flatMap(g => g.list);

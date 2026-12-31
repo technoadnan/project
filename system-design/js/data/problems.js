@@ -1,5 +1,9 @@
 /* The five problems. check: what a good answer has, k finds it in your notes. ask: what an interviewer would ask, with an answer for afterwards. */
-export const PROBLEMS = [
+import { EASY } from "./problems-easy.js";
+import { MEDIUM } from "./problems-medium.js";
+import { HARD } from "./problems-hard.js";
+
+const PLANNED = [
 {
   id: "rate-limiter", n: 0, name: "Rate limiter", hi: "Rate Limiter", src: "p-ratelimiter", focus: "Redis, atomic updates", topics: ["ratelimit", "redis", "races"], book: [59, 134, 262, 312],
   prompt: "A few clients send so many requests to our public API that everyone else gets slow. Design a rate limiter that all our API gateways share.",
@@ -11,10 +15,10 @@ export const PROBLEMS = [
       ["A refused request gets a clear answer (429)", "The client has to know that it should wait, and how long.", "429|too many|retry.?after|refus|reject"],
       ["Adds very little time, with a number", "It runs in front of every request. Under 10 ms, and better under 5.", "\\d+\\s*ms|latency|millisecond"],
       ["The load, with a number", "For example 100,000 requests a second and 10 million clients. It decides whether one Redis is enough.", "\\d+\\s*(k|m|million|,000).{0,20}(rps|req|user|client|/s|second)|\\brps\\b|\\bqps\\b"],
-      ["The API stays up when the limiter is down", "This sets up the fail-open question later.", "availab|fail.?open|stay up|limiter (is )?down"],
+      ["The API stays up when the limiter is down", "This sets up the fail-open question later.", "availab|fail.?open|stay up|limiter (is )?down|limiter fails"],
       ["How exact it has to be", "Slightly over the limit is fine. Without this you design something too strict and slow.", "exact|accura|approx|overshoot|eventual|consisten"],
     ],
-    model: `<p><b>Users can</b></p><ul><li>send requests up to a limit that depends on their plan and the endpoint</li><li>get a clear refusal, with the time when they may try again</li></ul><p>Our own team can change the rules without a deployment.</p><p><b>It has to be</b></p><ul><li>fast: under 10 ms on top of each request</li><li>big enough: 100,000 requests a second at peak, 10 million clients, 20 gateways</li><li>there: if the limiter fails, the API goes on</li><li>nearly exact: a few percent over the limit is fine</li></ul><p><b>Left out:</b> billing, and attacks that fill the network itself. Those belong at the edge, before our gateways.</p>`,
+    model: `<p><b>Users can</b></p><ul><li>send requests up to a limit for their API key. It depends on their plan and the endpoint</li><li>get a clear refusal, with the time when they may try again</li></ul><p>Our own team can change the rules without a deployment.</p><p><b>It has to be</b></p><ul><li>fast: under 10 ms on top of each request</li><li>big enough: 100,000 requests a second at peak, 10 million clients, 20 gateways</li><li>there: if the limiter fails, the API goes on</li><li>nearly exact: a few percent over the limit is fine</li></ul><p><b>Left out:</b> billing, and attacks that fill the network itself. Those belong at the edge, before our gateways.</p>`,
   },
   ent: {
     ask: [["What exactly do you store for each client?", "For a token bucket two numbers: how many tokens are left, and when you last looked. That's all."]],
@@ -47,7 +51,7 @@ PUT /admin/rules/{ruleId}      { plan, endpoint, capacity, refillPerSecond }</pr
       ["Rules are kept in memory at the gateway", "Loaded from a database and refreshed, not read on each request.", "rule.{0,40}(cache|memory|refresh|poll|push)|(cache|memory).{0,40}rule"],
       ["Both ways are drawn: allowed and refused", "Allowed goes on to the service, refused goes back with 429.", "429|allowed|refus|reject|denied"],
     ],
-    model: `<p>The gateway knows the client from the API key and finds the rule in its memory. It then runs one script in Redis that refills the bucket, takes a token if there is one, and answers. With a token the request goes on. Without one, the gateway answers 429 itself and the service never hears of it.</p>`,
+    model: `<p>The gateway knows the client from the API key and finds the rule in its memory. It then runs one script in Redis that refills the token bucket, takes a token if there is one, and answers. With a token the request goes on. Without one, the gateway answers 429 itself and the service never hears of it.</p>`,
     flow: {
       h: 330, nodes: { c: [90, 120, "Client", "API key", "client"], g: [300, 120, "API gateway ×20", "limiter inside", "net"], s: [620, 120, "Services", "your API", "server"], r: [420, 265, "Redis", "tokens, last time", "cache"], d: [170, 265, "Rules", "Postgres", "db"] },
       edges: [["c", "g"], ["g", "s"], ["g", "r"], ["d", "g"]],
@@ -159,7 +163,7 @@ GET /articles/top?window=8h&amp;limit=10
       ["Scanners report what happens to a package", "Picked up, arrived, left, out for delivery, delivered.", "scan|event|status update"],
       ["Customers see the state and history by tracking number", "The most common request by far, and it needs no login.", "track|status|history|where"],
       ["Find places nearby", "Drop-off points around me, or the truck on the delivery day.", "near|location|drop.?off|map|geo|radius"],
-      ["Customers are told about changes", "Mail, text or push when it's out for delivery or delivered.", "notif|email|sms|push|alert"],
+      ["Customers are told about changes", "Mail, text or push when it's out for delivery or delivered.", "notif|email|sms|push|alert|message|told"],
       ["Scans a second, with a number", "15 million packages a day × 15 scans is about 2,600 a second, 10,000 at peak.", "\\d+\\s*(k|m|million|,000).{0,30}(scan|package|event|/s|sec|day)"],
       ["No scan is ever lost", "It proves who had the package. Tracking may be some seconds behind, but nothing may be missing.", "lost|durab|never lose|loss"],
       ["Works with late, doubled and mixed-up scans", "Scanners are offline now and then.", "offline|late|out.?of.?order|duplicate|twice"],
@@ -199,7 +203,7 @@ PUT  /trucks/{truckId}/position       { lat, lng, at }        every 10 seconds</
       ["Places are searched by position", "PostGIS or geohash. A few thousand places also fit in memory.", "geohash|postgis|geo|quad|h3|spatial"],
       ["Truck positions live apart from the scans", "Only the newest one counts, so Redis and not the main database.", "redis|position|truck|vehicle|driver"],
     ],
-    model: `<p>Scanners send groups of scans to the scan service, which puts them on Kafka with the tracking number as key and only then says OK. The tracking worker saves each scan under (tracking number, time) and updates the status, if the scan is newer than what it knows. A second reader sends the messages to customers. The tracking page reads from a cache, and behind it from the table.</p>`,
+    model: `<p>Scanners send groups of scans to the scan service, which puts them on Kafka with the tracking number as key and only then says OK. The tracking worker saves each scan under (tracking number, time) and updates the status, if the scan is newer than what it knows. A second reader sends the messages to customers. The tracking page reads from a cache, and behind it from the table. Drop-off points are in Postgres with an index for positions (PostGIS), and the newest position of each truck is in Redis.</p>`,
     flow: {
       h: 350, nodes: { s: [80, 80, "Scanner", "may be offline", "client"], i: [260, 80, "Scan service", "checks, says OK", "server"], k: [450, 80, "Kafka", "key: tracking no.", "queue"], w: [650, 80, "Tracking worker", "works out status", "server"], d: [650, 270, "Scans and status", "tracking no., time", "db"], n: [450, 180, "Notifier", "mail, text, push", "ext"], a: [260, 270, "Tracking API", "", "server"], h: [450, 285, "Cache", "by tracking no.", "cache"], c: [80, 270, "Customer", "where is it?", "client"] },
       edges: [["s", "i"], ["i", "k"], ["k", "w"], ["w", "d"], ["k", "n"], ["c", "a"], ["a", "h"], ["h", "d"]],
@@ -269,7 +273,7 @@ POST   /orders
   → 201 { orderId, status: "pending" }
 
 DELETE /orders/{orderId}                 → 202 { status: "cancel_pending" }
-GET    /orders?cursor=…</pre>`,
+GET    /orders?cursor=…</pre><p>Prices are decimals, sent as text and never as floats.</p>`,
   },
   hld: {
     ask: [["5 million phones are connected. How does a new AAPL price get to those that show it?", "One processor reads the feed and publishes on a Redis channel per stock. Each connection server subscribes only to stocks that its own phones look at, and passes the price on to them."], ["When do you save the order: before or after you call the exchange?", "Before, as “pending”. If we call first and then crash, the exchange has an order that we know nothing about."]],
@@ -320,8 +324,8 @@ GET    /orders?cursor=…</pre>`,
     check: [
       ["Create and open documents", "Opening one gives you the newest version.", "create|open"],
       ["Several people edit at the same time", "And see each other's changes at once.", "edit|concurrent|same time|collab|simultan"],
-      ["See others' cursors", "Who is here and where.", "cursor|presence|who is"],
-      ["Everyone ends up with the same text", "Convergence. For a moment screens may differ, in the end they don't.", "same (text|doc|state)|converge|eventual|consisten"],
+      ["See others' cursors", "Who is here and where.", "cursor|presence|who is|where (the )?others"],
+      ["Everyone ends up with the same text", "Convergence. For a moment screens may differ, in the end they don't.", "same (text|doc|state|for all)|converge|eventual|consisten"],
       ["Changes show up fast, with a number", "Under 100 ms feels live.", "\\d+\\s*ms|latency"],
       ["A limit of editors per document", "100. It makes the hard part much smaller.", "\\d+.{0,20}(editor|people|user).{0,20}(doc|same)|100|limit"],
       ["Saved text is never lost", "Even if a server dies while people type.", "durab|lost|never lose|persist"],
@@ -355,7 +359,7 @@ WS   /docs/{docId}
     check: [
       ["Only changes are sent, not the text", "Insert and delete with a position.", "operation|\\bop|insert|delta|change|diff"],
       ["All editors of a document meet on one server", "It decides the order. Chosen by consistent hashing of the document id.", "same server|one server|consistent.?hash|sticky|owner|route"],
-      ["The server adapts operations to each other", "Operational transformation. Or CRDTs, which need no order.", "transform|\\bot\\b|crdt"],
+      ["The server adapts operations to each other", "Operational transformation. Or CRDTs, which need no order.", "transform|\\bot\\b|crdt|adapt"],
       ["Operations are saved before they're confirmed", "Added to a log under (document, version).", "log|append|save|persist|cassandra|before"],
       ["Changes go to all other editors", "And cursors too, without saving them.", "broadcast|push|send.{0,20}(other|all)|fan"],
       ["Snapshots for opening a document", "The last snapshot plus the operations since then.", "snapshot|compact|checkpoint"],
@@ -393,4 +397,6 @@ WS   /docs/{docId}
   },
 },
 ];
+/** The five of the study plan first, then more of them by level. */
+export const PROBLEMS = [...PLANNED, ...EASY, ...MEDIUM, ...HARD];
 export const problem = id => PROBLEMS.find(p => p.id === id);
