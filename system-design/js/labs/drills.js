@@ -23,6 +23,24 @@ const SETS = {
       ["The status column goes here, next to the orders table.", 3, "You write down the important columns while you draw."],
     ],
   },
+  blocks: {
+    options: ["Load balancer", "Cache", "Queue and workers", "Object storage", "CDN", "Search index", "Read replicas", "Shards"],
+    items: [
+      ["One server can't take all requests any more.", 0, "Several servers, and somebody who shares the requests out."],
+      ["A server crashes at night, and nobody should notice.", 0, "It sees that the server doesn't answer, and sends people to the others."],
+      ["The same ten products are read a thousand times a second.", 1, "Keep the answer in memory, and the database can rest."],
+      ["The front page takes a second to work out and is the same for everybody.", 1, "Work it out once, keep it for a minute."],
+      ["Making a PDF takes 20 seconds, and the user is waiting.", 2, "Say “we're on it” at once, and let a worker do it."],
+      ["After an order three mails go out. The mail service is slow today.", 2, "The jobs wait in line, and the order is done."],
+      ["Users upload videos of 2 GB.", 3, "Big files don't belong in a database."],
+      ["Ten years of invoices as PDF files, hardly ever opened.", 3, "Cheap, and it doesn't lose anything."],
+      ["Pictures load slowly in Australia. Your servers are in Ireland.", 4, "Copies of the files near the people."],
+      ["People type “blue running shoes” into a box.", 5, "Finding words in text, best match first."],
+      ["Reading makes the database slow. Hardly anything is written, and every question is different.", 6, "Copies of the database answer questions. A cache wouldn't help if no question comes twice."],
+      ["100,000 writes a second, far too many for one database.", 7, "Copies don't help with writing. Split the data."],
+      ["The data is 50 TB and doesn't fit on one machine.", 7, "Each machine keeps a part of it."],
+    ],
+  },
   tech: {
     options: ["Postgres", "Cassandra or DynamoDB", "Redis", "Kafka", "Job queue (SQS, BullMQ)", "S3 and a CDN", "Elasticsearch", "SSE or WebSocket"],
     items: [

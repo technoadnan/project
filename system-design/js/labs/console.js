@@ -2,7 +2,7 @@
 import { $, esc, icon } from "../util.js";
 import { put, S } from "../store.js";
 
-function terminal(el, { id, prompt, tasks, make, run, hello }) {
+export function terminal(el, { id, prompt, tasks, make, run, hello }) {
   let db = make(), past = [], pos = 0, done = new Set(S.tasks?.[id] || []);
   el.innerHTML = `<div class="term"><ol class="tasks"></ol><div class="screen"><div class="log" role="log" aria-label="Output"><p class="dim">${hello}</p></div><form><label for="cmd-${id}">${esc(prompt)}</label><input id="cmd-${id}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command"><button class="btn small">Run</button></form></div></div>`;
   const log = $(".log", el), input = $("input", el), list = $(".tasks", el);

@@ -1,5 +1,8 @@
-/* The sixteen topics. lab: what you do. notes: what to know. say: a sentence for the interview. cards: say it, then check. read: ids in resources.js. book: pages of the PDF. */
+import { BASICS } from "./basics.js";
+
+/* The topics. The basics come first and have a file of their own. lab: what you do. notes: what to know. say: a sentence for the interview. cards: say it, then check. read: ids in resources.js. book: pages of the PDF. */
 export const GROUPS = [
+  { id: "start", name: "The basics" },
   { id: "base", name: "Fundamentals" },
   { id: "db", name: "Database design" },
   { id: "tools", name: "Tools you will name" },
@@ -7,6 +10,7 @@ export const GROUPS = [
 ];
 
 export const TOPICS = [
+...BASICS,
 {
   id: "delivery", g: "base", name: "Delivery framework", line: "Five steps in the same order every time, so you never wonder what to do next.",
   lab: { k: "sort", title: "Which step does it belong to?", set: "delivery" },

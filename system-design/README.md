@@ -1,6 +1,6 @@
 # System design practice
 
-A static site for practicing system design interviews: 16 topics with something to try in each, 30 problems from easy to hard, 69 common questions, an interview room (five steps, clock, Excalidraw whiteboard, voice recording), a review against a checklist, and a redo after three days.
+A static site for practicing system design interviews: 11 beginner lessons and 16 topics with something to try in each, 30 problems from easy to hard, 69 common questions, an interview room (five steps, clock, Excalidraw whiteboard, voice recording), a review against a checklist, and a redo after three days.
 
 There is no server and no build step. Open it through any web server, for example `python3 -m http.server` in the folder above, then `/system-design/`.
 
@@ -8,6 +8,7 @@ There is no server and no build step. Open it through any web server, for exampl
 
 | Path | What it is |
 | --- | --- |
+| `js/data/basics.js` | The eleven beginner lessons |
 | `js/data/topics.js` | Topics, notes and questions |
 | `js/data/problems.js` | The five problems of the plan: checklists, good answers and diagrams |
 | `js/data/problems-easy.js`, `-medium.js`, `-medium2.js`, `-hard.js`, `-hard2.js` | The other 25, in the same shape |

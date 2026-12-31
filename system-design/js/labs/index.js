@@ -3,6 +3,7 @@ const FILES = {
   sort: ["drills", "sort"], estimate: ["drills", "estimate"], pages: ["db", "pages"], parent: ["db", "parent"], index: ["db", "index"], shards: ["db", "shards"],
   redis: ["console", "redis"], mongo: ["console", "mongo"], race: ["race", "race"], queue: ["time", "queue"], bucket: ["time", "bucket"], lease: ["time", "lease"], match: ["time", "match"],
   window: ["cases", "windowLab"], scans: ["cases", "scans"], order: ["cases", "order"], ot: ["cases", "ot"],
+  stages: ["stages", "stages"], dial: ["dial", "dial"], http: ["first", "http"], sql: ["first", "sql"],
 };
 /** The answer stops the lab. */
 export function lab(el, spec) {

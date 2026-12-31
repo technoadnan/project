@@ -12,8 +12,9 @@ import { begin, drop } from "./room.js";
 import { forget } from "./review.js";
 import { canRecord } from "./voice.js";
 
-/* The whole plan in the order to do it: what you need first, then the problem that uses it. */
+/* The whole plan in the order to do it: the basics, then for each problem what it needs and the problem itself. */
 export const PLAN = [
+  { t: ["web", "http", "servers", "sql", "lookup", "caching", "copies", "live", "numbers", "login", "blocks"] },
   { p: "rate-limiter", t: ["delivery", "concepts", "tech", "redis", "races", "ratelimit"] }, { p: "top-articles", t: ["partition", "queues"] },
   { p: "fedex", t: ["primary", "foreign", "composite", "mongodb"] }, { p: "robinhood", t: ["contention", "starvation"] }, { p: "google-docs", t: ["leader", "splitbrain"] },
 ];
@@ -23,7 +24,7 @@ export function nextUp() {
   const live = S.live && problemOf(S.live.p); if (live) return { kind: "Go on", name: live.name, sub: `${clock(LENGTH[S.live.m] * 60 - S.live.used)} left in ${STEPS[S.live.step].name}`, href: `#/p/${live.id}/go` };
   const st = PROBLEMS.map(p => [p, stateOf(p.id)]), r = st.find(x => x[1].k === "review"); if (r) return { kind: "Review", name: r[0].name, sub: "Find out what you missed, while you still remember it", href: `#/p/${r[0].id}/review` };
   const d = st.find(x => x[1].k === "redo"); if (d) return { kind: "Do it again", name: d[0].name, sub: "35 minutes, without notes", href: `#/p/${d[0].id}` };
-  for (const x of PLAN) { const t = x.t.find(i => !S.topics[i]); if (t && stateOf(x.p).k === "new") return { kind: "Learn", name: topicOf(t).name, sub: `You need it for ${problemOf(x.p).name}`, href: `#/topic/${t}` }; if (stateOf(x.p).k === "new") return { kind: "Interview", name: problemOf(x.p).name, sub: "45 minutes, thinking aloud", href: `#/p/${x.p}` }; }
+  for (const x of PLAN) { const t = x.t.find(i => !S.topics[i]); if (!x.p) { if (t && !S.knows && PLAN.some(y => y.p && stateOf(y.p).k === "new")) return { kind: "Learn", name: topicOf(t).name, sub: `The basics, ${x.t.indexOf(t) + 1} of ${x.t.length}`, href: `#/topic/${t}` }; continue; } if (t && stateOf(x.p).k === "new") return { kind: "Learn", name: topicOf(t).name, sub: `You need it for ${problemOf(x.p).name}`, href: `#/topic/${t}` }; if (stateOf(x.p).k === "new") return { kind: "Interview", name: problemOf(x.p).name, sub: "45 minutes, thinking aloud", href: `#/p/${x.p}` }; }
   const n = dueCards().length; if (n) return { kind: "Questions", name: many(n, "question"), sub: "Due today", href: "#/questions" };
   const m = st.find(x => x[1].k === "new"); if (m) return { kind: "Interview", name: m[0].name, sub: `${m[0].level}. Also asked as ${m[0].aka}`, href: `#/p/${m[0].id}` };
   const w = st.filter(x => x[1].k === "wait").sort((a, b) => (a[1].t.redo < b[1].t.redo ? -1 : 1))[0]; return w ? { kind: "Do it again", name: w[0].name, sub: `${when(w[1].t.redo)}, ${nice(w[1].t.redo)}`, href: `#/p/${w[0].id}` } : { kind: "Finished", name: "All problems", sub: "Take any problem again to stay in shape", href: "#/problems" };
@@ -33,6 +34,10 @@ const badge = p => { const s = stateOf(p); return `<span class="state s-${s.k}">
 /** First attempt, review, redo: how far you are. */
 const rail = p => { const s = stateOf(p).k, n = { new: 0, live: 0, review: 1, wait: 2, redo: 2, done: 3 }[s]; return `<ol class="rail" aria-label="Progress">${["45 min", "Review", "35 min redo"].map((x, i) => `<li class="${i < n ? "on" : i === n && s !== "new" ? "now" : ""}">${x}</li>`).join("")}</ol>`; };
 
+const chip = i => `<a href="#/topic/${i}" class="${S.topics[i] ? "done" : ""}">${S.topics[i] ? icon("check", 14) : ""}${esc(topicOf(i).name)}</a>`;
+/** The basics: a stage without a problem. Who knows them already can leave them out. */
+const first = T => { const n = T.filter(i => S.topics[i]).length; return `<article class="card st-first"><div><h3>The basics</h3><p>${S.knows ? "You said that you know these. They're still here if you need one." : `${T.length} short lessons from zero. No knowledge needed, and each one has something to try.`}</p></div><div class="st-topics">${T.map(chip).join("")}</div>${n < T.length ? `<button class="link" data-knows>${S.knows ? "Put them back into my plan" : "I know these already"}</button>` : ""}</article>`; };
+
 export function home(main) {
   const off = [], N = nextUp(), week = Array.from({ length: 7 }, (_, i) => { const m = (new Date().getDay() + 6) % 7; return addDays(day(), i - m); }), solved = PROBLEMS.filter(p => stateOf(p.id).k === "done").length, tried = PROBLEMS.filter(p => triesOf(p.id).length).length, known = TOPICS.filter(t => S.topics[t.id]).length, due = dueCards().length;
   main.innerHTML = `<div class="hero"><div class="hero-l"><h1>45 minutes, five steps, out loud.</h1><p class="lead">Practice system design the way the interview goes: a question, a whiteboard, a clock and your voice. Then see what you missed, and do it again three days later.</p><div class="row"><a class="btn main big" href="${N.href}">${N.kind === "Learn" ? "Start with" : N.kind === "Interview" ? "Start" : `${N.kind}:`} ${esc(N.name)}</a><a class="btn big" href="#/problems">All problems</a></div></div>
@@ -41,26 +46,28 @@ export function home(main) {
       <section class="card glow"><h2>Problems</h2><p class="num">${solved} <small>of ${PROBLEMS.length} done${tried > solved ? `, ${tried - solved} on the way` : ""}</small></p><div class="week" role="img" aria-label="Days with practice this week">${week.map((d, i) => `<span class="${S.days[d] ? "on" : ""}${d === day() ? " today" : ""}"><i></i>${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</span>`).join("")}</div></section>
       <a class="card" href="#/questions"><h2>Questions due</h2><span class="go">${icon("go")}</span><p class="num">${due}</p><p>${due ? "Answer them out loud." : Object.keys(S.cards).length ? "Nothing today." : "They come after your first topic."}</p></a>
       <a class="card" href="#/topics"><h2>Topics</h2><span class="go">${icon("go")}</span><p class="num">${known} <small>of ${TOPICS.length}</small></p><p>Each one has something to try.</p></a></div>
-    <section class="plan"><h2>The plan</h2><p class="lead">First what a problem needs, then the problem. From easy to hard.</p>${PLAN.map(x => { const p = problemOf(x.p); return `<article class="stage"><div class="st-topics">${x.t.map(i => `<a href="#/topic/${i}" class="${S.topics[i] ? "done" : ""}">${S.topics[i] ? icon("check", 14) : ""}${esc(topicOf(i).name)}</a>`).join("")}</div><a class="st-p" href="#/p/${p.id}"><span class="no">${p.n}</span><div><h3>${esc(p.name)}</h3><p>${esc(p.focus)}</p></div>${rail(p.id)}${badge(p.id)}</a></article>`; }).join("")}<a class="btn more" href="#/problems">${MORE.length} more problems, from easy to hard ${icon("next", 16)}</a></section>
+    <section class="plan"><h2>The plan</h2><p class="lead">The basics first. Then for each problem what it needs, and the problem itself. From easy to hard.</p>${PLAN.map(x => { if (!x.p) return first(x.t); const p = problemOf(x.p); return `<article class="stage"><div class="st-topics">${x.t.map(chip).join("")}</div><a class="st-p" href="#/p/${p.id}"><span class="no">${p.n}</span><div><h3>${esc(p.name)}</h3><p>${esc(p.focus)}</p></div>${rail(p.id)}${badge(p.id)}</a></article>`; }).join("")}<a class="btn more" href="#/problems">${MORE.length} more problems, from easy to hard ${icon("next", 16)}</a></section>
     <a class="strip" href="#/library">${icon("book", 22)}<div><h2>Library</h2><p>${Object.keys(S.read).length} of ${RES.length} articles read. ${S.book ? "Your ByteByteGo PDF is open and linked from the topics." : "Open your ByteByteGo PDF here, and the topics link to the right pages."}</p></div><span class="go">${icon("go")}</span></a>`;
+  const k = $("[data-knows]", main); if (k) k.onclick = () => { off.forEach(f => f()); off.length = 0; put(s => { s.knows = !s.knows; }); home(main); $("[data-knows]", main)?.focus({ preventScroll: true }); };
   off.push(flow($(".hero-flow", main), PROBLEMS[0].hld.flow, { auto: true })); return () => off.forEach(f => f());
 }
 
 export function topics(main) {
-  main.innerHTML = `<div class="page"><h1>Topics</h1><p class="lead">Try it first, then read. Each topic starts with something to do.</p>${GROUPS.map(g => `<section class="tg"><h2>${g.name}</h2><div class="tiles">${TOPICS.filter(t => t.g === g.id).map(t => `<a class="card" href="#/topic/${t.id}"><h3>${esc(t.name)}${S.topics[t.id] ? `<span class="ok-t" title="Learned">${icon("check", 16)}</span>` : ""}</h3><p>${esc(t.line)}</p><span class="do">${esc(t.lab.title)}</span></a>`).join("")}</div></section>`).join("")}</div>`;
+  main.innerHTML = `<div class="page"><h1>Topics</h1><p class="lead">Short notes, and something to try in each one. If you start from zero, begin at the top.</p>${GROUPS.map(g => `<section class="tg"><h2>${g.name}</h2><div class="tiles">${TOPICS.filter(t => t.g === g.id).map(t => `<a class="card" href="#/topic/${t.id}"><h3>${esc(t.name)}${S.topics[t.id] ? `<span class="ok-t" title="Learned">${icon("check", 16)}</span>` : ""}</h3><p>${esc(t.line)}</p><span class="do">${esc(t.lab.title)}</span></a>`).join("")}</div></section>`).join("")}</div>`;
 }
 
 const chips = L => L.map(p => `<a href="#/p/${p.id}">${esc(p.name)}</a>`).join("");
+const card = l => `<section class="lab-card"><h2>${esc(l.title)}</h2><div class="lab"></div></section>`;
 export function topic(main, id) {
-  const t = topicOf(id), order = PLAN.flatMap(x => [...x.t, x.p]), nx = order[order.indexOf(id) + 1], np = nx && (topicOf(nx) || problemOf(nx)), used = PROBLEMS.filter(p => p.topics.includes(id));
+  const t = topicOf(id), order = PLAN.flatMap(x => (x.p ? [...x.t, x.p] : x.t)), nx = order[order.indexOf(id) + 1], np = nx && (topicOf(nx) || problemOf(nx)), used = PROBLEMS.filter(p => p.topics.includes(id));
   main.innerHTML = `<div class="page topic"><a class="up" href="#/topics">${icon("back", 16)} Topics</a><h1>${esc(t.name)}</h1><p class="lead">${esc(t.line)}</p>
-    <section class="lab-card"><h2>${esc(t.lab.title)}</h2><div class="lab"></div></section>
+    ${t.notesFirst ? "" : card(t.lab)}
     <div class="cols"><section class="notes">${t.notes.replaceAll("<table>", '<div class="tw"><table>').replaceAll("</table>", "</table></div>")}</section><aside><section class="say"><h2>Say it in the interview</h2><p>“${esc(t.say)}”</p></section>${used.length ? `<section><h2>You need it for</h2><p class="chipsl">${chips(used.slice(0, 6))}</p>${used.length > 6 ? `<details class="rest"><summary>${used.length - 6} more</summary><p class="chipsl">${chips(used.slice(6))}</p></details>` : ""}</section>` : ""}<section><h2>Read</h2>${readList(t.read, t.book)}</section></aside></div>
-    <section class="qa"><h2>Check yourself</h2><div class="drill-at"></div></section>
+    ${t.notesFirst ? card(t.lab) : ""}${t.more ? card(t.more) : ""}<section class="qa"><h2>Check yourself</h2><div class="drill-at"></div></section>
     <div class="foot-nav"><button class="btn ${S.topics[id] ? "" : "main"}" data-done aria-pressed="${!!S.topics[id]}"></button>${np ? `<a class="btn" href="#/${topicOf(nx) ? "topic" : "p"}/${nx}">Next: ${esc(np.name)} ${icon("next", 16)}</a>` : ""}</div></div>`;
   const b = $("[data-done]", main), face = () => { const on = !!S.topics[id]; b.innerHTML = on ? `${icon("check", 16)} Learned` : "I understand this now"; b.classList.toggle("main", !on); b.setAttribute("aria-pressed", on); }; face();
   b.onclick = () => { put(s => { if (s.topics[id]) delete s.topics[id]; else s.topics[id] = day(); }); if (S.topics[id]) { mark(); toast(`Its ${cardsOf(id).length} questions are now part of your review`); } face(); };
-  drill($(".drill-at", main), cardsOf(id)); return lab($(".lab", main), t.lab);
+  drill($(".drill-at", main), cardsOf(id)); const offs = $$(".lab", main).map((el, i) => lab(el, i ? t.more : t.lab)); return () => offs.forEach(f => f());
 }
 
 export function problems(main) {

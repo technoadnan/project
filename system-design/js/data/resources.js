@@ -5,6 +5,13 @@ export const RES = [
   { id: "delivery", by: "Hello Interview", name: "Delivery Framework", url: HI + "in-a-hurry/delivery", g: "start", min: 20, why: "The five steps, and how long each one takes." },
   { id: "concepts", by: "Hello Interview", name: "Core Concepts", url: HI + "in-a-hurry/core-concepts", g: "start", min: 40, why: "Scaling, caching, sharding, consistency." },
   { id: "tech", by: "Hello Interview", name: "Key Technologies", url: HI + "in-a-hurry/key-technologies", g: "start", min: 40, why: "Which tool for which need." },
+  { id: "hi-net", by: "Hello Interview", name: "Networking Essentials", url: HI + "core-concepts/networking-essentials", g: "basics", min: 50, why: "From IP and TCP to WebSockets and load balancers. Long, so take it in two parts." },
+  { id: "hi-api", by: "Hello Interview", name: "API Design", url: HI + "core-concepts/api-design", g: "basics", min: 25, why: "REST, GraphQL and RPC, long lists page by page, and who may call what." },
+  { id: "hi-data", by: "Hello Interview", name: "Data Modeling", url: HI + "core-concepts/data-modeling", g: "basics", min: 15, why: "Which kind of database, and how to make tables from your entities." },
+  { id: "hi-index", by: "Hello Interview", name: "Database Indexing", url: HI + "core-concepts/db-indexing", g: "basics", min: 10, why: "How an index works. The first part is free, the rest is Premium." },
+  { id: "hi-cache", by: "Hello Interview", name: "Caching", url: HI + "core-concepts/caching", g: "basics", min: 15, why: "Where to cache, what to throw out, and what goes wrong." },
+  { id: "hi-shard", by: "Hello Interview", name: "Sharding", url: HI + "core-concepts/sharding", g: "basics", min: 20, why: "How to split the data, and what gets harder afterwards." },
+  { id: "hi-cap", by: "Hello Interview", name: "CAP Theorem", url: HI + "core-concepts/cap-theorem", g: "basics", min: 10, why: "Consistent or available, with an example, and how to say it in the interview." },
   { id: "breakdowns", by: "Hello Interview", name: "Problem Breakdowns", url: HI + "problem-breakdowns/overview", g: "problem", min: 10, why: "The list of all problems. Open one only after your own try." },
   { id: "p-ratelimiter", by: "Hello Interview", name: "Design a Rate Limiter", url: HI + "problem-breakdowns/distributed-rate-limiter", g: "problem", min: 30, p: "rate-limiter", why: "Compare it with your own design for problem 0." },
   { id: "p-topk", by: "Hello Interview", name: "Design YouTube Top K", url: HI + "problem-breakdowns/top-k", g: "problem", min: 40, p: "top-articles", why: "The same idea as problem 1, with videos." },
@@ -46,5 +53,5 @@ export const RES = [
   { id: "typeahead", by: "Facebook", name: "The Life of a Typeahead Query", url: "https://engineering.fb.com/2010/05/17/web/the-life-of-a-typeahead-query/", g: "more", min: 12, p: "typeahead", why: "What happens between two letters in a real search box." },
   { id: "s3-story", by: "Andy Warfield, Amazon", name: "Building and operating a pretty big storage system called S3", url: "https://www.allthingsdistributed.com/2023/07/building-and-operating-a-pretty-big-storage-system.html", g: "more", min: 25, p: "object-storage", why: "Hard disks, heat and safety at Amazon, told by someone who builds it." },
 ];
-export const RGROUPS = [{ id: "start", name: "Start here" }, { id: "deep", name: "For the topics" }, { id: "problem", name: "For the five problems of the plan" }, { id: "more", name: "For the other problems" }];
+export const RGROUPS = [{ id: "start", name: "Start here" }, { id: "basics", name: "For the basics" }, { id: "deep", name: "For the topics" }, { id: "problem", name: "For the five problems of the plan" }, { id: "more", name: "For the other problems" }];
 export const resource = id => RES.find(r => r.id === id);
