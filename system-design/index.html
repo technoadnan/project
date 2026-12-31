@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System design practice</title>
+<meta name="description" content="Practice system design interviews in the browser: a 45-minute room with a whiteboard, a clock and voice recording, five problems with full breakdowns, 16 topics with something to try in each, and questions that come back on the right day.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{var t=localStorage.getItem("sd:theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233a36c9'/%3E%3Cg fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'%3E%3Crect x='6' y='7' width='8' height='7' rx='1.5'/%3E%3Crect x='18' y='18' width='8' height='7' rx='1.5'/%3E%3Cpath d='M10 14v7.5h8' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main" onclick="document.querySelector('main').focus();return false">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 10v7h7" stroke="currentColor"/><rect x="3" y="3" width="8" height="7" rx="2" stroke="var(--a)"/><rect x="14" y="13.5" width="7.5" height="7" rx="2" stroke="var(--b)"/></svg>System design</a>
+  <nav id="nav" aria-label="Main">
+    <a href="#/" data-nav="home">Home</a><a href="#/topics" data-nav="topics">Topics</a><a href="#/problems" data-nav="problems">Problems</a><a href="#/questions" data-nav="questions">Questions <span id="due" hidden></span></a><a href="#/library" data-nav="library">Library</a>
+  </nav>
+  <div class="top-r">
+    <button class="btn find" data-find aria-label="Search"><i></i><span>Search</span><kbd>/</kbd></button>
+    <button class="btn sq" id="mode"></button>
+    <button class="btn sq" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="nav"></button>
+  </div>
+</header>
+<main tabindex="-1"></main>
+<dialog id="palette" aria-label="Search"><input id="find" type="search" placeholder="Topic, problem, article…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="found" aria-label="Search"><ul id="found" role="listbox" aria-label="Results"></ul></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript><p style="padding:24px">This page needs JavaScript.</p></noscript>
+</body>
+</html>
